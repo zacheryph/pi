@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { worktreeStatus } from "#src/git";
@@ -301,6 +301,62 @@ describe("removeWorktree", () => {
     expect(existsSync(join(box.root, "s1"))).toBe(false);
   });
 
+  describe("several branches of one repository", () => {
+    // Every worktree of a repository is named after it (`<branch>/api`), and git names each one's
+    // admin directory after the path's last part: `.git/worktrees/api`, then `api1`, and so on.
+    const adminDirs = () => readdirSync(join(box.api, ".git", "worktrees")).toSorted();
+    const branchOf = (path: string) => run(path, "branch", "--show-current").trim();
+
+    it("keeps each worktree working, and the others when one is removed", async () => {
+      const one = await create({ repo: "src/api", branch: "one" });
+      const two = await create({ repo: "src/api", branch: "two" });
+      expect(adminDirs()).toEqual(["api", "api1"]);
+
+      // Both work on their own branch, and neither sees the other's changes.
+      const oneTip = commit(one.path, "one.txt", "1");
+      const twoTip = commit(two.path, "two.txt", "2");
+      expect([branchOf(one.path), branchOf(two.path)]).toEqual(["one", "two"]);
+      expect(existsSync(join(two.path, "one.txt"))).toBe(false);
+      expect(run(box.api, "rev-parse", "one", "two").trim().split("\n")).toEqual([oneTip, twoTip]);
+      expect(await worktreeStatus(one.path, one.base)).toMatchObject({ dirty: false, unpushed: 1 });
+      expect(await worktreeStatus(two.path, two.base)).toMatchObject({ dirty: false, unpushed: 1 });
+
+      // Removing the first leaves the second registered, on its branch and usable.
+      writeFileSync(join(two.path, "wip.txt"), "uncommitted");
+      await remove(one);
+      expect(existsSync(one.path)).toBe(false);
+      expect(adminDirs()).toEqual(["api1"]);
+      expect(await isLive(two.path)).toBe(true);
+      expect(branchOf(two.path)).toBe("two");
+      expect(await worktreeStatus(two.path, two.base)).toMatchObject({ dirty: true, unpushed: 1 });
+      expect(readFileSync(join(two.path, "wip.txt"), "utf8")).toBe("uncommitted");
+      commit(two.path, "wip.txt", "committed");
+      expect(run(box.api, "worktree", "list")).toContain(two.path);
+      expect(branches(box.api)).toEqual(expect.arrayContaining(["one", "two"]));
+
+      // A new worktree takes the freed admin name without disturbing the second.
+      const three = await create({ repo: "src/api", branch: "three" });
+      expect(adminDirs()).toEqual(["api", "api1"]);
+      expect([branchOf(two.path), branchOf(three.path)]).toEqual(["two", "three"]);
+      await remove(two);
+      expect(await isLive(three.path)).toBe(true);
+      expect(branchOf(three.path)).toBe("three");
+    });
+
+    it("prunes one deleted outside Pi without touching the other", async () => {
+      const one = await create({ repo: "src/api", branch: "one" });
+      const two = await create({ repo: "src/api", branch: "two" });
+      rmSync(one.path, { recursive: true, force: true });
+      expect(await isLive(one.path)).toBe(false);
+      expect(await isLive(two.path)).toBe(true);
+      await remove(one);
+      expect(adminDirs()).toEqual(["api1"]);
+      expect(await isLive(two.path)).toBe(true);
+      expect(branchOf(two.path)).toBe("two");
+      commit(two.path, "after.txt", "still works");
+    });
+  });
+
   it("removes a worktree in the layout older sessions used", async () => {
     const path = join(box.root, "api", "legacy");
     mkdirSync(join(box.root, "api"), { recursive: true });
@@ -312,7 +368,6 @@ describe("removeWorktree", () => {
   });
 
   it("prunes a worktree deleted outside Pi", async () => {
-    const { rmSync } = await import("node:fs");
     const record = await create({ repo: "src/api", branch: "gone" });
     rmSync(record.path, { recursive: true, force: true });
     expect(await isLive(record.path)).toBe(false);
