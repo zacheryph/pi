@@ -1,11 +1,15 @@
 /**
  * worktrees.ts — create, inspect and remove the worktrees pi-git manages.
  *
- * A worktree lives under the configured root until someone removes it:
+ * A worktree lives under the configured root until someone removes it, at
+ * `<root>/<main session>/<branch>/<repo>`, with `/` in the branch name as `-`.
+ * The main session is the top of the session tree, so a subagent's worktrees sit
+ * beside its parent's. Worktrees of several repositories on one branch share
+ * the branch directory, which is the `cwd` of an agent working across them.
  *
- * - `<root>/<repo>/<branch>` on its own, with `/` in the branch name as `-`;
- * - `<root>/<workspace>/<repo>` when grouped in a workspace, so an agent started
- *   in `<root>/<workspace>` sees each repository side by side.
+ * Sessions before this layout put worktrees at `<root>/<repo>/<branch>`, or
+ * `<root>/<workspace>/<repo>` when the model named a workspace. Their records
+ * stay readable and removable; nothing moves them.
  *
  * Nothing here deletes a branch, and removal refuses to drop uncommitted or
  * unpushed work unless forced.
@@ -32,7 +36,8 @@ import {
 } from "#src/git";
 import { LEDGER_VERSION, type WorktreeRecord } from "#src/ledger";
 
-const WORKSPACE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** A directory name a main session id may be used as. */
+const SESSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export interface CreateRequest {
   /** Session cwd; `repo` is relative to it. */
@@ -41,7 +46,8 @@ export interface CreateRequest {
   repo?: string;
   branch: string;
   base?: string;
-  workspace?: string;
+  /** Id of the main (top-level) session the worktree belongs to. */
+  session: string;
   now: number;
   createdBy?: string;
 }
@@ -57,8 +63,34 @@ export function branchSlug(branch: string): string {
   return branch.replace(/[\\/]+/g, "-");
 }
 
-export function worktreePath(root: string, repoName: string, branch: string, workspace?: string) {
-  return workspace ? join(root, workspace, repoName) : join(root, repoName, branchSlug(branch));
+/** The directory a main session's worktrees of `branch` share: `<root>/<session>/<branch slug>`. */
+export function branchDir(root: string, session: string, branch: string): string {
+  return join(root, session, branchSlug(branch));
+}
+
+/** Where a worktree goes: `<root>/<session>/<branch slug>/<repo name>`. */
+export function worktreePath(root: string, session: string, branch: string, repoName: string) {
+  return join(branchDir(root, session, branch), repoName);
+}
+
+/**
+ * The directory to run an agent in for `worktree`: its branch directory while another
+ * live worktree shares it (the agent then sees every repository on the branch), else the
+ * worktree itself, so the repository's own `AGENTS.md` loads. An old-layout worktree in a
+ * named workspace always uses its workspace directory, as before.
+ */
+export function agentCwd(
+  worktree: Pick<WorktreeRecord, "path" | "state" | "workspace" | "workspacePath">,
+  all: Iterable<Pick<WorktreeRecord, "path" | "state" | "workspacePath">>,
+): string {
+  const shared = worktree.workspacePath;
+  if (!shared) return worktree.path;
+  if (worktree.workspace) return shared;
+  for (const other of all) {
+    if (other.path !== worktree.path && other.state !== "removed" && other.workspacePath === shared)
+      return shared;
+  }
+  return worktree.path;
 }
 
 /** Create the worktree and return its first ledger record. */
@@ -66,21 +98,20 @@ export async function createWorktree(
   request: CreateRequest,
   options: GitOptions = {},
 ): Promise<WorktreeRecord> {
-  const { branch, workspace } = request;
-  if (workspace !== undefined && !WORKSPACE_PATTERN.test(workspace)) {
+  const { branch, session } = request;
+  if (!SESSION_PATTERN.test(session)) {
     throw new Error(
-      `workspace "${workspace}" must be a single directory name of letters, digits, ".", "_" or "-"`,
+      `session id "${session}" cannot be a directory name: it needs letters, digits, ".", "_" or "-" only`,
     );
   }
   const repo = await repoInfo(resolve(request.cwd, request.repo ?? "."), options);
   await checkBranchName(repo.root, branch, options);
 
-  const path = worktreePath(request.root, repo.name, branch, workspace);
+  const shared = branchDir(request.root, session, branch);
+  const path = join(shared, repo.name);
   if (existsSync(path)) {
     throw new Error(
-      workspace
-        ? `${path} already exists: workspace "${workspace}" already has a worktree of ${repo.name}`
-        : `${path} already exists`,
+      `${path} already exists: branch "${branch}" already has a worktree of ${repo.name} in this session`,
     );
   }
 
@@ -135,7 +166,7 @@ export async function createWorktree(
     repo: repo.root,
     branch,
     base,
-    ...(workspace ? { workspace, workspacePath: realPath(join(request.root, workspace)) } : {}),
+    workspacePath: realPath(shared),
     agents: [],
     state: "active",
     createdAt: request.now,
@@ -256,8 +287,9 @@ export interface FoundWorktree {
 
 /**
  * Linked worktrees under `root` that `known` does not name: ones another
- * session created, or that were added there by hand. Looks two levels deep,
- * where pi-git puts them.
+ * session created, or that were added there by hand. Looks where pi-git puts
+ * them: three levels deep (`<session>/<branch>/<repo>`), and two for the layout
+ * older sessions used (`<repo>/<branch>`, `<workspace>/<repo>`).
  */
 export async function findWorktrees(
   root: string,
@@ -266,19 +298,25 @@ export async function findWorktrees(
 ): Promise<FoundWorktree[]> {
   if (!existsSync(root)) return [];
   const found: FoundWorktree[] = [];
+  /** Record `candidate` when it is a worktree; true when it is one, known or not. */
+  const visit = async (candidate: string): Promise<boolean> => {
+    const path = realPath(candidate);
+    if (known.has(path)) return true;
+    const repo = await worktreeRepo(path);
+    if (!repo) return false;
+    let branch: string | undefined;
+    try {
+      branch = await currentBranch(path, options);
+    } catch {
+      branch = undefined;
+    }
+    found.push({ path, repo, ...(branch ? { branch } : {}) });
+    return true;
+  };
   for (const group of subdirectories(root)) {
     for (const candidate of subdirectories(group)) {
-      const path = realPath(candidate);
-      if (known.has(path)) continue;
-      const repo = await worktreeRepo(path);
-      if (!repo) continue;
-      let branch: string | undefined;
-      try {
-        branch = await currentBranch(path, options);
-      } catch {
-        branch = undefined;
-      }
-      found.push({ path, repo, ...(branch ? { branch } : {}) });
+      if (await visit(candidate)) continue;
+      for (const nested of subdirectories(candidate)) await visit(nested);
     }
   }
   return found;

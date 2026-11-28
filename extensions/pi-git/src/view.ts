@@ -11,7 +11,7 @@ import type { GitSnapshot, GitSnapshotPr, GitSnapshotWorktree } from "#src/snaps
 import { describePr, prLabel, type PrReview, type PrState } from "#src/prs";
 import { describeWatch } from "#src/watch";
 import type { FoundWorktree } from "#src/worktrees";
-import { atRisk, describeStatus } from "#src/worktrees";
+import { agentCwd, atRisk, describeStatus } from "#src/worktrees";
 
 /** Cap on worktrees listed in tool output and notifications. */
 export const LIST_LIMIT = 50;
@@ -66,7 +66,7 @@ function stateTone(worktree: GitSnapshotWorktree): Tone {
   return "success";
 }
 
-function detail(worktree: GitSnapshotWorktree): Block[] {
+function detail(worktree: GitSnapshotWorktree, all: readonly GitSnapshotWorktree[]): Block[] {
   return [
     {
       fields: [
@@ -79,7 +79,9 @@ function detail(worktree: GitSnapshotWorktree): Block[] {
             ? `${worktree.base.ref} (${worktree.base.sha.slice(0, 12)})`
             : worktree.base.sha.slice(0, 12),
         ],
-        ...(worktree.workspacePath ? ([["Workspace", worktree.workspacePath]] as const) : []),
+        ...(worktree.workspace && worktree.workspacePath
+          ? ([["Workspace", worktree.workspacePath]] as const)
+          : []),
         ["State", { text: statusText(worktree), tone: stateTone(worktree) }],
         ["Created", new Date(worktree.createdAt).toISOString()],
         ...(worktree.createdBy
@@ -93,7 +95,7 @@ function detail(worktree: GitSnapshotWorktree): Block[] {
       : { text: "No subagent has run here yet.", tone: "muted" },
     { heading: "Use" },
     {
-      text: `Hand it to a subagent with subagent_start { cwd: "${worktree.workspacePath ?? worktree.path}" }. Remove it with /git:worktrees remove; its branch is kept.`,
+      text: `Hand it to a subagent with subagent_start { cwd: "${agentCwd(worktree, all)}" }. Remove it with /git:worktrees remove; its branch is kept.`,
       tone: "muted",
     },
   ];
@@ -108,7 +110,7 @@ export function explorerView(snapshot: GitSnapshot): ExplorerModel {
     ],
     search: `${worktree.path} ${worktree.agents.join(" ")}`,
     badge: { text: statusText(worktree), tone: stateTone(worktree) },
-    detail: detail(worktree),
+    detail: detail(worktree, snapshot.worktrees),
   }));
   for (const found of snapshot.found) {
     items.push({

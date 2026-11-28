@@ -112,7 +112,8 @@ once each get their own worktree:
 - Create it with `git_worktree_create`, branch `<key>` (the task key), from the
   roadmap branch's current `HEAD` (with pull requests, from the remote default
   branch: section 5). A step that spans repositories gets one
-  worktree per repository with the same `workspace`.
+  worktree per repository on the same branch; pass the directory the last call
+  returns, which holds them all, as `cwd`.
 - Pass the returned path as `subagent_start`'s `cwd`, and record the path and
   branch on the task with a `message`.
 

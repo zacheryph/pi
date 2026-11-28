@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { worktreeStatus } from "#src/git";
 import {
+  agentCwd,
   atRisk,
+  branchDir,
   branchSlug,
   describeStatus,
   createWorktree,
@@ -24,7 +26,7 @@ const create = (options: {
   repo?: string;
   branch: string;
   base?: string;
-  workspace?: string;
+  session?: string;
   cwd?: string;
 }) =>
   createWorktree({
@@ -33,7 +35,7 @@ const create = (options: {
     repo: options.repo,
     branch: options.branch,
     base: options.base,
-    workspace: options.workspace,
+    session: options.session ?? "s1",
     now: 1_000,
   });
 
@@ -41,10 +43,22 @@ const branches = (repo: string) =>
   run(repo, "branch", "--format=%(refname:short)").trim().split("\n");
 
 describe("paths", () => {
-  it("names a worktree <repo>/<branch slug>, or <workspace>/<repo>", () => {
+  it("names a worktree <session>/<branch slug>/<repo>", () => {
     expect(branchSlug("feat/login/v2")).toBe("feat-login-v2");
-    expect(worktreePath("/root", "api", "feat/login")).toBe("/root/api/feat-login");
-    expect(worktreePath("/root", "api", "feat/login", "auth")).toBe("/root/auth/api");
+    expect(branchDir("/root", "s1", "feat/login")).toBe("/root/s1/feat-login");
+    expect(worktreePath("/root", "s1", "feat/login", "api")).toBe("/root/s1/feat-login/api");
+  });
+
+  it("runs an agent in the worktree, or in its branch directory once another repository shares it", () => {
+    const api = { path: "/r/s1/auth/api", state: "active" as const, workspacePath: "/r/s1/auth" };
+    const web = { path: "/r/s1/auth/web", state: "active" as const, workspacePath: "/r/s1/auth" };
+    const other = { path: "/r/s1/fix/api", state: "active" as const, workspacePath: "/r/s1/fix" };
+    expect(agentCwd(api, [api, other])).toBe("/r/s1/auth/api");
+    expect(agentCwd(api, [api, web])).toBe("/r/s1/auth");
+    expect(agentCwd(api, [api, { ...web, state: "removed" as const }])).toBe("/r/s1/auth/api");
+    // Records from before the layout: a named workspace keeps its directory, a lone worktree its path.
+    expect(agentCwd({ ...api, workspace: "auth" }, [api])).toBe("/r/s1/auth");
+    expect(agentCwd({ path: "/r/api/fix", state: "active" }, [])).toBe("/r/api/fix");
   });
 
   it("tells whether a path is inside another", () => {
@@ -63,10 +77,11 @@ describe("createWorktree", () => {
     expect(record).toEqual({
       v: 1,
       kind: "worktree",
-      path: join(box.root, "api", "feat-login"),
+      path: join(box.root, "s1", "feat-login", "api"),
       repo: box.api,
       branch: "feat/login",
       base: { ref: "main", sha: head },
+      workspacePath: join(box.root, "s1", "feat-login"),
       agents: [],
       state: "active",
       createdAt: 1_000,
@@ -86,7 +101,7 @@ describe("createWorktree", () => {
     const first = await create({ repo: "src/api", branch: "one" });
     const second = await create({ cwd: first.path, branch: "two" });
     expect(second.repo).toBe(box.api);
-    expect(second.path).toBe(join(box.root, "api", "two"));
+    expect(second.path).toBe(join(box.root, "s1", "two", "api"));
   });
 
   it("checks out an existing branch as it is, protecting only later work", async () => {
@@ -137,28 +152,43 @@ describe("createWorktree", () => {
 
   it("refuses a branch already checked out elsewhere and leaves no empty directory", async () => {
     await expect(create({ repo: "src/api", branch: "main" })).rejects.toThrow();
-    expect(existsSync(join(box.root, "api"))).toBe(false);
+    expect(existsSync(join(box.root, "s1"))).toBe(false);
   });
 
-  it("groups worktrees of several repositories in one workspace", async () => {
-    const api = await create({ repo: "src/api", branch: "feat/auth", workspace: "auth" });
-    const web = await create({ repo: "src/web", branch: "feat/auth", workspace: "auth" });
-    expect(api.path).toBe(join(box.root, "auth", "api"));
-    expect(web.path).toBe(join(box.root, "auth", "web"));
-    expect(api.workspacePath).toBe(join(box.root, "auth"));
-    expect(web.workspacePath).toBe(join(box.root, "auth"));
-    expect(api.workspace).toBe("auth");
+  it("puts several repositories on one branch side by side in the branch directory", async () => {
+    const api = await create({ repo: "src/api", branch: "feat/auth" });
+    const web = await create({ repo: "src/web", branch: "feat/auth" });
+    expect(api.path).toBe(join(box.root, "s1", "feat-auth", "api"));
+    expect(web.path).toBe(join(box.root, "s1", "feat-auth", "web"));
+    expect(api.workspacePath).toBe(join(box.root, "s1", "feat-auth"));
+    expect(web.workspacePath).toBe(join(box.root, "s1", "feat-auth"));
+    expect(api.workspace).toBeUndefined();
     expect(run(web.path, "branch", "--show-current").trim()).toBe("feat/auth");
   });
 
-  it("refuses a second worktree of the same repository in a workspace, and a bad workspace name", async () => {
-    await create({ repo: "src/api", branch: "one", workspace: "auth" });
-    await expect(create({ repo: "src/api", branch: "two", workspace: "auth" })).rejects.toThrow(
-      /already has a worktree of api/,
+  it("gives several branches of one repository their own directories", async () => {
+    const one = await create({ repo: "src/api", branch: "one" });
+    const two = await create({ repo: "src/api", branch: "two" });
+    expect(one.path).toBe(join(box.root, "s1", "one", "api"));
+    expect(two.path).toBe(join(box.root, "s1", "two", "api"));
+  });
+
+  it("keeps each main session's worktrees in its own directory", async () => {
+    const mine = await create({ repo: "src/api", branch: "a", session: "s1" });
+    const theirs = await create({ repo: "src/web", branch: "a", session: "s2" });
+    expect(mine.path).toBe(join(box.root, "s1", "a", "api"));
+    expect(theirs.path).toBe(join(box.root, "s2", "a", "web"));
+  });
+
+  it("refuses a second worktree of a repository on the same branch, and a session id that is no directory name", async () => {
+    await create({ repo: "src/api", branch: "one" });
+    run(box.api, "branch", "spare");
+    await expect(create({ repo: "src/api", branch: "one" })).rejects.toThrow(
+      /branch "one" already has a worktree of api/,
     );
-    await expect(create({ repo: "src/api", branch: "x", workspace: "../escape" })).rejects.toThrow(
-      /single directory name/,
-    );
+    await expect(
+      create({ repo: "src/api", branch: "spare", session: "../escape" }),
+    ).rejects.toThrow(/cannot be a directory name/);
   });
 });
 
@@ -228,7 +258,7 @@ describe("removeWorktree", () => {
     const record = await create({ repo: "src/api", branch: "done" });
     await remove(record);
     expect(existsSync(record.path)).toBe(false);
-    expect(existsSync(join(box.root, "api"))).toBe(false);
+    expect(existsSync(join(box.root, "s1"))).toBe(false);
     expect(branches(box.api)).toContain("done");
   });
 
@@ -262,13 +292,23 @@ describe("removeWorktree", () => {
     expect(run(box.api, "rev-parse", "committed").trim()).toBe(tip);
   });
 
-  it("keeps a workspace directory while another repository's worktree is in it", async () => {
-    const api = await create({ repo: "src/api", branch: "ws", workspace: "auth" });
-    const web = await create({ repo: "src/web", branch: "ws", workspace: "auth" });
+  it("keeps a branch directory while another repository's worktree is in it", async () => {
+    const api = await create({ repo: "src/api", branch: "ws" });
+    const web = await create({ repo: "src/web", branch: "ws" });
     await remove(api);
-    expect(existsSync(join(box.root, "auth"))).toBe(true);
+    expect(existsSync(join(box.root, "s1", "ws"))).toBe(true);
     await remove(web);
-    expect(existsSync(join(box.root, "auth"))).toBe(false);
+    expect(existsSync(join(box.root, "s1"))).toBe(false);
+  });
+
+  it("removes a worktree in the layout older sessions used", async () => {
+    const path = join(box.root, "api", "legacy");
+    mkdirSync(join(box.root, "api"), { recursive: true });
+    run(box.api, "worktree", "add", "-q", "-b", "legacy", path);
+    const head = run(box.api, "rev-parse", "HEAD").trim();
+    await removeWorktree({ path, repo: box.api, base: { ref: "main", sha: head }, root: box.root });
+    expect(existsSync(join(box.root, "api"))).toBe(false);
+    expect(branches(box.api)).toContain("legacy");
   });
 
   it("prunes a worktree deleted outside Pi", async () => {
@@ -284,10 +324,20 @@ describe("removeWorktree", () => {
 describe("findWorktrees", () => {
   it("finds worktrees under the root that the ledger does not name", async () => {
     const known = await create({ repo: "src/api", branch: "known" });
-    const other = await create({ repo: "src/web", branch: "other", workspace: "ws" });
-    mkdirSync(join(box.root, "plain", "dir"), { recursive: true });
+    const other = await create({ repo: "src/web", branch: "other", session: "s2" });
+    // A worktree in the layout older sessions used, two levels deep.
+    const legacy = join(box.root, "web", "legacy");
+    mkdirSync(join(box.root, "web"), { recursive: true });
+    run(box.web, "worktree", "add", "-q", "-b", "legacy", legacy);
+    mkdirSync(join(box.root, "plain", "dir", "deeper"), { recursive: true });
     const found = await findWorktrees(box.root, new Set([known.path]));
-    expect(found).toEqual([{ path: other.path, repo: box.web, branch: "other" }]);
+    expect(found).toEqual(
+      expect.arrayContaining([
+        { path: other.path, repo: box.web, branch: "other" },
+        { path: legacy, repo: box.web, branch: "legacy" },
+      ]),
+    );
+    expect(found).toHaveLength(2);
     expect(await findWorktrees(join(box.dir, "missing"), new Set())).toEqual([]);
   });
 });

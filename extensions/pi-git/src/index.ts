@@ -30,6 +30,7 @@ import { Type } from "typebox";
 import { actionRegistry, viewRegistry } from "#surface";
 import { showExplorer, sanitizeLine, sanitizeText } from "#ui";
 import { readEntries, restoreCard, treeService, type EntriesSource } from "#session-state";
+import { root as rootSession } from "#session-tree";
 import { ensureWorkHost } from "#work";
 import {
   ATTENTION_TYPE,
@@ -115,6 +116,7 @@ import {
   statusText,
 } from "#src/view";
 import {
+  agentCwd,
   atRisk,
   createWorktree,
   findWorktrees,
@@ -834,14 +836,17 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   };
 
   /**
-   * Create a worktree and record it in this session's ledger. Returns the record and the directory
-   * an agent working there runs in: the worktree, or its workspace directory.
+   * Create a worktree under the main session's directory and record it in this session's ledger.
+   * Returns the record and the directory an agent working there runs in (`agentCwd`): the
+   * worktree, or its branch directory once another repository shares the branch.
    */
   const provision = async (
-    request: { branch: string; repo?: string; base?: string; workspace?: string },
+    request: { branch: string; repo?: string; base?: string },
     cwd: string,
     signal?: AbortSignal,
   ): Promise<{ record: WorktreeRecord; cwd: string }> => {
+    const session = tree.sessionId();
+    if (session === undefined) throw new Error("the session has not started");
     const record = await createWorktree(
       {
         cwd,
@@ -849,14 +854,14 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
         repo: request.repo,
         branch: request.branch,
         base: request.base,
-        workspace: request.workspace,
+        session: rootSession(session),
         now: now(),
         createdBy: tree.node()?.agentId,
       },
       { signal },
     );
     append(record);
-    return { record, cwd: record.workspacePath ?? record.path };
+    return { record, cwd: agentCwd(record, records.values()) };
   };
 
   pi.registerTool(
@@ -867,12 +872,12 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
         "Create a git worktree on a named branch, in any repository, for a subagent to work in. " +
         "It is kept until git_worktree_remove: finishing or releasing a subagent never removes it. " +
         "An existing branch is checked out as it is; a new one starts from base (default: the repository's HEAD). " +
-        "With workspace, worktrees of several repositories share one directory, one subdirectory per repository. " +
+        "Worktrees of several repositories on the same branch share one directory, one subdirectory per repository. " +
         "Returns the path to pass as cwd to subagent_start.",
       promptSnippet: "Create a git worktree for a subagent to work in; pass its path as cwd.",
       promptGuidelines: [
         "Use git_worktree_create when a subagent should change a repository without touching your checkout, or when parallel subagents would otherwise edit the same files. Then start the subagent with subagent_start and cwd set to the returned path.",
-        "For a task that spans repositories, call git_worktree_create once per repository with the same workspace and the same branch, then give the subagent the workspace directory as cwd.",
+        "For a task that spans repositories, call git_worktree_create once per repository with the same branch, then give the subagent the shared directory the last call returns as cwd.",
         "A later subagent can continue in the same worktree: pass the same cwd. Remove it with git_worktree_remove once its branch is merged or pushed.",
       ],
       parameters: Type.Object({
@@ -892,16 +897,10 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
               "Commit, tag or branch the new branch starts from. Only for a branch that does not exist yet. Default: the repository's HEAD.",
           }),
         ),
-        workspace: Type.Optional(
-          Type.String({
-            description:
-              "Group this worktree with others (from other repositories) under one directory named this. The worktree is created at <workspace>/<repository name>.",
-          }),
-        ),
       }),
       async execute(_id, params, signal, _update, ctx) {
         try {
-          const { record, cwd: agentCwd } = await provision(params, ctx.cwd, signal);
+          const { record, cwd: runIn } = await provision(params, ctx.cwd, signal);
           const from = record.base.ref
             ? `${record.base.ref} at ${record.base.sha.slice(0, 12)}`
             : record.base.sha.slice(0, 12);
@@ -911,7 +910,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
                 type: "text",
                 text:
                   `Created worktree ${record.path} on branch ${record.branch} (from ${from}) in ${record.repo}.\n` +
-                  `Run a subagent there with subagent_start and cwd: "${agentCwd}".`,
+                  `Run a subagent there with subagent_start and cwd: "${runIn}".`,
               },
             ],
             details: record,
@@ -928,7 +927,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       name: "git_worktree_list",
       label: "Git Worktree List",
       description:
-        "List this session's git worktrees with their repository, branch, workspace, the subagents that ran in them, and their git status: uncommitted changes, commits no remote has, and whether the branch is merged into its base. " +
+        "List this session's git worktrees with their repository, branch, the subagents that ran in them, and their git status: uncommitted changes, commits no remote has, and whether the branch is merged into its base. " +
         "Also lists worktrees under the worktree root that this session did not create.",
       promptSnippet: "List this session's git worktrees and their unsaved work.",
       promptGuidelines: [

@@ -110,7 +110,7 @@ describe("pi-git in a real AgentSession (offline faux provider)", () => {
   it("restores PRs and worktrees with a card written once after compaction", async () => {
     const box = sandbox(onTestFinished);
     const manager = SessionManager.inMemory(box.dir);
-    const worktree = join(box.root, "api", "feat-login");
+    const worktree = join(box.root, manager.getSessionId(), "feat-login", "api");
 
     const h = await fixture(box, manager, { keepRecentTokens: 1 });
     h.faux.setResponses([
@@ -196,24 +196,25 @@ describe("pi-git in a real AgentSession (offline faux provider)", () => {
   it("keeps worktrees and the subagents that used them across a resume", async () => {
     const box = sandbox(onTestFinished);
     const manager = SessionManager.inMemory(box.dir);
-    const api = join(box.root, "multi", "api");
-    const web = join(box.root, "multi", "web");
+    const shared = join(box.root, manager.getSessionId(), "feat-multi");
+    const api = join(shared, "api");
+    const web = join(shared, "web");
 
     const first = await fixture(box, manager);
     first.faux.setResponses([
-      call("git_worktree_create", { repo: "src/api", branch: "feat/multi", workspace: "multi" }),
-      call("git_worktree_create", { repo: "src/web", branch: "feat/multi", workspace: "multi" }),
+      call("git_worktree_create", { repo: "src/api", branch: "feat/multi" }),
+      call("git_worktree_create", { repo: "src/web", branch: "feat/multi" }),
       fauxAssistantMessage("Created."),
     ]);
-    await first.session.prompt("Prepare a workspace across api and web.");
+    await first.session.prompt("Prepare worktrees of api and web on one branch.");
     expect(toolText(manager, "git_worktree_create").join("\n")).toContain(
-      `subagent_start and cwd: \\"${join(box.root, "multi")}\\"`,
+      `subagent_start and cwd: \\"${shared}\\"`,
     );
-    // pi-subagent announces a child started in the workspace on the parent's bus.
+    // pi-subagent announces a child started in the branch directory on the parent's bus.
     first.bus.emit("subagent:session:created", {
       sessionId: "child-1",
       agentId: "agent-1",
-      cwd: join(box.root, "multi"),
+      cwd: shared,
     });
     expect(first.snapshots.at(-1)?.worktrees.map((w) => [w.path, w.agents])).toEqual([
       [web, ["agent-1"]],
@@ -229,7 +230,7 @@ describe("pi-git in a real AgentSession (offline faux provider)", () => {
     const listed = toolText(manager, "git_worktree_list").at(-1)!;
     expect(listed).toContain(`- ${web}`);
     expect(listed).toContain(`- ${api}`);
-    expect(listed).toContain("api @ feat/multi [workspace multi] — clean");
+    expect(listed).toContain("api @ feat/multi — clean");
     expect(listed).toContain("agents: agent-1");
 
     const ledger = foldLedger(manager.getEntries());
