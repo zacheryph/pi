@@ -14,7 +14,15 @@ import {
 } from "#ui";
 import type { StateIcon } from "#surface";
 import type { TodoActivity, TodoUpdate } from "#src/activity";
+import type { TodoTaskLinks } from "#src/links";
 import { isTaskBlocked, type TodoState, type TodoTask } from "#src/state";
+import {
+  linkDetailBlocks,
+  linkFields,
+  linkSegmentSpans,
+  linkSegmentText,
+  type TodoLinkFields,
+} from "#src/ui/links";
 
 export interface TodoRenderConfig {
   maxVisible: number;
@@ -23,6 +31,8 @@ export interface TodoRenderConfig {
   messages?: ReadonlyMap<string, string>;
   /** Subagent holding each delegated task, as a display label. */
   assignees?: ReadonlyMap<string, string>;
+  /** Links of each task that has any, by key: a segment after its identity. */
+  links?: ReadonlyMap<string, TodoTaskLinks>;
   /** Header title; defaults to Todos. */
   title?: string;
 }
@@ -106,9 +116,11 @@ export function renderTodoText(
     const message = messages.get(task.key);
     const excerpt = message === undefined ? "" : todoMessageLine(message);
     const assignee = config.assignees?.get(task.key);
+    const links = config.links?.get(task.key);
     lines.push(
       `${status.glyph} ${taskLeft(task)} [${status.label}]` +
         (assignee ? ` → ${sanitizeLine(assignee)}` : "") +
+        (links ? linkSegmentText(links) : "") +
         (task.description ? ` — ${sanitizeLine(task.description)}` : "") +
         (message === undefined
           ? ""
@@ -163,6 +175,7 @@ export function todoTaskDetail(
   state: TodoState,
   history?: TodoDetailHistory,
   assignee?: string,
+  links?: TodoTaskLinks,
 ): Block[] {
   const byKey = new Map(state.tasks.map((item) => [item.key, item]));
   const entry = history?.activity.get(task.key);
@@ -181,6 +194,7 @@ export function todoTaskDetail(
       { heading: "Dependencies" },
       { bullets: task.dependsOn.map((key) => `${key} — ${byKey.get(key)?.status ?? "missing"}`) },
     );
+  if (links) blocks.push(...linkDetailBlocks(links));
   blocks.push({ heading: "Description" }, { text: task.description ?? "(none)" });
   if (history && updates.length) {
     blocks.push({ heading: "Activity (newest first)" });
@@ -228,6 +242,12 @@ function statusFallbacks(task: TodoTask, state: TodoState, assignee?: string): L
 }
 
 /**
+ * A task row in the `todo.widget` view. A task with links also carries them as
+ * plain fields (`agent`, `links`), beside the segment its `left` draws.
+ */
+export type TodoWidgetRow = WidgetRow & Partial<TodoLinkFields>;
+
+/**
  * The widget as plain JSON, for any renderer: the `todo.widget` view and,
  * with the terminal's row budgets added, the widget above the editor. Every
  * selected task is a row; the terminal applies `config.maxVisible`.
@@ -240,8 +260,9 @@ export function todoWidgetModel(state: TodoState, config: TodoRenderConfig): Wid
     pending: state.tasks.filter((task) => task.status === "pending").length,
   });
   const waiting = state.tasks.filter((task) => task.status === "waiting").length;
-  const rows: WidgetRow[] = tasks.map((task) => {
+  const rows: TodoWidgetRow[] = tasks.map((task) => {
     const message = messages.get(task.key);
+    const links = config.links?.get(task.key);
     const left: Span[] = [];
     // The key is always bold, as a subagent's name is.
     const tone = task.status === "completed" ? "muted" : "default";
@@ -249,11 +270,14 @@ export function todoWidgetModel(state: TodoState, config: TodoRenderConfig): Wid
       { text: sanitizeLine(task.key), tone, bold: true },
       { text: taskLeft(task).slice(sanitizeLine(task.key).length), tone },
     );
+    // Before the message, which is unbounded and clips first.
+    if (links) left.push(...linkSegmentSpans(links));
     if (message !== undefined) left.push({ text: ` — ${todoMessageLine(message)}`, tone: "dim" });
     return {
       left,
       right: statusFallbacks(task, state, config.assignees?.get(task.key)),
       keepRight: true,
+      ...(links ? linkFields(links) : {}),
     };
   });
   return {

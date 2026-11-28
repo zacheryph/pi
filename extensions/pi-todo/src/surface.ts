@@ -2,6 +2,7 @@ import { isJsonObject, type ActionDefinition, type JsonValue } from "#surface";
 import type { TodoActivity } from "#src/activity";
 import type { TodoHolders } from "#src/claims";
 import { TODO_INSPECT_ACTION } from "#src/events";
+import type { TodoTaskLinks } from "#src/links";
 import type { TodoState, TodoTask } from "#src/state";
 import { todoTaskDetail } from "#src/ui/render";
 
@@ -13,6 +14,8 @@ export interface TodoSurfaceSource {
   assignees(): ReadonlyMap<string, string>;
   /** Every agent that has held each task, oldest first, released ones included. */
   holders?(): TodoHolders;
+  /** Each linked task's links, by key. */
+  links?(): ReadonlyMap<string, TodoTaskLinks>;
   now(): number;
 }
 
@@ -40,6 +43,7 @@ export function todoInspectAction(source: TodoSurfaceSource): ActionDefinition<{
         source.state(),
         { activity: source.activity(), now: source.now() },
         source.assignees().get(id),
+        source.links?.().get(id),
       ),
   };
 }

@@ -89,6 +89,8 @@ describe("activity replay", () => {
       "archive",
       "claims",
       "holders",
+      "links",
+      "outcomes",
       "state",
     ]);
   });
