@@ -34,10 +34,12 @@ import {
 import {
   agentLabel,
   applyTodoClaims,
+  applyTodoHolders,
   claimHolders,
   TODO_CLAIMS_TYPE,
   type TodoClaim,
   type TodoClaimsEntry,
+  type TodoHolders,
 } from "#src/claims";
 import { createTodoDelegation, waitingInSubagent, type DelegatedView } from "#src/delegation";
 import { registerTodoCommands } from "#src/commands";
@@ -204,6 +206,8 @@ export default function todoExtension(
   let state = createEmptyTodoState();
   let activity: TodoActivity = new Map();
   let claims: Map<string, TodoClaim> = new Map();
+  /** Every agent that has held each task, released ones included; rebuilt from the claims journal. */
+  let holders: TodoHolders = new Map();
   let archive: TodoArchive = new Map();
   let config = todoSettings.defaults();
   let uiContext: ExtensionContext | undefined;
@@ -402,6 +406,7 @@ export default function todoExtension(
   const journalClaims = (entry: TodoClaimsEntry) => {
     pi.appendEntry(TODO_CLAIMS_TYPE, entry);
     claims = applyTodoClaims(claims, entry);
+    holders = applyTodoHolders(holders, entry);
     updateWidget();
   };
   const delegation = createTodoDelegation(pi, {
@@ -732,7 +737,7 @@ export default function todoExtension(
   const restore = (ctx: ExtensionContext) => {
     clearWidget();
     branchGeneration++;
-    ({ state, activity, claims, archive } = replayTodoSession(ctx));
+    ({ state, activity, claims, holders, archive } = replayTodoSession(ctx));
     config = (dependencies.loadConfig ?? todoSettings.load)(ctx.cwd);
     uiContext = ctx;
     updateWidget(ctx);
@@ -749,6 +754,7 @@ export default function todoExtension(
     state: () => state,
     activity: () => activity,
     assignees,
+    holders: () => holders,
     now,
   };
   const defineSurface = () => {

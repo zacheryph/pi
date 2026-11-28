@@ -1,5 +1,6 @@
 import { isJsonObject, type ActionDefinition, type JsonValue } from "#surface";
 import type { TodoActivity } from "#src/activity";
+import type { TodoHolders } from "#src/claims";
 import { TODO_INSPECT_ACTION } from "#src/events";
 import type { TodoState, TodoTask } from "#src/state";
 import { todoTaskDetail } from "#src/ui/render";
@@ -10,6 +11,8 @@ export interface TodoSurfaceSource {
   activity(): TodoActivity;
   /** Subagent holding each delegated task, as a display label. */
   assignees(): ReadonlyMap<string, string>;
+  /** Every agent that has held each task, oldest first, released ones included. */
+  holders?(): TodoHolders;
   now(): number;
 }
 
