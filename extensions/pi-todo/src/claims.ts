@@ -86,6 +86,31 @@ export function applyTodoClaims(claims: TodoClaims, raw: unknown): Map<string, T
   return next;
 }
 
+/**
+ * Every agent that has held each task key, oldest first, released claims included:
+ * links (worktrees, pull requests) announced for an agent stay on its tasks after it ends.
+ * Keyed by task key; a key's list keeps its newest {@link MAX_TASK_HOLDERS} agents.
+ */
+export type TodoHolders = ReadonlyMap<string, readonly string[]>;
+
+export const MAX_TASK_HOLDERS = 20;
+
+/** Apply one claims journal entry: a claim adds its agent to each key; a release changes nothing. */
+export function applyTodoHolders(
+  holders: TodoHolders,
+  raw: unknown,
+): Map<string, readonly string[]> {
+  const next = new Map(holders);
+  const entry = readEntry(raw);
+  if (entry?.op !== "claim") return next;
+  for (const key of entry.keys) {
+    const agents = next.get(key) ?? [];
+    if (agents.includes(entry.agent)) continue;
+    next.set(key, [...agents, entry.agent].slice(-MAX_TASK_HOLDERS));
+  }
+  return next;
+}
+
 export function cloneTodoClaims(claims: TodoClaims): Map<string, TodoClaim> {
   return new Map([...claims].map(([agent, claim]) => [agent, { ...claim, keys: [...claim.keys] }]));
 }
