@@ -147,8 +147,8 @@ smallest change).
 - A call blocked later by another extension leaves the worktree in place; the
   next spawn for the branch reuses it, so nothing is orphaned.
 
-**Contract: task links** (owner: a small shared module in `packages/`, home to
-settle in step 5; producers pi-git, later pi-job or others; consumer pi-todo)
+**Contract: task links** (owner: `packages/pi-foundations/src/task-links.ts`,
+step 5; producers pi-git, later pi-job or others; consumer pi-todo)
 
 - Channel on the session's event bus, versioned payload
   `{ version: 1, agent, kind, id, label, url?, state?, at }`. `agent` is the
@@ -416,12 +416,13 @@ pi-todo claim together; `npm run verify:bundle`.
 
 **Type:** contract
 **Eases:** steps 7, 8 and 9
-**Does:** Add a small module (channel name, `TaskLink` type, `announceLink(pi,
-link)`, `readLink(value)` validator with the size caps and `https:`-only URLs)
-to the package that already owns cross-extension session vocabulary. Read
-`pi-foundations` and `pi-session-tree` first and pick the one whose README
-already describes shared contracts; record the choice here. Document it in that
-package's README with a code sample.
+**Does:** Add `packages/pi-foundations/src/task-links.ts`: the channel name,
+the `TaskLink` type, `announceLink(events, link)` (throws on a link that breaks
+the contract), `onLink(events, handler)` (drops invalid links) and
+`readLink(value)`, with size caps and `https:`-only URLs. Home: `pi-foundations`,
+because a link travels between extensions on one session's own bus, which
+matches its plain-data primitives; `pi-session-tree` is for reaching services in
+other sessions. Documented in its README with a code sample and diagram.
 **Seam or contract:** task links (see Inputs).
 **Done when:** The module and its validator exist with tests for valid, oversized,
 non-`https:` and unknown-kind links; nothing produces or consumes yet.
@@ -616,8 +617,6 @@ delegate, names `workspace`, or omits the new links.
 
 ## Open questions
 
-- Home of the task-links module (`pi-foundations` or `pi-session-tree`):
-  settled in step 5 by what each package's README already owns.
 - Not verified: that `subagent:session:created` fires again when
   `subagent_send` reopens an idle agent, which step 11 relies on to see a
   resumed run as running. Check it at the start of step 11.
