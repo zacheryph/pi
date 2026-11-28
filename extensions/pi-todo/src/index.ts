@@ -33,14 +33,20 @@ import {
 } from "#src/archive";
 import {
   agentLabel,
+  agentState,
   applyTodoClaims,
   applyTodoHolders,
+  applyTodoOutcomes,
   claimHolders,
   TODO_CLAIMS_TYPE,
   type TodoClaim,
   type TodoClaimsEntry,
   type TodoHolders,
+  type TodoOutcomes,
 } from "#src/claims";
+import { onLink } from "#foundations/task-links";
+import { applyTodoLink, TODO_LINK_TYPE, todoTaskLinks, type TodoLinks } from "#src/links";
+import { linkNotes } from "#src/ui/links";
 import { createTodoDelegation, waitingInSubagent, type DelegatedView } from "#src/delegation";
 import { registerTodoCommands } from "#src/commands";
 import { todoSettings, type TodoConfig } from "#src/config";
@@ -208,6 +214,10 @@ export default function todoExtension(
   let claims: Map<string, TodoClaim> = new Map();
   /** Every agent that has held each task, released ones included; rebuilt from the claims journal. */
   let holders: TodoHolders = new Map();
+  /** How each released agent's run ended; rebuilt from the claims journal. */
+  let outcomes: TodoOutcomes = new Map();
+  /** Task links announced for each agent; rebuilt from the link journal. */
+  let links: TodoLinks = new Map();
   let archive: TodoArchive = new Map();
   let config = todoSettings.defaults();
   let uiContext: ExtensionContext | undefined;
@@ -222,6 +232,9 @@ export default function todoExtension(
   };
   const assignees = () =>
     new Map([...claimHolders(claims, state)].map(([key, agent]) => [key, agentLabel(agent)]));
+  /** Each task's links, joined through its holders now, so links and claims may come in any order. */
+  const taskLinks = () =>
+    todoTaskLinks(state, holders, links, (agent) => agentState(agent, claims, outcomes));
   /** In a subagent working on delegated tasks, the parent's tasks it may see; else undefined. */
   const delegatedView = (): DelegatedView | undefined => {
     if (!delegation.delegated()) return undefined;
@@ -242,7 +255,7 @@ export default function todoExtension(
   const widgetConfig = (view = delegatedView()): TodoRenderConfig =>
     view
       ? { ...config, title: "Assigned tasks" }
-      : { ...config, assignees: assignees(), messages: latestMessages() };
+      : { ...config, assignees: assignees(), messages: latestMessages(), links: taskLinks() };
   const widgetState = (view = delegatedView()) => view?.state ?? state;
   const widgetShown = (view = delegatedView()) => {
     const shown = widgetState(view);
@@ -407,8 +420,22 @@ export default function todoExtension(
     pi.appendEntry(TODO_CLAIMS_TYPE, entry);
     claims = applyTodoClaims(claims, entry);
     holders = applyTodoHolders(holders, entry);
+    outcomes = applyTodoOutcomes(outcomes, entry);
     updateWidget();
   };
+  // Task links from other extensions (pi-git's worktrees and pull requests): journaled per agent
+  // before they are applied, and only when a task would show something new.
+  onLink(pi.events, (link) => {
+    const next = applyTodoLink(links, link);
+    if (!next.changed) return;
+    try {
+      pi.appendEntry(TODO_LINK_TYPE, link);
+    } catch {
+      return; // A closed session: the link is not kept.
+    }
+    links = next.links;
+    updateWidget();
+  });
   const delegation = createTodoDelegation(pi, {
     now,
     state: () => state,
@@ -425,6 +452,7 @@ export default function todoExtension(
     config: () => ({ ...config }),
     activity: () => cloneTodoActivity(activity),
     assignees,
+    links: taskLinks,
     branchToken: () => branchGeneration,
     archived: () => archivedCount(),
     mutate: (request, ctx) => {
@@ -510,7 +538,14 @@ export default function todoExtension(
       content: [
         {
           type: "text",
-          text: formatTodoState(details, request.key, activity, archivedCount(details)),
+          text: formatTodoState(
+            details,
+            request.key,
+            activity,
+            archivedCount(details),
+            // Reading the list shows each task's links; a write's result stays as it was.
+            request.action === "list" ? linkNotes(taskLinks()) : undefined,
+          ),
         },
       ],
       details: {
@@ -737,7 +772,7 @@ export default function todoExtension(
   const restore = (ctx: ExtensionContext) => {
     clearWidget();
     branchGeneration++;
-    ({ state, activity, claims, holders, archive } = replayTodoSession(ctx));
+    ({ state, activity, claims, holders, outcomes, links, archive } = replayTodoSession(ctx));
     config = (dependencies.loadConfig ?? todoSettings.load)(ctx.cwd);
     uiContext = ctx;
     updateWidget(ctx);
@@ -755,6 +790,7 @@ export default function todoExtension(
     activity: () => activity,
     assignees,
     holders: () => holders,
+    links: taskLinks,
     now,
   };
   const defineSurface = () => {
@@ -795,7 +831,12 @@ export default function todoExtension(
       kind: "explorer",
       title: "Todos",
       model: () =>
-        todoExplorerModel(state, { activity, assignees: assignees(), archived: archivedCount() }),
+        todoExplorerModel(state, {
+          activity,
+          assignees: assignees(),
+          archived: archivedCount(),
+          links: taskLinks(),
+        }),
     });
     // Counts for badges and headers: defined whether or not the widget shows, never capped.
     views.define({
@@ -835,6 +876,8 @@ export default function todoExtension(
       current: view?.state ?? state,
       activity: view?.activity ?? activity,
       archive: view ? new Map((view.archived ?? []).map((task) => [task.key, task])) : archive,
+      // Task → agent → worktree → pull request, so the model recovers them after a compaction.
+      ...(view ? {} : { links: linkNotes(taskLinks()) }),
       author: (update) => {
         if (update.by === "user") return "by the user";
         if (update.agent)

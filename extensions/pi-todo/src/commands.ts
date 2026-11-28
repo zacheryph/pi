@@ -4,6 +4,7 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import { latestTodoMessage, type TodoActivity } from "#src/activity";
 import type { TodoRequest, TodoTaskPatch } from "#src/actions";
 import type { TodoConfig } from "#src/config";
+import type { TodoTaskLinks } from "#src/links";
 import { cloneTodoState, TODO_STATUSES, type TodoState, type TodoStatus } from "#src/state";
 import { showTodoBrowser } from "#src/ui/browser";
 import { renderTodoText } from "#src/ui/render";
@@ -17,6 +18,8 @@ export interface TodoController {
   activity(): TodoActivity;
   /** Subagent holding each delegated task, as a display label. */
   assignees(): ReadonlyMap<string, string>;
+  /** Each linked task's links, by key. */
+  links?(): ReadonlyMap<string, TodoTaskLinks>;
   branchToken(): number;
   /** Completed tasks archived off the list. */
   archived(): number;
@@ -49,6 +52,7 @@ export function registerTodoCommands(pi: ExtensionAPI, controller: TodoControlle
     await showTodoBrowser(ctx, cloneTodoState(controller.state()), {
       activity: controller.activity(),
       assignees: controller.assignees(),
+      ...(controller.links ? { links: controller.links() } : {}),
       archived: controller.archived(),
       // Details go through todo.inspect on this session's bus.
       actions: pi.events,
@@ -64,6 +68,7 @@ export function registerTodoCommands(pi: ExtensionAPI, controller: TodoControlle
         maxVisible: MAX_LISTED_TASKS,
         showCompleted: true,
         assignees: controller.assignees(),
+        ...(controller.links ? { links: controller.links() } : {}),
         messages: new Map(
           state.tasks.flatMap((task) => {
             const message = latestTodoMessage(task.key, activity)?.message;
