@@ -56,7 +56,14 @@ import { GIT_PRS_VIEW, GIT_SUMMARY_VIEW, GIT_WORKTREES_VIEW } from "#src/events"
 import { gitSnapshot, type GitSnapshot } from "#src/snapshot";
 import { readLedger, type Ledger } from "#src/fold";
 import { gitSummaryModel } from "#src/summary";
-import { git, realPath, resolveCommit, type BaseRef, type WorktreeStatus } from "#src/git";
+import {
+  git,
+  localBranchExists,
+  realPath,
+  resolveCommit,
+  type BaseRef,
+  type WorktreeStatus,
+} from "#src/git";
 import { isWorktreeRecord, LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
 import {
   observe,
@@ -118,12 +125,14 @@ import {
 import {
   agentCwd,
   atRisk,
+  baseAgrees,
   createWorktree,
   findWorktrees,
   inspect,
   isLive,
   removeWorktree,
   within,
+  worktreeTarget,
   type FoundWorktree,
 } from "#src/worktrees";
 
@@ -836,32 +845,55 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   };
 
   /**
-   * Create a worktree under the main session's directory and record it in this session's ledger.
-   * Returns the record and the directory an agent working there runs in (`agentCwd`): the
-   * worktree, or its branch directory once another repository shares the branch.
+   * The worktree for a branch of a repository under the main session's directory: the one this
+   * session already has there (`reused`), or a new one recorded in the ledger. A worktree that was
+   * removed or deleted is created again, on its existing branch. Returns the record and the
+   * directory an agent working there runs in (`agentCwd`): the worktree, or its branch directory
+   * once another repository shares the branch.
    */
   const provision = async (
     request: { branch: string; repo?: string; base?: string },
     cwd: string,
     signal?: AbortSignal,
-  ): Promise<{ record: WorktreeRecord; cwd: string }> => {
+  ): Promise<{ record: WorktreeRecord; cwd: string; reused: boolean }> => {
     const session = tree.sessionId();
     if (session === undefined) throw new Error("the session has not started");
+    const create = {
+      cwd,
+      root: getConfig().worktreeRoot,
+      repo: request.repo,
+      branch: request.branch,
+      base: request.base,
+      session: rootSession(session),
+    };
+    const target = await worktreeTarget(create, { signal });
+    const known = records.get(target.path);
+    if (known && !(await baseAgrees(known, request.base, { signal }))) {
+      const from = known.base.ref
+        ? `${known.base.ref} (${known.base.sha.slice(0, 12)})`
+        : known.base.sha.slice(0, 12);
+      throw new Error(
+        `branch "${known.branch}" of ${known.repo} already has a worktree in this session that started from ${from}, not from base "${request.base}"; omit base to use it`,
+      );
+    }
+    if (known && known.state !== "removed" && (await isLive(known.path))) {
+      return { record: known, cwd: agentCwd(known, records.values()), reused: true };
+    }
     const record = await createWorktree(
       {
-        cwd,
-        root: getConfig().worktreeRoot,
-        repo: request.repo,
-        branch: request.branch,
-        base: request.base,
-        session: rootSession(session),
+        ...create,
+        // A branch this session made and still has is checked out again as it is, not cut afresh.
+        base:
+          known && (await localBranchExists(target.repo.root, known.branch, { signal }))
+            ? undefined
+            : request.base,
         now: now(),
         createdBy: tree.node()?.agentId,
       },
       { signal },
     );
     append(record);
-    return { record, cwd: agentCwd(record, records.values()) };
+    return { record, cwd: agentCwd(record, records.values()), reused: false };
   };
 
   pi.registerTool(
@@ -878,7 +910,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       promptGuidelines: [
         "Use git_worktree_create when a subagent should change a repository without touching your checkout, or when parallel subagents would otherwise edit the same files. Then start the subagent with subagent_start and cwd set to the returned path.",
         "For a task that spans repositories, call git_worktree_create once per repository with the same branch, then give the subagent the shared directory the last call returns as cwd.",
-        "A later subagent can continue in the same worktree: pass the same cwd. Remove it with git_worktree_remove once its branch is merged or pushed.",
+        "A later subagent can continue in the same worktree: pass the same cwd, or call git_worktree_create again with the same branch and repo, which returns the worktree this session already has. Remove it with git_worktree_remove once its branch is merged or pushed.",
       ],
       parameters: Type.Object({
         branch: Type.String({
@@ -900,7 +932,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       }),
       async execute(_id, params, signal, _update, ctx) {
         try {
-          const { record, cwd: runIn } = await provision(params, ctx.cwd, signal);
+          const { record, cwd: runIn, reused } = await provision(params, ctx.cwd, signal);
           const from = record.base.ref
             ? `${record.base.ref} at ${record.base.sha.slice(0, 12)}`
             : record.base.sha.slice(0, 12);
@@ -909,7 +941,9 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
               {
                 type: "text",
                 text:
-                  `Created worktree ${record.path} on branch ${record.branch} (from ${from}) in ${record.repo}.\n` +
+                  (reused
+                    ? `Reusing worktree ${record.path} on branch ${record.branch} in ${record.repo}; it already exists in this session.\n`
+                    : `Created worktree ${record.path} on branch ${record.branch} (from ${from}) in ${record.repo}.\n`) +
                   `Run a subagent there with subagent_start and cwd: "${runIn}".`,
               },
             ],

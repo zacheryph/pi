@@ -66,6 +66,11 @@ releasing an agent never removes it.
 - `branch`: checked out as it is when it exists locally, or on exactly one
   remote; otherwise created from `base` (default: the repository's `HEAD`).
   `base` is refused for a branch that already exists.
+- Again for the same branch and repository: returns the worktree this session
+  already has there (`Reusing worktree …`), so a reviewer or a repair round can
+  be sent to the same place. A `base` must name where it started, by ref or
+  commit. A worktree that was removed or deleted outside Pi is created again on
+  the branch it left, commits and all.
 - Where it goes: `<worktree root>/<main session>/<branch>/<repository>`, where
   the main session is the top of the session tree, so a subagent's worktrees sit
   beside its parent's. The returned `cwd` is the worktree itself, or the branch

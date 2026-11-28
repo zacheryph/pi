@@ -32,6 +32,7 @@ import {
   worktreeRepo,
   worktreeStatus,
   type BaseRef,
+  type RepoInfo,
   type WorktreeStatus,
 } from "#src/git";
 import { LEDGER_VERSION, type WorktreeRecord } from "#src/ledger";
@@ -94,10 +95,11 @@ export function agentCwd(
 }
 
 /** Create the worktree and return its first ledger record. */
-export async function createWorktree(
-  request: CreateRequest,
+/** Where a worktree for `request` goes, and the repository it belongs to; checks the names. */
+export async function worktreeTarget(
+  request: Pick<CreateRequest, "cwd" | "root" | "repo" | "branch" | "session">,
   options: GitOptions = {},
-): Promise<WorktreeRecord> {
+): Promise<{ repo: RepoInfo; shared: string; path: string }> {
   const { branch, session } = request;
   if (!SESSION_PATTERN.test(session)) {
     throw new Error(
@@ -106,9 +108,17 @@ export async function createWorktree(
   }
   const repo = await repoInfo(resolve(request.cwd, request.repo ?? "."), options);
   await checkBranchName(repo.root, branch, options);
+  // Resolved like the paths git and the ledger hold, so a symlinked root still matches them.
+  const shared = branchDir(realPath(request.root), session, branch);
+  return { repo, shared, path: join(shared, repo.name) };
+}
 
-  const shared = branchDir(request.root, session, branch);
-  const path = join(shared, repo.name);
+export async function createWorktree(
+  request: CreateRequest,
+  options: GitOptions = {},
+): Promise<WorktreeRecord> {
+  const { branch } = request;
+  const { repo, shared, path } = await worktreeTarget(request, options);
   if (existsSync(path)) {
     throw new Error(
       `${path} already exists: branch "${branch}" already has a worktree of ${repo.name} in this session`,
@@ -152,6 +162,9 @@ export async function createWorktree(
     }
   }
 
+  // A worktree deleted outside Pi stays registered until pruned, and git refuses to add it again.
+  if (await isRegistered(repo.root, path, options))
+    await git(repo.root, ["worktree", "prune"], options);
   await mkdir(dirname(path), { recursive: true });
   try {
     await git(repo.root, args, { ...options, timeoutMs: 120_000 });
@@ -173,6 +186,28 @@ export async function createWorktree(
     updatedAt: request.now,
     ...(request.createdBy ? { createdBy: request.createdBy } : {}),
   };
+}
+
+/** True when `repo` still lists a worktree at `path`, whether or not it exists on disk. */
+async function isRegistered(repo: string, path: string, options?: GitOptions): Promise<boolean> {
+  const listing = await git(repo, ["worktree", "list", "--porcelain"], options).catch(() => "");
+  const wanted = resolve(path);
+  return listing
+    .split("\n")
+    .some((line) => line.startsWith("worktree ") && resolve(line.slice(9)) === wanted);
+}
+
+/**
+ * Whether `request.base` names what `record` started from: the same ref, or the same commit.
+ * No base asked for always agrees.
+ */
+export async function baseAgrees(
+  record: Pick<WorktreeRecord, "base" | "repo">,
+  base: string | undefined,
+  options?: GitOptions,
+): Promise<boolean> {
+  if (base === undefined || base === record.base.ref) return true;
+  return (await resolveCommit(record.repo, base, options)) === record.base.sha;
 }
 
 /** Remove `dir` and its parents up to (not including) `stop` while they are empty. */
