@@ -9,6 +9,7 @@ import {
   agentLabel,
   claimHolders,
   handoffConflict,
+  MAX_OUTCOME,
   readTodoHandoff,
   type TodoClaim,
   type TodoClaims,
@@ -307,7 +308,14 @@ export function createTodoDelegation(pi: ExtensionAPI, host: DelegationHost) {
       }
     }
     ended.set(agent, claim);
-    host.journalClaims({ op: "release", agent, at: host.now() });
+    // The outcome rides on the release, so a task's links show how its agent ended after a replay.
+    const said = outcome.trim().slice(0, MAX_OUTCOME);
+    host.journalClaims({
+      op: "release",
+      agent,
+      at: host.now(),
+      ...(said ? { outcome: said } : {}),
+    });
   };
 
   const broker: TodoBroker = {

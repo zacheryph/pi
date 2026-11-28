@@ -7,7 +7,9 @@ import {
 } from "#ui";
 import { lastTodoActivityAt, type TodoActivity } from "#src/activity";
 import { TODO_INSPECT_ACTION } from "#src/events";
+import type { TodoTaskLinks } from "#src/links";
 import type { TodoState } from "#src/state";
+import { linkSearchText, linkSegmentText } from "#src/ui/links";
 import { orderedTodoTasks, todoTaskPresentation } from "#src/ui/render";
 
 export type TodoBrowserView = "all" | "recent";
@@ -23,6 +25,8 @@ export interface TodoBrowserOptions {
   actions?: ActionBus;
   /** Completed tasks archived off the list. */
   archived?: number;
+  /** Links of each task that has any, by key: a segment after its label; the detail lists them in full. */
+  links?: ReadonlyMap<string, TodoTaskLinks>;
 }
 
 const archivedNotice = (count = 0) =>
@@ -43,11 +47,12 @@ export function todoExplorerModel(
     const messages =
       activity?.get(task.key)?.updates.flatMap((update) => update.message ?? []) ?? [];
     const assignee = options.assignees?.get(task.key);
+    const links = options.links?.get(task.key);
     return {
       id: task.key,
-      label: `${task.key}: ${task.subject}${task.dependsOn?.length ? ` ← ${task.dependsOn.join(", ")}` : ""}${assignee ? ` → ${assignee}` : ""}`,
+      label: `${task.key}: ${task.subject}${task.dependsOn?.length ? ` ← ${task.dependsOn.join(", ")}` : ""}${assignee ? ` → ${assignee}` : ""}${links ? linkSegmentText(links) : ""}`,
       badge: { text: `${presentation.glyph} ${presentation.label}`, tone: presentation.color },
-      search: `${task.description ?? ""} ${task.status} ${(task.dependsOn ?? []).join(" ")} ${messages.join(" ")}${assignee ? ` ${assignee}` : ""}`,
+      search: `${task.description ?? ""} ${task.status} ${(task.dependsOn ?? []).join(" ")} ${messages.join(" ")}${assignee ? ` ${assignee}` : ""}${links ? ` ${linkSearchText(links)}` : ""}`,
     };
   });
   const base = {

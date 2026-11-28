@@ -134,19 +134,23 @@ export const TODO_OUTPUT_TRUNCATED = "[Output truncated.";
 /**
  * Bounded model output; list(key) returns an individual task's full details and
  * update history.
- * `archived` counts the completed tasks moved off the list.
+ * `archived` counts the completed tasks moved off the list; `links` holds each linked
+ * task's links as short lines (agents, worktrees, pull requests).
  */
 export function formatTodoState(
   state: TodoState,
   key?: string,
   activity: TodoActivity = new Map(),
   archived = 0,
+  links?: ReadonlyMap<string, readonly string[]>,
 ): string {
   const tasks = key ? state.tasks.filter((task) => task.key === key) : state.tasks;
   const payload = JSON.stringify({
     revision: state.revision,
     tasks: tasks.map((task) => {
       const history = activity.get(task.key);
+      const linked = links?.get(task.key);
+      const withLinks = linked?.length ? { links: [...linked] } : {};
       if (key) {
         return {
           ...task,
@@ -154,6 +158,7 @@ export function formatTodoState(
             ? { createdAt: new Date(history.createdAt).toISOString() }
             : {}),
           ...(history?.updates.length ? { updates: history.updates.map(formatUpdate) } : {}),
+          ...withLinks,
         };
       }
       const message = latestTodoMessage(task.key, activity)?.message;
@@ -161,6 +166,7 @@ export function formatTodoState(
         ...task,
         ...(task.description ? { description: task.description.slice(0, 120) } : {}),
         ...(message ? { lastMessage: message.slice(0, 120) } : {}),
+        ...withLinks,
       };
     }),
     ...(!key && archived > 0 ? { archivedCompleted: archived } : {}),

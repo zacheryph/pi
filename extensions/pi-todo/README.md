@@ -18,6 +18,10 @@ findings recorded on each task, right above the editor.
   `todo_remove` or `todo_clear` to delete on purpose.
 - **Subagents** receive tasks with `handoff: { todo: { keys } }` on
   `subagent_start` and update them directly in your list.
+- **Links** another extension announces for an agent (its worktree, its pull
+  request) show on every task that agent held, with the agent's state:
+  `· agent a3f2b1c4 (running) · feat/auth (clean) · PR #42 (checks failing)`.
+  The task's detail lists them in full, with URLs (see [Task links](#task-links)).
 
 ![The /todo browser with All and Recent views](../../docs/images/todo-browser.png)
 
@@ -285,6 +289,44 @@ subagent_start({
   yet; that `subagent_start` call is blocked. Without a handoff, a subagent keeps its own
   separate list as before.
 
+## Task links
+
+Other extensions announce what belongs to an agent's work on the session's bus,
+through the task-links contract in `pi-foundations` (`#foundations/task-links`):
+`{ agent, kind, id, label, url?, state?, at }`, such as a worktree
+(`kind: "worktree"`, its branch as the label) or a pull request (`kind: "pr"`,
+`PR #42`). pi-todo never learns their identifiers; it attaches each link to the
+tasks of the agent it names.
+
+- **Every task the agent held.** A task's links are those of every agent that
+  has held it, its released claims included, joined when the task is shown. A
+  link announced before the claim that hands the agent its task shows up all the
+  same. Two agents with the same `kind` and `id` show it once, in the state
+  observed last (`at`).
+- **Journaled.** Each announcement that changes a label, URL or state is
+  journaled in a `todo:link` entry, so links follow the branch and come back on
+  reload, resume, `/tree` and compaction with no producer running. An unchanged
+  announcement (a producer polling) and one observed before the kept state
+  write nothing. pi-todo keeps the 20 most recently observed links per agent and
+  500 in all.
+- **The agent's state** is `running` while it holds a claim, else how its run
+  ended (`completed`, `failed`, `interrupted by a restart`), recorded on the
+  claim's release.
+- **Where they show.** A row's segment, in the widget, the `/todo` browser and
+  the `/todo` listing, names the newest holder and its state, then up to three
+  links (worktrees, then pull requests, then other kinds), labels clipped to 32
+  cells and states to 24, and counts the rest (`+2`). It comes before the task's
+  latest message, which clips first. The task's detail has a Links section: each
+  holder with its state, then up to five links with kind, label, state and URL.
+- **The model** reads them in `todo_list` and in the hidden note after a change
+  or a compaction: each linked task gets `links`, the newest three holders with
+  their full agent ids, then each link (`"worktree feat/auth (clean)"`,
+  `"pr PR #42 (merged) https://…"`). A changed task's line in a change note ends
+  with `; links [...]`. A link changing alone writes no note.
+- **No links, no change.** A task without links renders exactly as before. Link
+  text is untrusted: invalid announcements are dropped, and every label and state
+  is sanitized before it is drawn.
+
 ## UI
 
 The widget and browser render through the bundle's shared `packages/pi-ui`
@@ -389,7 +431,7 @@ journal, so a delayed direct result cannot overwrite a newer command edit.
 Reload, resume, tree navigation, and compaction restore the latest valid
 journaled snapshot on the branch. Archived tasks are a separate `todo:archive`
 journal of the records each change archived; like tasks, they follow the
-branch. Entries of types pi-todo no longer writes are ignored. Compaction checkpoints state without
+branch, and so do claims (`todo:claim`) and task links (`todo:link`). Entries of types pi-todo no longer writes are ignored. Compaction checkpoints state without
 sending steering messages or running the agent.
 
 Subagent sessions keep their own lists unless tasks were handed to them, and then
@@ -413,6 +455,13 @@ Each subagent has its own bus, so a consumer sees only its own session's tasks.
 | `todo.inspect`   | action    | `{ id }` resolves to the task's detail blocks                                                                                                   |
 | `todo.attention` | attention | One item per task waiting on the user: id `task:<key>`, category `task`, the message as reason, `reply` to `todo.unblock`                       |
 | `todo.unblock`   | action    | `{ key, rev, text }` answers a waiting task: the text as the user's update, the task `pending`, the session woken with the answer               |
+
+A linked task's `todo.widget` row also carries its links as plain fields, for
+renderers that draw them their own way: `agent` (`{ id, label, state }`, the
+newest holder) and `links` (`[{ kind, label, state?, url? }]`, at most five; a
+URL over 200 characters is left to the detail). Rows without links have
+neither field. The `todo.explorer` item's label carries the same segment as the
+widget, and `todo.inspect` adds the Links section.
 
 The terminal draws the same models: the widget is `todo.widget`'s model with the
 terminal's row budgets, and `/todo` opens the `todo.explorer` model, loading

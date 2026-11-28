@@ -23,7 +23,13 @@ export type TodoClaimsEntry =
       keys: string[];
       at: number;
     }
-  | { op: "release"; agent: string; at: number };
+  | {
+      op: "release";
+      agent: string;
+      at: number;
+      /** How the agent's run ended (`completed`, `failed`, …), when pi-todo heard it. */
+      outcome?: string;
+    };
 
 /** A live claim: the keys one subagent may update. */
 export interface TodoClaim {
@@ -44,7 +50,13 @@ const text = (value: unknown, max = 128): value is string =>
 function readEntry(raw: unknown): TodoClaimsEntry | undefined {
   if (!isRecord(raw) || !text(raw.agent) || typeof raw.at !== "number" || !Number.isFinite(raw.at))
     return undefined;
-  if (raw.op === "release") return { op: "release", agent: raw.agent, at: raw.at };
+  if (raw.op === "release")
+    return {
+      op: "release",
+      agent: raw.agent,
+      at: raw.at,
+      ...(text(raw.outcome, MAX_OUTCOME) ? { outcome: raw.outcome } : {}),
+    };
   if (
     raw.op !== "claim" ||
     !text(raw.session) ||
@@ -109,6 +121,36 @@ export function applyTodoHolders(
     next.set(key, [...agents, entry.agent].slice(-MAX_TASK_HOLDERS));
   }
   return next;
+}
+
+/** Longest outcome a release keeps. */
+export const MAX_OUTCOME = 40;
+/** Ended agents whose outcome is kept; the one released longest ago is forgotten first. */
+export const MAX_OUTCOMES = 200;
+
+/**
+ * How each released agent's run ended, from the claims journal: a release sets it
+ * (`ended` when the entry names none, as an older pi-todo wrote), a new claim clears it.
+ */
+export type TodoOutcomes = ReadonlyMap<string, string>;
+
+/** Apply one claims journal entry to the outcomes. */
+export function applyTodoOutcomes(outcomes: TodoOutcomes, raw: unknown): Map<string, string> {
+  const next = new Map(outcomes);
+  const entry = readEntry(raw);
+  if (!entry) return next;
+  next.delete(entry.agent);
+  if (entry.op === "release") next.set(entry.agent, entry.outcome ?? "ended");
+  for (const agent of next.keys()) {
+    if (next.size <= MAX_OUTCOMES) break;
+    next.delete(agent);
+  }
+  return next;
+}
+
+/** What an agent is doing as far as pi-todo knows: `running` while it holds a claim, else how it ended. */
+export function agentState(agent: string, claims: TodoClaims, outcomes: TodoOutcomes): string {
+  return claims.has(agent) ? "running" : (outcomes.get(agent) ?? "ended");
 }
 
 export function cloneTodoClaims(claims: TodoClaims): Map<string, TodoClaim> {
