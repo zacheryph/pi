@@ -207,7 +207,7 @@ describe("restore card", () => {
     run(box.api, "remote", "add", "origin", "https://github.com/acme/api.git");
     const h = await startWriting();
     await h.tool("git_worktree_create", { repo: "src/api", branch: "fix" });
-    const path = join(box.root, "api", "fix");
+    const path = join(box.root, "parent", "fix", "api");
     h.pi.events.emit("subagent:session:created", { agentId: "agent-1", cwd: path });
     const entry = prEntry();
     h.entries.push({
@@ -243,7 +243,9 @@ describe("restore card", () => {
     });
     await compact(h);
     expect(written(h)).toEqual([
-      expect.stringContaining(`worktree ${join(box.root, "api", "fix")} on fix: no open PR`),
+      expect.stringContaining(
+        `worktree ${join(box.root, "parent", "fix", "api")} on fix: no open PR`,
+      ),
     ]);
   });
 
@@ -253,7 +255,7 @@ describe("restore card", () => {
     await h.tool("git_worktree_create", { repo: "src/api", branch: "feat/x" });
     h.pi.events.emit("subagent:session:created", {
       agentId: "agent-1",
-      cwd: join(box.root, "api", "feat-x"),
+      cwd: join(box.root, "parent", "feat-x", "api"),
     });
     expect(written(h)).toEqual([]);
   });
@@ -309,7 +311,7 @@ describe("ledger", () => {
   it("records a created worktree, publishes it, and says how to hand it to a subagent", async () => {
     const h = await start();
     const result = await h.tool("git_worktree_create", { repo: "src/api", branch: "feat/x" });
-    const path = join(box.root, "api", "feat-x");
+    const path = join(box.root, "parent", "feat-x", "api");
     expect(result.content[0].text).toContain(`Created worktree ${path} on branch feat/x`);
     expect(result.content[0].text).toContain(`subagent_start and cwd: "${path}"`);
     expect(h.ledger()).toEqual([
@@ -321,7 +323,7 @@ describe("ledger", () => {
   it("restores the ledger after a reload and lists it with its git status", async () => {
     const first = await start();
     await first.tool("git_worktree_create", { repo: "src/api", branch: "feat/x" });
-    const path = join(box.root, "api", "feat-x");
+    const path = join(box.root, "parent", "feat-x", "api");
     writeFileSync(join(path, "wip.txt"), "x");
 
     const reloaded = await start("parent", first.entries);
@@ -337,21 +339,23 @@ describe("ledger", () => {
     expect(h.snapshots.at(-1)?.worktrees).toHaveLength(1);
   });
 
-  it("notes each subagent that starts in a worktree or its workspace", async () => {
+  it("notes each subagent that starts in a worktree or its branch directory", async () => {
     const h = await start();
-    await h.tool("git_worktree_create", { repo: "src/api", branch: "auth", workspace: "auth" });
-    await h.tool("git_worktree_create", { repo: "src/web", branch: "auth", workspace: "auth" });
+    await h.tool("git_worktree_create", { repo: "src/api", branch: "auth" });
+    const second = await h.tool("git_worktree_create", { repo: "src/web", branch: "auth" });
+    // The second repository on the branch makes the branch directory the agent's cwd.
+    expect(second.content[0].text).toContain(`cwd: "${join(box.root, "parent", "auth")}"`);
     await h.tool("git_worktree_create", { repo: "src/api", branch: "solo" });
 
     h.pi.events.emit("subagent:session:created", {
       sessionId: "child-1",
       agentId: "agent-ws",
-      cwd: join(box.root, "auth"),
+      cwd: join(box.root, "parent", "auth"),
     });
     h.pi.events.emit("subagent:session:created", {
       sessionId: "child-2",
       agentId: "agent-solo",
-      cwd: join(box.root, "api", "solo", "src"),
+      cwd: join(box.root, "parent", "solo", "api", "src"),
     });
     h.pi.events.emit("subagent:session:created", {
       sessionId: "child-3",
@@ -363,16 +367,16 @@ describe("ledger", () => {
       h.snapshots.at(-1)!.worktrees.map((w) => [w.path.slice(box.root.length + 1), w.agents]),
     );
     expect(agents).toEqual({
-      "auth/api": ["agent-ws"],
-      "auth/web": ["agent-ws"],
-      "api/solo": ["agent-solo"],
+      "parent/auth/api": ["agent-ws"],
+      "parent/auth/web": ["agent-ws"],
+      "parent/solo/api": ["agent-solo"],
     });
   });
 
   it("marks a worktree deleted outside Pi as missing", async () => {
     const h = await start();
     await h.tool("git_worktree_create", { repo: "src/api", branch: "gone" });
-    rmSync(join(box.root, "api", "gone"), { recursive: true, force: true });
+    rmSync(join(box.root, "parent", "gone", "api"), { recursive: true, force: true });
     const list = await h.tool("git_worktree_list", {});
     expect(list.content[0].text).toContain("missing: deleted outside Pi");
     expect(h.ledger().at(-1)?.state).toBe("missing");
@@ -405,7 +409,9 @@ describe("views", () => {
     );
     const worktrees = readView(bus, GIT_WORKTREES_VIEW) as ExplorerModel;
     expect(worktrees.title).toBe("Git worktrees");
-    expect(worktrees.items.map((item) => item.id)).toEqual([join(box.root, "api", "feat-x")]);
+    expect(worktrees.items.map((item) => item.id)).toEqual([
+      join(box.root, "parent", "feat-x", "api"),
+    ]);
     expect((readView(bus, GIT_PRS_VIEW) as ExplorerModel).items).toEqual([]);
     expect(summaryCount(summary(), "worktrees")).toBe(1);
 
@@ -425,7 +431,7 @@ describe("background refresh", () => {
     await first.tool("git_worktree_create", { repo: "src/api", branch: "shutdown" });
     first.pi.events.emit("subagent:session:created", {
       agentId: "agent-1",
-      cwd: join(box.root, "api", "shutdown"),
+      cwd: join(box.root, "parent", "shutdown", "api"),
     });
     // A compaction with no card after it: a start that ran to the end would write one.
     const h = harness({
@@ -512,7 +518,7 @@ describe("git_worktree_remove", () => {
   it("refuses uncommitted work, removes with force, and keeps the record as removed", async () => {
     const h = await start();
     await h.tool("git_worktree_create", { repo: "src/api", branch: "wip" });
-    const path = join(box.root, "api", "wip");
+    const path = join(box.root, "parent", "wip", "api");
     commit(path, "a.txt", "a");
     writeFileSync(join(path, "b.txt"), "b");
     await expect(h.tool("git_worktree_remove", { path })).rejects.toThrow(
@@ -539,9 +545,9 @@ describe("git_worktree_remove", () => {
     expect(list.content[0].text).toContain(
       "Under the worktree root but not in this session's ledger:",
     );
-    await h.tool("git_worktree_remove", { path: "worktrees/web/theirs" });
+    await h.tool("git_worktree_remove", { path: "worktrees/other/theirs/web" });
     expect(h.ledger().at(-1)).toMatchObject({
-      path: join(box.root, "web", "theirs"),
+      path: join(box.root, "other", "theirs", "web"),
       state: "removed",
     });
   });
@@ -549,9 +555,10 @@ describe("git_worktree_remove", () => {
   it("finds and removes a worktree another session recreated at a path this one removed", async () => {
     const a = await start("session-a");
     await a.tool("git_worktree_create", { repo: "src/api", branch: "reuse" });
-    const path = join(box.root, "api", "reuse");
+    const path = join(box.root, "session-a", "reuse", "api");
     await a.tool("git_worktree_remove", { path });
-    const b = await start("session-b");
+    // Another session with the same main session (a resumed copy) recreates it at that path.
+    const b = await start("session-a");
     await b.tool("git_worktree_create", { repo: "src/api", branch: "reuse" });
 
     const list = await a.tool("git_worktree_list", {});
@@ -587,13 +594,15 @@ describe("subagents", () => {
     const adopted = parent.ledger();
     expect(adopted).toEqual([
       expect.objectContaining({
-        path: join(box.root, "api", "child-work"),
+        path: join(box.root, "parent", "child-work", "api"),
         createdBy: "agent-7",
         via: "adopt",
       }),
     ]);
     // A newer change in the child replaces it; a repeat adds nothing.
-    await child.tool("git_worktree_remove", { path: join(box.root, "api", "child-work") });
+    await child.tool("git_worktree_remove", {
+      path: join(box.root, "parent", "child-work", "api"),
+    });
     expect(parent.ledger().at(-1)?.state).toBe("removed");
     expect(parent.ledger()).toHaveLength(2);
   });
@@ -608,7 +617,7 @@ describe("subagents", () => {
     });
     const child = await start("child");
     await child.tool("git_worktree_create", { repo: "src/api", branch: "shared" });
-    const path = join(box.root, "api", "shared");
+    const path = join(box.root, "parent", "shared", "api");
     // The parent starts another worker in the child's worktree.
     parent.pi.events.emit("subagent:session:created", {
       sessionId: "worker",
@@ -631,7 +640,7 @@ describe("subagents", () => {
     });
     const child = await start("child");
     await child.tool("git_worktree_create", { repo: "src/api", branch: "race" });
-    const path = join(box.root, "api", "race");
+    const path = join(box.root, "parent", "race", "api");
 
     // One millisecond: the parent records two workers, which pushes its
     // record's time ahead of the child's, then the child records its own.
@@ -684,7 +693,7 @@ describe("/git:worktrees", () => {
         customType: "git:output",
         display: true,
         level: "info",
-        text: `- ${join(box.root, "api", "feat-x")}\n  api @ feat/x — clean`,
+        text: `- ${join(box.root, "parent", "feat-x", "api")}\n  api @ feat/x — clean`,
       }),
     ]);
     expect(h.pi.sendMessage).toHaveBeenLastCalledWith(expect.anything(), { triggerTurn: false });
@@ -714,7 +723,7 @@ describe("/git:worktrees", () => {
   it("removes a picked worktree through the host's dialogs and reports it as a message", async () => {
     const h = await start();
     await h.tool("git_worktree_create", { repo: "src/api", branch: "wip" });
-    const path = join(box.root, "api", "wip");
+    const path = join(box.root, "parent", "wip", "api");
     await h.commands.get("git:worktrees")!.handler("remove", h.inMode("rpc"));
     expect(h.ui.select).toHaveBeenCalledOnce();
     expect(h.shown().at(-1)).toMatchObject({
@@ -727,7 +736,7 @@ describe("/git:worktrees", () => {
   it("removes a picked worktree after confirmation, warning about unsaved work", async () => {
     const h = await start();
     await h.tool("git_worktree_create", { repo: "src/api", branch: "wip" });
-    const path = join(box.root, "api", "wip");
+    const path = join(box.root, "parent", "wip", "api");
     writeFileSync(join(path, "x.txt"), "x");
     await h.commands.get("git:worktrees")!.handler("remove", h.ctx);
     expect(h.ui.confirm).toHaveBeenCalledWith(
