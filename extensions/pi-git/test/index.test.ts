@@ -339,6 +339,74 @@ describe("ledger", () => {
     expect(h.snapshots.at(-1)?.worktrees).toHaveLength(1);
   });
 
+  describe("creating a branch's worktree again", () => {
+    const path = () => join(box.root, "parent", "again", "api");
+
+    it("reuses the worktree this session has, writing no second record", async () => {
+      const h = await start();
+      await h.tool("git_worktree_create", { repo: "src/api", branch: "again" });
+      writeFileSync(join(path(), "wip.txt"), "kept");
+      const entries = h.ledger().length;
+      const second = await h.tool("git_worktree_create", { repo: "src/api", branch: "again" });
+      expect(second.content[0].text).toBe(
+        `Reusing worktree ${path()} on branch again in ${box.api}; it already exists in this session.\n` +
+          `Run a subagent there with subagent_start and cwd: "${path()}".`,
+      );
+      expect(h.ledger()).toHaveLength(entries);
+      expect(existsSync(join(path(), "wip.txt"))).toBe(true);
+    });
+
+    it("reuses it when the base names where it started, by ref or by commit", async () => {
+      const h = await start();
+      await h.tool("git_worktree_create", { repo: "src/api", branch: "again", base: "main" });
+      const sha = run(box.api, "rev-parse", "main").trim();
+      // The ref moving on since does not matter: the worktree started from it.
+      commit(box.api, "later.txt", "later");
+      for (const base of ["main", sha])
+        expect(
+          (await h.tool("git_worktree_create", { repo: "src/api", branch: "again", base }))
+            .content[0].text,
+        ).toMatch(/^Reusing worktree/);
+    });
+
+    it("refuses a base that disagrees with where the worktree started", async () => {
+      const h = await start();
+      await h.tool("git_worktree_create", { repo: "src/api", branch: "again" });
+      commit(box.api, "later.txt", "later");
+      await expect(
+        h.tool("git_worktree_create", { repo: "src/api", branch: "again", base: "HEAD" }),
+      ).rejects.toThrow(
+        /already has a worktree in this session that started from main .*not from base "HEAD"; omit base to use it/,
+      );
+    });
+
+    it("creates a removed worktree again on the branch it left, with its commits", async () => {
+      const h = await start();
+      await h.tool("git_worktree_create", { repo: "src/api", branch: "again", base: "main" });
+      const tip = commit(path(), "work.txt", "work");
+      await h.tool("git_worktree_remove", { path: path() });
+      const again = await h.tool("git_worktree_create", {
+        repo: "src/api",
+        branch: "again",
+        base: "main",
+      });
+      expect(again.content[0].text).toMatch(/^Created worktree/);
+      expect(run(path(), "rev-parse", "HEAD").trim()).toBe(tip);
+      expect(h.ledger().at(-1)).toMatchObject({ path: path(), state: "active" });
+    });
+
+    it("creates one deleted outside Pi again, pruning its stale registration", async () => {
+      const h = await start();
+      await h.tool("git_worktree_create", { repo: "src/api", branch: "again" });
+      const tip = commit(path(), "work.txt", "work");
+      rmSync(path(), { recursive: true, force: true });
+      const again = await h.tool("git_worktree_create", { repo: "src/api", branch: "again" });
+      expect(again.content[0].text).toMatch(/^Created worktree/);
+      expect(run(path(), "rev-parse", "HEAD").trim()).toBe(tip);
+      expect(run(box.api, "worktree", "list")).toContain(path());
+    });
+  });
+
   it("keeps two branches of one repository apart, and one working after the other is removed", async () => {
     const h = await start();
     const one = join(box.root, "parent", "one", "api");
