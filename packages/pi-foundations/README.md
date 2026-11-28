@@ -15,6 +15,7 @@ to package exports; root `file:` dependencies create the links for Git installs.
 | `#foundations/models`                     | find a model by exact id, by family (`haiku@latest`) or fuzzily                                         |
 | `#foundations/user-output`                | show a command's result to the user, in the terminal or an RPC host such as bb                          |
 | `#foundations/cmux`                       | raise or dismiss a native cmux notification                                                             |
+| `#foundations/task-links`                 | say "this is part of agent X's work", or attach what others say to an agent's tasks                     |
 | `#foundations/format`, `guards`, `errors` | format sizes and durations, check unknown data, describe errors                                         |
 
 ```ts
@@ -96,6 +97,42 @@ Run `npm run check` and `npm run test:workspace -- pi-foundations`.
   the session file and the host's timeline. Pi's compaction summaries are built from
   session entries, so they may still mention it.
   Dialogs (`ctx.ui.select/confirm/input`) need no helper: RPC hosts render them.
+
+## Task links
+
+- `src/task-links.ts`: one extension says that something it owns (a worktree, a
+  pull request) is part of the work a subagent does, and another attaches that
+  to whatever the agent works on, without either holding the other's
+  identifiers. The pi-subagent agent ID is the one identity both share.
+
+  ```mermaid
+  flowchart LR
+    git["pi-git<br/>announceLink(pi.events, …)"] -- "task-links:announce<br/>{ agent, kind, id, label, url?, state?, at }" --> todo["pi-todo<br/>onLink(pi.events, …)"]
+  ```
+
+  ```ts
+  announceLink(pi.events, {
+    agent: "agent-3",
+    kind: "pr",
+    id: "github.com/acme/web#42",
+    label: "PR #42",
+    url: "https://github.com/acme/web/pull/42",
+    state: "checks failing",
+    at: Date.now(),
+  }); // throws on a link that breaks the contract
+  const stop = onLink(pi.events, (link) => remember(link)); // invalid links never arrive
+  ```
+
+  Links travel on one session's own bus. A producer announces again whenever
+  the state changes; the same `kind` and `id` replaces the earlier state.
+  Nothing here stores links: the consumer keeps what it needs. `kind` is
+  lowercase words joined by hyphens, and a consumer shows a kind it does not
+  know as a plain link. Text fields are single lines with caps (`label` 100,
+  `state` 40, `id` 500 characters); `url` is `https:` only. `readLink(value)`
+  checks and copies one link.
+
+  No extension uses it yet: pi-git starts announcing and pi-todo starts showing
+  links in later steps of `docs/roadmaps/2026-11-28-linked-delegation.md`.
 
 ## Plain-data helpers
 
