@@ -339,6 +339,36 @@ describe("ledger", () => {
     expect(h.snapshots.at(-1)?.worktrees).toHaveLength(1);
   });
 
+  it("keeps two branches of one repository apart, and one working after the other is removed", async () => {
+    const h = await start();
+    const one = join(box.root, "parent", "one", "api");
+    const two = join(box.root, "parent", "two", "api");
+    const first = await h.tool("git_worktree_create", { repo: "src/api", branch: "one" });
+    const second = await h.tool("git_worktree_create", { repo: "src/api", branch: "two" });
+    // Each is its own agent's cwd: two branches are not two repositories on one branch.
+    expect(first.content[0].text).toContain(`cwd: "${one}"`);
+    expect(second.content[0].text).toContain(`cwd: "${two}"`);
+
+    h.pi.events.emit("subagent:session:created", {
+      sessionId: "c1",
+      agentId: "agent-one",
+      cwd: one,
+    });
+    h.pi.events.emit("subagent:session:created", {
+      sessionId: "c2",
+      agentId: "agent-two",
+      cwd: two,
+    });
+    commit(two, "two.txt", "2");
+
+    await h.tool("git_worktree_remove", { path: one });
+    const listed = (await h.tool("git_worktree_list", { includeRemoved: true })).content[0].text;
+    expect(listed).toContain(`- ${one}\n  api @ one — removed\n  agents: agent-on`);
+    expect(listed).toContain(`- ${two}\n  api @ two — 1 commit on no remote\n  agents: agent-tw`);
+    expect(run(two, "branch", "--show-current").trim()).toBe("two");
+    commit(two, "more.txt", "still works");
+  });
+
   it("notes each subagent that starts in a worktree or its branch directory", async () => {
     const h = await start();
     await h.tool("git_worktree_create", { repo: "src/api", branch: "auth" });
