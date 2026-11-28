@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_TASK_HOLDERS, TODO_CLAIMS_TYPE } from "#src/claims";
 import { replayTaskState, replayTodoSession, TODO_JOURNAL_TYPE } from "#src/replay";
 import { createEmptyTodoState, writeTodoSnapshot } from "#src/state";
 
@@ -83,7 +84,13 @@ describe("activity replay", () => {
     expect(restored).toEqual(
       replayTodoSession({ sessionManager: { getBranch: () => [local({ ...one, activity })] } }),
     );
-    expect(Object.keys(restored).toSorted()).toEqual(["activity", "archive", "claims", "state"]);
+    expect(Object.keys(restored).toSorted()).toEqual([
+      "activity",
+      "archive",
+      "claims",
+      "holders",
+      "state",
+    ]);
   });
 
   it("replays a journal without history with empty history", () => {
@@ -106,5 +113,76 @@ describe("activity replay", () => {
       },
     });
     expect(kept.activity.get("first")).toEqual(activity.first);
+  });
+});
+
+describe("task holders replay", () => {
+  const claimEntry = (agent: string, keys: string[], at = 1) => ({
+    type: "custom",
+    customType: TODO_CLAIMS_TYPE,
+    data: { op: "claim", agent, session: `session-${agent}`, scope: "assigned", keys, at },
+  });
+  const releaseEntry = (agent: string, at = 2) => ({
+    type: "custom",
+    customType: TODO_CLAIMS_TYPE,
+    data: { op: "release", agent, at },
+  });
+  const holders = (branch: unknown[]) =>
+    replayTodoSession({ sessionManager: { getBranch: () => branch } }).holders;
+
+  it("keeps every agent that held a task, oldest first, after its claim is released", () => {
+    const restored = replayTodoSession({
+      sessionManager: {
+        getBranch: () => [
+          local(one),
+          claimEntry("worker", ["first", "second"]),
+          releaseEntry("worker"),
+          claimEntry("reviewer", ["first"], 3),
+        ],
+      },
+    });
+    expect(restored.claims.has("worker")).toBe(false);
+    expect(restored.holders).toEqual(
+      new Map([
+        ["first", ["worker", "reviewer"]],
+        ["second", ["worker"]],
+      ]),
+    );
+  });
+
+  it("lists an agent once however often it claims the same task", () => {
+    expect(
+      holders([
+        claimEntry("worker", ["first"]),
+        releaseEntry("worker"),
+        claimEntry("worker", ["first"], 3),
+      ]),
+    ).toEqual(new Map([["first", ["worker"]]]));
+  });
+
+  it("follows the branch it replays, so /tree drops a claim made on another branch", () => {
+    expect(holders([claimEntry("worker", ["first"])])).toEqual(new Map([["first", ["worker"]]]));
+    expect(holders([])).toEqual(new Map());
+  });
+
+  it("keeps the newest agents of a task held very often", () => {
+    const branch = Array.from({ length: MAX_TASK_HOLDERS + 5 }, (_, n) =>
+      claimEntry(`agent-${n}`, ["first"], n),
+    );
+    const agents = holders(branch).get("first")!;
+    expect(agents).toHaveLength(MAX_TASK_HOLDERS);
+    expect(agents.at(0)).toBe("agent-5");
+    expect(agents.at(-1)).toBe(`agent-${MAX_TASK_HOLDERS + 4}`);
+  });
+
+  it("skips malformed claim entries", () => {
+    const broken = {
+      type: "custom",
+      customType: TODO_CLAIMS_TYPE,
+      data: { op: "claim", agent: "x" },
+    };
+    expect(holders([broken, claimEntry("worker", ["first"])])).toEqual(
+      new Map([["first", ["worker"]]]),
+    );
   });
 });

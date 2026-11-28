@@ -1,7 +1,13 @@
 import { customEntries, type BranchSource } from "#session-state";
 import { readTodoActivity, type TodoActivity } from "#src/activity";
 import { applyTodoArchive, TODO_ARCHIVE_TYPE, type TodoArchive } from "#src/archive";
-import { applyTodoClaims, TODO_CLAIMS_TYPE, type TodoClaim } from "#src/claims";
+import {
+  applyTodoClaims,
+  applyTodoHolders,
+  TODO_CLAIMS_TYPE,
+  type TodoClaim,
+  type TodoHolders,
+} from "#src/claims";
 import { createEmptyTodoState, readTodoState, type TodoState } from "#src/state";
 
 /** Local journals are authoritative; direct results may arrive after newer edits. */
@@ -12,6 +18,8 @@ export interface TodoSessionSnapshot {
   activity: TodoActivity;
   /** Live subagent claims on this branch, by agent id. */
   claims: Map<string, TodoClaim>;
+  /** Every agent that has held each task key on this branch, released ones included. */
+  holders: TodoHolders;
   /** Completed tasks moved off the list, oldest first. */
   archive: TodoArchive;
 }
@@ -21,6 +29,7 @@ export function replayTodoSession(ctx: BranchSource): TodoSessionSnapshot {
   let state = createEmptyTodoState();
   let activity: TodoActivity = new Map();
   let claims = new Map<string, TodoClaim>();
+  let holders: TodoHolders = new Map();
   let archive: TodoArchive = new Map();
   const types = [TODO_CLAIMS_TYPE, TODO_ARCHIVE_TYPE, TODO_JOURNAL_TYPE];
   for (const record of customEntries(ctx.sessionManager.getBranch(), types)) {
@@ -30,6 +39,7 @@ export function replayTodoSession(ctx: BranchSource): TodoSessionSnapshot {
     }
     if (record.customType === TODO_CLAIMS_TYPE) {
       claims = applyTodoClaims(claims, record.data);
+      holders = applyTodoHolders(holders, record.data);
       continue;
     }
     // The journal is the only todo state replayed; a malformed entry keeps the last valid one.
@@ -38,7 +48,7 @@ export function replayTodoSession(ctx: BranchSource): TodoSessionSnapshot {
     state = next;
     activity = readTodoActivity((record.data as { activity?: unknown }).activity, state);
   }
-  return { state, activity, claims, archive };
+  return { state, activity, claims, holders, archive };
 }
 
 export function replayTaskState(ctx: BranchSource): TodoState {
