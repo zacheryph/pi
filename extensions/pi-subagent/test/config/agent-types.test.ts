@@ -366,7 +366,7 @@ describe("AgentTypeRegistry", () => {
     it("runs implementation tasks in worktrees it hands to workers as cwd", () => {
       const prompt = makeRegistry().resolveAgentConfig("orchestrate").systemPrompt;
       expect(prompt).toContain("Give each implementation task its own git worktree");
-      expect(prompt).toContain("pass the returned path as subagent_start's cwd");
+      expect(prompt).toContain("pass the path the last call returns as subagent_start's cwd");
       expect(prompt).toContain("send the reviewer and any follow-up worker to the same cwd");
       expect(prompt).toContain("remove it with git_worktree_remove");
       expect(prompt).toContain("Call git_worktree_list and git_pr_list");

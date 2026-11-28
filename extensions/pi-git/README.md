@@ -10,8 +10,8 @@ survives reloads, resumes and compaction.
 
 - **The agent calls** `git_worktree_create { branch }` to get a fresh checkout
   in any repository and passes its path as `cwd` to `subagent_start`, so
-  parallel workers never share a checkout. A `workspace` puts worktrees of
-  several repositories side by side for one worker.
+  parallel workers never share a checkout. Worktrees of several repositories on
+  one branch sit side by side, so one worker can work across them.
 - **Worktrees stay** until `git_worktree_remove` or `/git:worktrees remove`
   removes them, which keeps the branch and refuses to lose uncommitted work. The
   next subagent continues in the same place.
@@ -34,10 +34,12 @@ survives reloads, resumes and compaction.
 
 ```text
 ~/.pi/agent/worktrees/
-├── api/feat-login/      # git_worktree_create { repo: "api", branch: "feat/login" }
-└── auth-rework/         # workspace "auth-rework": one subagent's cwd
-    ├── api/             # git_worktree_create { repo: "api", branch: "auth", workspace: "auth-rework" }
-    └── web/             # git_worktree_create { repo: "web", branch: "auth", workspace: "auth-rework" }
+└── <main session id>/       # every worktree this session and its subagents create
+    ├── feat-login/
+    │   └── api/             # git_worktree_create { repo: "api", branch: "feat/login" }: its cwd
+    └── auth/                # several repositories on one branch: one subagent's cwd
+        ├── api/             # git_worktree_create { repo: "api", branch: "auth" }
+        └── web/             # git_worktree_create { repo: "web", branch: "auth" }
 ```
 
 A worktree belongs to whoever created it, not to a subagent run: finishing or
@@ -47,8 +49,8 @@ releasing an agent never removes it.
 
 | Tool                    | What it does                                                                                                                                                                                                                            |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `git_worktree_create`   | `{ branch, repo?, base?, workspace? }`. Creates a worktree and returns the path to pass as `cwd` to `subagent_start`.                                                                                                                   |
-| `git_worktree_list`     | `{ includeRemoved? }`. This session's worktrees with repository, branch, workspace, the subagents that ran there, and git status. Read-only.                                                                                            |
+| `git_worktree_create`   | `{ branch, repo?, base? }`. Creates a worktree and returns the path to pass as `cwd` to `subagent_start`.                                                                                                                               |
+| `git_worktree_list`     | `{ includeRemoved? }`. This session's worktrees with repository, branch, the subagents that ran there, and git status. Read-only.                                                                                                       |
 | `git_worktree_remove`   | `{ path, force? }`. Removes a worktree; the branch is always kept. Refuses when removal would lose work (uncommitted changes, or commits on a detached `HEAD`) unless `force`.                                                          |
 | `git_pr_list`           | `{ includeReferenced? }`. The pull requests this session opened or looked at, with the last status a tool showed for each. Read-only; reads the ledger, not GitHub.                                                                     |
 | `git_pr_status`         | `{ pr?, includeReferenced? }`. Reads pull requests' current status from GitHub and records it; `pr` names one or a list. Read-only on GitHub; see [Fresh status](#fresh-status).                                                        |
@@ -64,9 +66,13 @@ releasing an agent never removes it.
 - `branch`: checked out as it is when it exists locally, or on exactly one
   remote; otherwise created from `base` (default: the repository's `HEAD`).
   `base` is refused for a branch that already exists.
-- `workspace`: groups worktrees of several repositories in one directory. Create
-  one per repository with the same `workspace`, then give the subagent the
-  workspace directory as `cwd`; it sees each repository side by side.
+- Where it goes: `<worktree root>/<main session>/<branch>/<repository>`, where
+  the main session is the top of the session tree, so a subagent's worktrees sit
+  beside its parent's. The returned `cwd` is the worktree itself, or the branch
+  directory once a second repository is on the same branch; that directory holds
+  only the branch's repositories. Worktrees made before this layout
+  (`<root>/<repo>/<branch>`, or a named `<root>/<workspace>/<repo>`) stay listed
+  and removable where they are.
 
 Removal never deletes a branch, so committed work is never lost by it, pushed or
 not; the list and the removal result say when a branch holds commits no remote
@@ -75,7 +81,7 @@ has. Nothing is removed automatically.
 ## Ledger
 
 Each change appends a `git:ledger` custom entry holding the whole record: path,
-repository, branch, base, workspace, the subagent ids that ran there, and state
+repository, branch, base, the shared branch directory, the subagent ids that ran there, and state
 (`active`, `missing`, `removed`). The latest entry per path wins. Records are
 read from every branch of the session, not only the current one: a worktree
 exists on disk whether or not `/tree` moves back past the call that made it.
@@ -83,7 +89,7 @@ Reload, resume and compaction keep them.
 
 - A subagent's ids are recorded from pi-subagent's `subagent:session:created`
   event, which carries the child's `cwd`: a child started in a worktree, below
-  it, or in its workspace directory is added to it.
+  it, or in its branch directory is added to it.
 - A worktree a subagent creates is handed up to its parent's ledger (and on to
   the root) through `packages/pi-session-tree`, marked as adopted with the
   creating subagent's id.
