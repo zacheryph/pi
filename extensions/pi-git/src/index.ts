@@ -833,6 +833,32 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
     };
   };
 
+  /**
+   * Create a worktree and record it in this session's ledger. Returns the record and the directory
+   * an agent working there runs in: the worktree, or its workspace directory.
+   */
+  const provision = async (
+    request: { branch: string; repo?: string; base?: string; workspace?: string },
+    cwd: string,
+    signal?: AbortSignal,
+  ): Promise<{ record: WorktreeRecord; cwd: string }> => {
+    const record = await createWorktree(
+      {
+        cwd,
+        root: getConfig().worktreeRoot,
+        repo: request.repo,
+        branch: request.branch,
+        base: request.base,
+        workspace: request.workspace,
+        now: now(),
+        createdBy: tree.node()?.agentId,
+      },
+      { signal },
+    );
+    append(record);
+    return { record, cwd: record.workspacePath ?? record.path };
+  };
+
   pi.registerTool(
     defineTool({
       name: "git_worktree_create",
@@ -875,21 +901,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       }),
       async execute(_id, params, signal, _update, ctx) {
         try {
-          const record = await createWorktree(
-            {
-              cwd: ctx.cwd,
-              root: getConfig().worktreeRoot,
-              repo: params.repo,
-              branch: params.branch,
-              base: params.base,
-              workspace: params.workspace,
-              now: now(),
-              createdBy: tree.node()?.agentId,
-            },
-            { signal },
-          );
-          append(record);
-          const agentCwd = record.workspacePath ?? record.path;
+          const { record, cwd: agentCwd } = await provision(params, ctx.cwd, signal);
           const from = record.base.ref
             ? `${record.base.ref} at ${record.base.sha.slice(0, 12)}`
             : record.base.sha.slice(0, 12);
