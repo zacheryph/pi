@@ -19,6 +19,7 @@
  */
 import { errorText } from "#foundations/errors";
 import { isRecord } from "#foundations/guards";
+import { announceLink } from "#foundations/task-links";
 import { userOutput } from "#foundations/user-output";
 
 import {
@@ -67,6 +68,7 @@ import {
   type WorktreeStatus,
 } from "#src/git";
 import { readWorktreeHandoff, worktreesPromptLine } from "#src/handoff";
+import { worktreeLinks } from "#src/links";
 import { isWorktreeRecord, LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
 import {
   observe,
@@ -398,8 +400,23 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       },
     });
   };
+  /** What this session last announced of each worktree link, by agent and path. */
+  let announced = new Map<string, string>();
+  /** Tell each bound agent's consumers (pi-todo) about a worktree whose label or state changed. */
+  const announceWorktrees = (current: GitSnapshot) => {
+    for (const link of worktreeLinks(current.worktrees)) {
+      const key = `${link.agent}\n${link.id}`;
+      const shown = `${link.label}\n${link.state}`;
+      if (announced.get(key) === shown) continue;
+      announced.set(key, shown);
+      announceLink(pi.events, { ...link, at: now() });
+    }
+  };
+
   const publish = () => {
-    dependencies.onPublish?.(snapshot());
+    const current = snapshot();
+    dependencies.onPublish?.(current);
+    announceWorktrees(current);
     views.changed(GIT_WORKTREES_VIEW);
     views.changed(GIT_PRS_VIEW);
     views.changed(GIT_SUMMARY_VIEW);
@@ -499,6 +516,25 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
     publish();
   };
 
+  /** Re-measure the active worktrees at `paths`, as `refresh` does, and publish what changed. */
+  const measure = async (paths: readonly string[]) => {
+    const started = generation;
+    const results: Array<[string, Measured]> = [];
+    try {
+      for (const path of paths) {
+        const record = records.get(path);
+        if (record?.state === "active" && (await isLive(path)))
+          results.push([path, await inspect(path, record.base)]);
+      }
+    } catch {
+      // The next refresh measures it; a binding never fails over its status.
+      return;
+    }
+    if (started !== generation || !results.length) return;
+    measured = new Map([...measured, ...results]);
+    publish();
+  };
+
   /**
    * Refresh without blocking the event. A failure is reported only while the
    * session that started it is still current: after a shutdown or reload its
@@ -580,6 +616,8 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   });
   pi.on("session_shutdown", () => {
     generation += 1;
+    // The next session's consumers start from their own journal: announce everything again.
+    announced = new Map();
     views.dispose();
     actions.dispose();
     // The watches' items stay open in the transcript: the next start adopts them.
@@ -602,14 +640,20 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
     if (callId !== undefined) handedOff.delete(callId);
     const childCwd = typeof raw.cwd === "string" ? realPath(raw.cwd) : undefined;
     if (!handed && childCwd === undefined) return;
+    const newlyBound: string[] = [];
     for (const record of records.values()) {
       if (record.state === "removed" || record.agents.includes(agentId)) continue;
       const bound = handed
         ? handed.includes(record.path)
         : within(record.path, childCwd!) ||
           (record.workspacePath !== undefined && record.workspacePath === childCwd);
-      if (bound) update(record, { agents: [...record.agents, agentId] });
+      if (bound) {
+        update(record, { agents: [...record.agents, agentId] });
+        newlyBound.push(record.path);
+      }
     }
+    // Its status, so the new agent's worktree link carries one.
+    if (newlyBound.length) void measure(newlyBound);
   });
 
   /** The GitHub repository a directory's `origin` remote names, for `gh pr <number>`. */
