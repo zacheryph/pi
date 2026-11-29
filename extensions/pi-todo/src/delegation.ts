@@ -284,29 +284,6 @@ export function createTodoDelegation(pi: ExtensionAPI, host: DelegationHost) {
   const release = (agent: string, outcome: string) => {
     const claim = host.claims().get(agent);
     if (!claim) return;
-    const inProgress = new Set(
-      host
-        .state()
-        .tasks.filter((task) => task.status === "in_progress")
-        .map((task) => task.key),
-    );
-    const open = claim.keys.filter((key) => inProgress.has(key));
-    if (open.length) {
-      try {
-        host.mutate(
-          {
-            action: "upsert",
-            tasks: open.map((key) => ({
-              key,
-              message: `${agentLabel(agent)} ended (${outcome}) with this task in progress`,
-            })),
-          },
-          agent,
-        );
-      } catch {
-        /* the release below still happens */
-      }
-    }
     ended.set(agent, claim);
     // The outcome rides on the release, so a task's links show how its agent ended after a replay.
     const said = outcome.trim().slice(0, MAX_OUTCOME);

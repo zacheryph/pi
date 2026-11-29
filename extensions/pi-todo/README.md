@@ -271,16 +271,17 @@ subagent_start({
 - **Attributed.** Updates record the subagent's agent id (`agent a3f2b1c4` in
   history). Your widget and browser show `→ agent a3f2b1c4` on handed-over tasks.
 - **Released when the agent ends.** On `subagent:completed`, `failed`, `resumed` or
-  `subagent:session:disposed`, the claim is released and tasks it left `in_progress` get a
-  message ("agent a3f2b1c4 ended (failed) with this task in progress"). A
+  `subagent:session:disposed`, the claim is released. The task's history gets
+  no message for it: the agent's link on the task shows how it ended
+  (`agent a3f2b1c4 (failed)`), and the task stays where the agent left it. A
   later run started by `subagent_send` (`subagent:resuming`) reclaims the agent's tasks that nobody else holds.
 - **Kept across a reload or restart.** A claim belongs to the agent, not to the
   session it runs in. pi-subagent keeps agents when your session reloads or
   restarts and reopens those still waiting on work (a CI watch, a question), so
   their tasks stay theirs and their later updates still reach your list. Once
   every extension has started, the claim of an agent that did not come back (its
-  run was cut short, or its work was lost) is released with the message "agent
-  a3f2b1c4 ended (interrupted by a restart) with this task in progress"; sending
+  run was cut short, or its work was lost) is released, and its link reads
+  `agent a3f2b1c4 (interrupted by a restart)`; sending
   it a message with `subagent_send` gives it back the tasks nobody else holds.
   A fork and `/tree` release the claims they replay: those agents belong to
   another session or branch.

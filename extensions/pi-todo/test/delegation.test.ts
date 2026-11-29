@@ -458,7 +458,7 @@ describe("handing tasks to a subagent", () => {
     ).rejects.toThrow(/stale todo revision: task a changed at revision \d+, after \d+/);
   });
 
-  it("releases the claim when the agent ends, flagging tasks left in progress, and reclaims on resume", async () => {
+  it("releases the claim when the agent ends, writing no message to its tasks, and reclaims on resume", async () => {
     const parent = await planned();
     const child = await spawn(parent, { keys: ["a", "b"] });
     await child.execute({ action: "upsert", tasks: [{ key: "a", status: "in_progress" }] });
@@ -467,9 +467,9 @@ describe("handing tasks to a subagent", () => {
 
     const plan = replayTodoSession({ sessionManager: parent.manager });
     expect(plan.claims.size).toBe(0);
-    expect(plan.activity.get("a")?.updates.at(-1)).toMatchObject({
-      message: "agent a3f2b1c4 ended (failed) with this task in progress",
-    });
+    expect(plan.activity.get("a")?.updates.map((update) => update.message)).not.toContainEqual(
+      expect.stringContaining("ended"),
+    );
     expect(plan.activity.get("b")?.updates ?? []).toEqual([]);
     await expect(
       child.execute({ action: "upsert", tasks: [{ key: "a", status: "completed" }] }),
@@ -558,9 +558,9 @@ describe("handing tasks to a subagent", () => {
 
       const plan = replayTodoSession({ sessionManager: next.manager });
       expect(plan.claims.size).toBe(0);
-      expect(plan.activity.get("a")?.updates.at(-1)).toMatchObject({
-        message: "agent a3f2b1c4 ended (interrupted by a restart) with this task in progress",
-      });
+      expect(plan.activity.get("a")?.updates.map((update) => update.message)).not.toContainEqual(
+        expect.stringContaining("ended"),
+      );
       expect(plan.activity.get("b")?.updates ?? []).toEqual([]);
       // The keys are free again for another agent.
       expect(await next.emit("tool_call", handoffCall("other", { keys: ["b"] }))).toBeUndefined();
