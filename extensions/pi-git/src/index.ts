@@ -56,6 +56,7 @@ import { GIT_PRS_VIEW, GIT_SUMMARY_VIEW, GIT_WORKTREES_VIEW } from "#src/events"
 import { gitSnapshot, type GitSnapshot } from "#src/snapshot";
 import { readLedger, type Ledger } from "#src/fold";
 import { gitSummaryModel } from "#src/summary";
+import { listenForRuns, runningAgents } from "#src/running";
 import {
   git,
   localBranchExists,
@@ -158,6 +159,19 @@ export interface GitExtensionDependencies {
   watchIntervalMs?: number;
   /** Sees the session's state each time its views announce a change; tests observe through it. */
   onPublish?: (snapshot: GitSnapshot) => void;
+  /** Handed which agents bound to each worktree are running, once; tests observe through it. */
+  onWorktreeRuns?: (runs: WorktreeRuns) => void;
+}
+
+/** The runs under way in this session's worktrees. */
+export interface WorktreeRuns {
+  /** The agents bound to the worktree at `path` (its `createdBy` and `agents`) that are running. */
+  runningIn(path: string): string[];
+  /**
+   * Called with an agent's id each time its run ends, not when a shutdown drops it.
+   * Returns the unsubscribe.
+   */
+  onEnd(listener: (agentId: string) => void): () => void;
 }
 
 /** pi-git's tools that read GitHub and record what they read themselves; the observer skips them. */
@@ -306,6 +320,21 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   let cwd = process.cwd();
   /** Bumped on every session start and shutdown, so a stale refresh drops its results. */
   let generation = 0;
+  /** This session's subagents with a run under way (running.ts); nothing acts on it yet. */
+  const running = runningAgents();
+  listenForRuns(pi.events, running);
+  /** What retiring a worktree waits on: no agent bound to it running. */
+  const worktreeRuns: WorktreeRuns = {
+    runningIn: (path) => {
+      const record = records.get(path);
+      if (!record) return [];
+      return running.running(
+        record.createdBy ? [record.createdBy, ...record.agents] : record.agents,
+      );
+    },
+    onEnd: (listener) => running.onEnd(listener),
+  };
+  dependencies.onWorktreeRuns?.(worktreeRuns);
 
   const getConfig = () => (config ??= (dependencies.loadConfig ?? gitSettings.load)(cwd));
   const snapshot = (): GitSnapshot =>
@@ -1866,6 +1895,10 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       );
     }
   };
+
+  // The spawning session's agents go with it; the next start's are announced afresh. Last, so
+  // the shutdown handlers above run when they did before it.
+  pi.on("session_shutdown", () => running.reset());
 }
 
 /**
