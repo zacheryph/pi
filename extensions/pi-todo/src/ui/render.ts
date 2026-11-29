@@ -21,6 +21,7 @@ import {
   linkFields,
   linkSegmentSpans,
   linkSegmentText,
+  rowAssignee,
   type TodoLinkFields,
 } from "#src/ui/links";
 
@@ -115,8 +116,8 @@ export function renderTodoText(
     const status = todoTaskPresentation(task, state);
     const message = messages.get(task.key);
     const excerpt = message === undefined ? "" : todoMessageLine(message);
-    const assignee = config.assignees?.get(task.key);
     const links = config.links?.get(task.key);
+    const assignee = rowAssignee(config.assignees?.get(task.key), links);
     lines.push(
       `${status.glyph} ${taskLeft(task)} [${status.label}]` +
         (assignee ? ` → ${sanitizeLine(assignee)}` : "") +
@@ -275,7 +276,7 @@ export function todoWidgetModel(state: TodoState, config: TodoRenderConfig): Wid
     if (message !== undefined) left.push({ text: ` — ${todoMessageLine(message)}`, tone: "dim" });
     return {
       left,
-      right: statusFallbacks(task, state, config.assignees?.get(task.key)),
+      right: statusFallbacks(task, state, rowAssignee(config.assignees?.get(task.key), links)),
       keepRight: true,
       ...(links ? linkFields(links) : {}),
     };
