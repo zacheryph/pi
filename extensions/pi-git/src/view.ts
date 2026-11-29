@@ -15,6 +15,8 @@ import { agentCwd, atRisk, describeStatus } from "#src/worktrees";
 
 /** Cap on worktrees listed in tool output and notifications. */
 export const LIST_LIMIT = 50;
+/** Cap on the pull requests listed under one worktree in tool output. */
+export const JOINED_PR_LIMIT = 5;
 
 function shortId(id: string): string {
   return id.slice(0, 8);
@@ -34,6 +36,16 @@ function headline(worktree: GitSnapshotWorktree): string {
   return `${basename(worktree.repo)} @ ${worktree.branch}${workspace}`;
 }
 
+/** The pull requests joined to a worktree (join.ts), as the snapshot holds them. */
+function joinedPrs(worktree: GitSnapshotWorktree, prs: readonly GitSnapshotPr[]): GitSnapshotPr[] {
+  if (!worktree.prs?.length) return [];
+  const byKey = new Map(prs.map((pr) => [pr.key, pr]));
+  return worktree.prs.flatMap((key) => byKey.get(key) ?? []);
+}
+
+/** `acme/api#12 — open · checks 1 failed`. */
+const joinedPrText = (pr: GitSnapshotPr) => `${prLabel(pr)} — ${describePr(pr.status)}`;
+
 /** The text `git_worktree_list` returns and non-interactive `/git:worktrees` shows. */
 export function listText(snapshot: GitSnapshot, includeRemoved: boolean): string {
   const shown = snapshot.worktrees.filter((w) => includeRemoved || w.state !== "removed");
@@ -43,6 +55,10 @@ export function listText(snapshot: GitSnapshot, includeRemoved: boolean): string
     lines.push(`- ${worktree.path}`);
     lines.push(`  ${headline(worktree)} — ${statusText(worktree)}`);
     if (worktree.agents.length) lines.push(`  agents: ${worktree.agents.map(shortId).join(", ")}`);
+    const own = joinedPrs(worktree, snapshot.prs);
+    for (const pr of own.slice(0, JOINED_PR_LIMIT)) lines.push(`  pr ${joinedPrText(pr)}`);
+    if (own.length > JOINED_PR_LIMIT)
+      lines.push(`  …and ${own.length - JOINED_PR_LIMIT} more pull requests`);
   }
   if (shown.length > LIST_LIMIT) lines.push(`…and ${shown.length - LIST_LIMIT} more`);
   const hidden = snapshot.worktrees.length - shown.length;
@@ -66,7 +82,9 @@ function stateTone(worktree: GitSnapshotWorktree): Tone {
   return "success";
 }
 
-function detail(worktree: GitSnapshotWorktree, all: readonly GitSnapshotWorktree[]): Block[] {
+function detail(worktree: GitSnapshotWorktree, snapshot: GitSnapshot): Block[] {
+  const all = snapshot.worktrees;
+  const own = joinedPrs(worktree, snapshot.prs);
   return [
     {
       fields: [
@@ -93,6 +111,12 @@ function detail(worktree: GitSnapshotWorktree, all: readonly GitSnapshotWorktree
     worktree.agents.length
       ? { bullets: worktree.agents }
       : { text: "No subagent has run here yet.", tone: "muted" },
+    ...(own.length
+      ? ([
+          { heading: "Pull requests" },
+          { bullets: own.map((pr) => `${joinedPrText(pr)} · ${pr.url}`) },
+        ] as const)
+      : []),
     { heading: "Use" },
     {
       text: `Hand it to a subagent with subagent_start { cwd: "${agentCwd(worktree, all)}" }. Remove it with /git:worktrees remove; its branch is kept.`,
@@ -108,9 +132,12 @@ export function explorerView(snapshot: GitSnapshot): ExplorerModel {
       { text: headline(worktree), tone: "accent" },
       { text: ` — ${worktree.path}`, tone: "muted" },
     ],
-    search: `${worktree.path} ${worktree.agents.join(" ")}`,
+    search: [
+      `${worktree.path} ${worktree.agents.join(" ")}`,
+      ...joinedPrs(worktree, snapshot.prs).map((pr) => prLabel(pr)),
+    ].join(" "),
     badge: { text: statusText(worktree), tone: stateTone(worktree) },
-    detail: detail(worktree, snapshot.worktrees),
+    detail: detail(worktree, snapshot),
   }));
   for (const found of snapshot.found) {
     items.push({

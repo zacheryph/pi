@@ -4,7 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import { expectPadded, NARROW_WIDTHS, WIDE_TEXT, ansiTheme, stripAnsi } from "#test-helpers";
 import { Explorer } from "#ui";
 import type { GitSnapshot, GitSnapshotPr, GitSnapshotWorktree } from "#src/snapshot";
-import { explorerView, LIST_LIMIT, listText, prExplorerView, statusText } from "#src/view";
+import {
+  explorerView,
+  JOINED_PR_LIMIT,
+  LIST_LIMIT,
+  listText,
+  prExplorerView,
+  statusText,
+} from "#src/view";
 
 // Colors every token so width math must ignore escape sequences.
 const ansi = ansiTheme as Theme;
@@ -54,6 +61,49 @@ describe("listText", () => {
         "  agents: 01234567",
         "(1 removed worktree not shown)",
       ].join("\n"),
+    );
+  });
+
+  it("lists the pull requests joined to each worktree, capped", () => {
+    const pulls = Array.from({ length: JOINED_PR_LIMIT + 1 }, (_, i): GitSnapshotPr => ({
+      key: `github.com/acme/api#${i + 1}`,
+      host: "github.com",
+      owner: "acme",
+      repo: "api",
+      number: i + 1,
+      url: `https://github.com/acme/api/pull/${i + 1}`,
+      origin: "created",
+      calls: [],
+      createdAt: 1,
+      updatedAt: 1,
+      status: {
+        state: "open",
+        checks: { passed: 0, failed: 1, pending: 0 },
+        observedAt: 1,
+        source: "gh",
+      },
+    }));
+    const text = listText(
+      {
+        worktrees: [
+          worktree({ prs: pulls.map((pr) => pr.key) }),
+          worktree({ path: "/w/api/feat-other", prs: ["github.com/acme/api#2"] }),
+        ],
+        found: [],
+        prs: pulls,
+      },
+      false,
+    );
+    expect(text.split("\n").slice(0, 3 + JOINED_PR_LIMIT)).toEqual([
+      "- /w/api/feat-login",
+      "  api @ feat/login — active",
+      ...pulls
+        .slice(0, JOINED_PR_LIMIT)
+        .map((pr) => `  pr acme/api#${pr.number} — open · checks 1 failed`),
+      "  …and 1 more pull requests",
+    ]);
+    expect(text).toContain(
+      "- /w/api/feat-other\n  api @ feat/login — active\n  pr acme/api#2 — open",
     );
   });
 
@@ -126,6 +176,33 @@ describe("/git:worktrees explorer", () => {
     expect(detail).toMatch(/Created by +subagent agent-0/);
     expect(detail).toContain("agent-1");
     expect(detail).toContain('subagent_start { cwd: "/w/auth" }');
+    expect(detail).not.toContain("Pull requests");
+  });
+
+  it("shows a worktree's joined pull requests in its details and finds it by them", () => {
+    const pull: GitSnapshotPr = {
+      key: "github.com/acme/api#12",
+      host: "github.com",
+      owner: "acme",
+      repo: "api",
+      number: 12,
+      url: "https://github.com/acme/api/pull/12",
+      origin: "created",
+      calls: [],
+      createdAt: 1,
+      updatedAt: 1,
+      status: { state: "merged", observedAt: 1, source: "gh" },
+    };
+    const view = explorerView({
+      worktrees: [worktree({ prs: [pull.key] })],
+      found: [],
+      prs: [pull],
+    });
+    expect(view.items[0]!.search).toContain("acme/api#12");
+    expect(view.items[0]!.detail).toContainEqual({ heading: "Pull requests" });
+    expect(view.items[0]!.detail).toContainEqual({
+      bullets: ["acme/api#12 — merged · https://github.com/acme/api/pull/12"],
+    });
   });
 
   it("keeps body rows padded at every width, with wide and control-laden text", () => {

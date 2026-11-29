@@ -4,6 +4,7 @@
  */
 
 import type { WorktreeStatus } from "#src/git";
+import { joinPrs, type Repositories } from "#src/join";
 import type { WorktreeRecord } from "#src/ledger";
 import type { PrRecord } from "#src/prs";
 import type { FoundWorktree } from "#src/worktrees";
@@ -13,6 +14,8 @@ export interface GitSnapshotWorktree extends Omit<WorktreeRecord, "v" | "kind"> 
   status?: WorktreeStatus;
   /** Why the status could not be measured. */
   error?: string;
+  /** Keys of the pull requests joined to it (join.ts), most recently touched first; absent when none. */
+  prs?: string[];
 }
 
 /** A pull request as the session last saw it. */
@@ -41,21 +44,23 @@ export function gitSnapshot(
     since: number;
     deadline: number;
   }> = [],
+  /** Each worktree repository's GitHub identity, for joining pull requests to worktrees. */
+  repositories: Repositories = new Map(),
 ): GitSnapshot {
   const watched = new Map([...watches].map((watch) => [watch.key, watch]));
-  const worktrees = [...records]
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .map(({ v: _v, kind: _kind, ...record }): GitSnapshotWorktree => {
-      const measured = record.state === "active" ? statuses.get(record.path) : undefined;
-      return { ...record, ...measured };
-    });
-  const pullRequests = [...prs]
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map(({ v: _v, kind: _kind, ...record }): GitSnapshotPr => {
-      const watch = watched.get(record.key);
-      if (!watch) return record;
-      const { until, since, deadline } = watch;
-      return { ...record, watch: { until, since, deadline } };
-    });
+  const sortedRecords = [...records].sort((a, b) => b.createdAt - a.createdAt);
+  const sortedPrs = [...prs].sort((a, b) => b.updatedAt - a.updatedAt);
+  const joined = joinPrs(sortedRecords, sortedPrs, repositories);
+  const worktrees = sortedRecords.map(({ v: _v, kind: _kind, ...record }): GitSnapshotWorktree => {
+    const measured = record.state === "active" ? statuses.get(record.path) : undefined;
+    const own = joined.get(record.path);
+    return { ...record, ...measured, ...(own ? { prs: own } : {}) };
+  });
+  const pullRequests = sortedPrs.map(({ v: _v, kind: _kind, ...record }): GitSnapshotPr => {
+    const watch = watched.get(record.key);
+    if (!watch) return record;
+    const { until, since, deadline } = watch;
+    return { ...record, watch: { until, since, deadline } };
+  });
   return { worktrees, found: [...found], prs: pullRequests };
 }

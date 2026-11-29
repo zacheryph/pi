@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { worktreeLinks, worktreeLinkState } from "#src/links";
-import type { GitSnapshotWorktree } from "#src/snapshot";
+import { prLinks, prLinkState, worktreeLinks, worktreeLinkState } from "#src/links";
+import type { PrStatus } from "#src/prs";
+import type { GitSnapshotPr, GitSnapshotWorktree } from "#src/snapshot";
 
 const worktree = (patch: Partial<GitSnapshotWorktree> = {}): GitSnapshotWorktree => ({
   path: "/w/s/auth/api",
@@ -69,5 +70,148 @@ describe("worktreeLinks", () => {
       "auth",
       "web @ auth",
     ]);
+  });
+});
+
+const pr = (patch: Partial<GitSnapshotPr> = {}): GitSnapshotPr => ({
+  key: "github.com/acme/api#12",
+  host: "github.com",
+  owner: "acme",
+  repo: "api",
+  number: 12,
+  url: "https://github.com/acme/api/pull/12",
+  origin: "created",
+  calls: [],
+  createdAt: 1,
+  updatedAt: 1,
+  ...patch,
+});
+const seen = (facts: Partial<PrStatus>): PrStatus => ({ observedAt: 1, source: "gh", ...facts });
+const checks = (passed: number, failed: number, pending: number) => ({ passed, failed, pending });
+
+describe("prLinkState", () => {
+  it.each<[string, PrStatus | undefined, boolean, string | undefined]>([
+    ["nothing seen", undefined, false, undefined],
+    ["only a head branch", seen({ headRef: "x" }), false, undefined],
+    ["open", seen({ state: "open" }), false, "open"],
+    [
+      "merged, whatever else it held",
+      seen({ state: "merged", checks: checks(0, 2, 0) }),
+      true,
+      "merged",
+    ],
+    ["closed", seen({ state: "closed", draft: true }), false, "closed"],
+    [
+      "a failing check before conflicts and a review",
+      seen({
+        state: "open",
+        checks: checks(1, 1, 1),
+        mergeable: false,
+        review: "changes_requested",
+      }),
+      false,
+      "checks failing",
+    ],
+    [
+      "conflicts before a requested change",
+      seen({ state: "open", mergeable: false, review: "changes_requested" }),
+      false,
+      "conflicts",
+    ],
+    [
+      "a requested change before running checks",
+      seen({ state: "open", review: "changes_requested", checks: checks(0, 0, 2) }),
+      false,
+      "changes requested",
+    ],
+    [
+      "running checks before draft",
+      seen({ state: "open", draft: true, checks: checks(1, 0, 1) }),
+      false,
+      "checks running",
+    ],
+    ["a draft before a review request", seen({ state: "open", draft: true }), true, "draft"],
+    [
+      "a review request before approval",
+      seen({ state: "open", review: "approved", checks: checks(2, 0, 0) }),
+      true,
+      "review requested",
+    ],
+    [
+      "approved",
+      seen({ state: "open", review: "approved", checks: checks(2, 0, 0) }),
+      false,
+      "approved",
+    ],
+    [
+      "a required review before passed checks",
+      seen({ state: "open", review: "review_required", checks: checks(2, 0, 0) }),
+      false,
+      "review required",
+    ],
+    [
+      "passed checks",
+      seen({ state: "open", review: "none", checks: checks(2, 0, 0) }),
+      false,
+      "checks passed",
+    ],
+    ["no checks reported", seen({ state: "open", checks: checks(0, 0, 0) }), false, "open"],
+  ])("%s", (_name, status, requested, expected) => {
+    expect(prLinkState(status, requested)).toBe(expected);
+  });
+});
+
+describe("prLinks", () => {
+  const link = (agent: string, state?: string) => ({
+    agent,
+    kind: "pr",
+    id: "github.com/acme/api#12",
+    label: "PR #12",
+    url: "https://github.com/acme/api/pull/12",
+    ...(state ? { state } : {}),
+  });
+
+  it("links the agent that recorded it and every agent bound to a joined worktree, once each", () => {
+    const joined = worktree({
+      createdBy: "agent-0",
+      agents: ["agent-1", "agent-2"],
+      prs: ["github.com/acme/api#12"],
+    });
+    const other = worktree({ path: "/w/s/other/api", agents: ["agent-9"] });
+    expect(
+      prLinks({
+        worktrees: [joined, other],
+        prs: [pr({ createdBy: "agent-1", status: seen({ state: "open" }) })],
+      }),
+    ).toEqual([link("agent-1", "open"), link("agent-0", "open"), link("agent-2", "open")]);
+  });
+
+  it("links one joined to no worktree for its author only, with no state until one is seen", () => {
+    expect(prLinks({ worktrees: [], prs: [pr({ createdBy: "agent-1" })] })).toEqual([
+      link("agent-1"),
+    ]);
+  });
+
+  it("is nobody's link when the main session recorded it and no worktree joins it", () => {
+    expect(prLinks({ worktrees: [worktree()], prs: [pr()] })).toEqual([]);
+  });
+
+  it("says when the user was asked to review it, and leaves out a URL that is not https", () => {
+    const [found] = prLinks(
+      {
+        worktrees: [],
+        prs: [
+          pr({ createdBy: "agent-1", url: "http://github.com/x", status: seen({ state: "open" }) }),
+        ],
+      },
+      (key) => key === "github.com/acme/api#12",
+    );
+    expect(found).toEqual({
+      agent: "agent-1",
+      kind: "pr",
+      id: "github.com/acme/api#12",
+      label: "PR #12",
+      state: "review requested",
+    });
   });
 });
