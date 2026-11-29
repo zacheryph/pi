@@ -462,7 +462,8 @@ describe("links on tasks", () => {
     s.bus.emit("subagent:completed", { id: AGENT, status: "completed" });
     const note = (await s.sync())!.split("\n");
     expect(note.slice(1)).toEqual([
-      `- a: pending → in_progress, by agent a3f2b1c4: "agent a3f2b1c4 ended (completed) with this task in progress"` +
+      // How the agent ended shows on its link; the task's history gets no message for it.
+      `- a: pending → in_progress` +
         `; links ${JSON.stringify([`agent ${AGENT} (completed)`, "pr PR #42 (checks failing) https://github.com/acme/web/pull/42"])}`,
       "2 other tasks unchanged; todo_list shows the whole list.",
     ]);
