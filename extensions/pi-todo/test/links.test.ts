@@ -404,8 +404,16 @@ describe("links on tasks", () => {
     expect(isViewModel("explorer", explorer)).toBe(true);
     const item = explorer.items.find((candidate) => candidate.id === "a")!;
     expect(item.label).toBe(
-      "a: Audit auth → agent a3f2b1c4 · agent a3f2b1c4 (running) · feat/auth (clean) · PR #42 (checks failing)",
+      "a: Audit auth · agent a3f2b1c4 (running) · feat/auth (clean) · PR #42 (checks failing)",
     );
+    // The links name the holder with its state, so the row drops its claim badge.
+    const linked = widget.rows.find((row) => "agent" in row)!;
+    const right = (linked.right ?? [])
+      .flat()
+      .map((span) => (typeof span === "string" ? span : span.text))
+      .join("");
+    expect(right).toContain("pending");
+    expect(right).not.toContain("→");
     expect(item.search).toContain("feat/auth");
     const blocks = (await dispatchAction(s.bus, TODO_INSPECT_ACTION, { id: "a" })) as Block[];
     const rows = renderBlocks(blocks, 1000, plainTheme as Theme).map((row) => row.trimEnd());

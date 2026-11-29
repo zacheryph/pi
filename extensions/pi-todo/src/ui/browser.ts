@@ -9,7 +9,7 @@ import { lastTodoActivityAt, type TodoActivity } from "#src/activity";
 import { TODO_INSPECT_ACTION } from "#src/events";
 import type { TodoTaskLinks } from "#src/links";
 import type { TodoState } from "#src/state";
-import { linkSearchText, linkSegmentText } from "#src/ui/links";
+import { linkSearchText, linkSegmentText, rowAssignee } from "#src/ui/links";
 import { orderedTodoTasks, todoTaskPresentation } from "#src/ui/render";
 
 export type TodoBrowserView = "all" | "recent";
@@ -46,8 +46,8 @@ export function todoExplorerModel(
     const presentation = todoTaskPresentation(task, state);
     const messages =
       activity?.get(task.key)?.updates.flatMap((update) => update.message ?? []) ?? [];
-    const assignee = options.assignees?.get(task.key);
     const links = options.links?.get(task.key);
+    const assignee = rowAssignee(options.assignees?.get(task.key), links);
     return {
       id: task.key,
       label: `${task.key}: ${task.subject}${task.dependsOn?.length ? ` ← ${task.dependsOn.join(", ")}` : ""}${assignee ? ` → ${assignee}` : ""}${links ? linkSegmentText(links) : ""}`,
