@@ -408,8 +408,8 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       const key = `${link.agent}\n${link.id}`;
       const shown = `${link.label}\n${link.state}`;
       if (announced.get(key) === shown) continue;
-      announced.set(key, shown);
       announceLink(pi.events, { ...link, at: now() });
+      announced.set(key, shown);
     }
   };
 
@@ -516,23 +516,26 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
     publish();
   };
 
-  /** Re-measure the active worktrees at `paths`, as `refresh` does, and publish what changed. */
+  /**
+   * Re-measure the active worktrees at `paths`, as `refresh` does, and publish what changed.
+   * Never rejects: it runs unawaited, and the session may be disposed or replaced before git
+   * answers, when its bus throws. The next refresh measures them anyway.
+   */
   const measure = async (paths: readonly string[]) => {
     const started = generation;
-    const results: Array<[string, Measured]> = [];
     try {
+      const results: Array<[string, Measured]> = [];
       for (const path of paths) {
         const record = records.get(path);
         if (record?.state === "active" && (await isLive(path)))
           results.push([path, await inspect(path, record.base)]);
       }
+      if (started !== generation || !results.length) return;
+      measured = new Map([...measured, ...results]);
+      publish();
     } catch {
-      // The next refresh measures it; a binding never fails over its status.
-      return;
+      // A binding never fails over its status.
     }
-    if (started !== generation || !results.length) return;
-    measured = new Map([...measured, ...results]);
-    publish();
   };
 
   /**
