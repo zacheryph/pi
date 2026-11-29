@@ -8,10 +8,12 @@ survives reloads, resumes and compaction.
 
 ## At a glance
 
-- **The agent calls** `git_worktree_create { branch }` to get a fresh checkout
-  in any repository and passes its path as `cwd` to `subagent_start`, so
-  parallel workers never share a checkout. Worktrees of several repositories on
-  one branch sit side by side, so one worker can work across them.
+- **The agent adds** `handoff: { worktree: { branch } }` to `subagent_start`,
+  and the subagent starts in that branch's worktree: created the first time,
+  reused after that. Parallel workers never share a checkout. Worktrees of
+  several repositories on one branch sit side by side, so one worker can work
+  across them. `git_worktree_create { branch }` does the same as a call of its
+  own, returning the path to pass as `cwd`.
 - **Worktrees stay** until `git_worktree_remove` or `/git:worktrees remove`
   removes them, which keeps the branch and refuses to lose uncommitted work. The
   next subagent continues in the same place.
@@ -82,6 +84,47 @@ releasing an agent never removes it.
 Removal never deletes a branch, so committed work is never lost by it, pushed or
 not; the list and the removal result say when a branch holds commits no remote
 has. Nothing is removed automatically.
+
+## Starting a subagent in a worktree
+
+`handoff.worktree` on `subagent_start` names the worktrees the subagent runs
+in. Before the call runs, pi-git creates each one that does not exist, reuses
+each that does (as `git_worktree_create` would), and sets the call's `cwd`.
+
+```js
+subagent_start({ prompt, …, handoff: { worktree: { branch: "feat/login" } } })
+// cwd: <root>/<main session>/feat-login/<this repository>
+
+handoff: { worktree: { branch: "auth", repos: ["api", "web"], base: "main" } }
+// cwd: <root>/<main session>/auth, holding api/ and web/
+
+handoff: { worktree: { worktrees: [{ branch: "release/1", repo: "api" }, { branch: "main", repo: "api" }] } }
+// cwd: <root>/<main session>; the prompt gains a line naming each worktree
+```
+
+| Key         | Meaning                                                                                                                |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `branch`    | The branch, as for `git_worktree_create`.                                                                              |
+| `repos`     | Repositories on that branch, absolute or relative to your cwd. Default: the repository you are in.                     |
+| `base`      | Where a new branch starts; for an existing worktree it must name where it started.                                     |
+| `worktrees` | Instead of the three above: 1–10 `{ branch, repo?, base? }`, for one subagent that must have several branches at once. |
+
+- The `cwd` is the worktree for one repository, the branch directory for one
+  branch in several, and the main session's directory for several branches.
+  Leave `cwd` out of the call: one that names another directory blocks it,
+  with both paths.
+- The subagent is listed on exactly the worktrees it named, not on whatever
+  else its `cwd` holds.
+- A later subagent naming the same branch runs in the same worktree, so a
+  reviewer or a repair round needs nothing but the branch.
+- A handoff that is not one of these shapes, names no repository or a bad
+  branch blocks the call before anything is created. A worktree that cannot be
+  created blocks it with git's error; any made before it stay and are reused by
+  the next call.
+- Give each branch its own subagent. A subagent that works on branches one
+  after another, such as stacked pull requests, needs one worktree and creates
+  the branches there; `worktrees` is for one that needs several checked out at
+  once, such as porting a change between branches.
 
 ## Ledger
 
