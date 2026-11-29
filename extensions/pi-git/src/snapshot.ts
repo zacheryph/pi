@@ -16,6 +16,13 @@ export interface GitSnapshotWorktree extends Omit<WorktreeRecord, "v" | "kind"> 
   error?: string;
   /** Keys of the pull requests joined to it (join.ts), most recently touched first; absent when none. */
   prs?: string[];
+  /**
+   * Set while it is due to retire (retire.ts) in the session that retires worktrees: `pr` is the
+   * number of the merged pull request on its branch, and `kept` says why it stays for now (work
+   * removing it would lose, or `status unknown`). Without `kept` it goes once no agent bound to it
+   * is running.
+   */
+  retire?: { pr: number; kept?: string };
 }
 
 /** A pull request as the session last saw it. */

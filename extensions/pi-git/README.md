@@ -17,6 +17,10 @@ survives reloads, resumes and compaction.
 - **Worktrees stay** until `git_worktree_remove` or `/git:worktrees remove`
   removes them, which keeps the branch and refuses to lose uncommitted work. The
   next subagent continues in the same place.
+- **Merged worktrees retire on their own:** once a worktree's pull requests have
+  all merged or closed, one on its own branch merged, no agent bound to it is
+  running and nothing in it is at risk, pi-git removes it (keeping the branch)
+  with no model call. One with uncommitted work stays and says why.
 - **Pull requests are recorded** whenever any tool touches one (`gh pr …`, the
   GitHub MCP tools, a PR URL), as **opened here** or **referenced**, with the
   last state, review, checks and conflicts seen.
@@ -83,7 +87,48 @@ releasing an agent never removes it.
 
 Removal never deletes a branch, so committed work is never lost by it, pushed or
 not; the list and the removal result say when a branch holds commits no remote
-has. Nothing is removed automatically.
+has. Nothing else removes a worktree but [retirement](#retiring-merged-worktrees),
+which never forces.
+
+## Retiring merged worktrees
+
+```text
+- ~/.pi/agent/worktrees/<session>/feat-login/api
+  api @ feat/login — uncommitted changes
+  agents: 0b7c41e2
+  retire: PR #12 merged; kept: uncommitted changes
+  pr acme/api#12 — merged · checks 1 passed
+```
+
+The main session removes a worktree on its own, keeping the branch, once:
+
+1. every pull request [joined to it](#which-pull-requests-are-a-worktrees) is
+   merged or closed, and one of the merged ones is on the worktree's own branch
+   (its head branch is the worktree's). A pull request joined only through the
+   agent that opened it holds the worktree while it is open, but merging alone
+   never retires it: that join can reach several worktrees of one agent, whose
+   own work may not have merged. One whose head branch is unknown is not on the
+   worktree's branch;
+2. no agent bound to it is running: it waits for each to report its outcome;
+3. nothing in it is at risk: no uncommitted changes and no commits on a
+   detached `HEAD` (`git_worktree_remove` without `force`).
+
+It is checked whenever the ledger records a change (a pull request read merged
+or closed by a watch, `git_pr_status`, `/git:refresh` or any tool, a record a
+subagent hands up), when a refresh re-measures the worktrees, when an agent's
+run ends, and at session start, so one that merged before a reload goes then.
+Nothing is stored for it: the decision is made from the ledger's records each
+time, so a pull request joined later holds the worktree again.
+
+A worktree that is due but kept shows why in `git_worktree_list`, the
+`/git:worktrees` details (`Retire`) and its task link
+(`merged; kept: uncommitted changes`); commit or discard the work and refresh,
+and it goes. Each removal writes one hidden note to the session
+(`git:retired`, `triggerTurn: false`) naming the worktree, the pull request and
+the kept branch, and its task link becomes `removed`. Subagent sessions never
+retire: their records reach the main session, which holds them all. Only
+worktrees in the ledger and under the worktree root are removed. With
+`retireMergedWorktrees: false` nothing retires and nothing is marked.
 
 ## Starting a subagent in a worktree
 
@@ -134,13 +179,13 @@ task-links contract in `pi-foundations/task-links`. pi-todo shows them on every
 task the agent holds or held:
 `worktree feat/login (clean) · PR #12 (checks failing) · PR #13 (merged)`.
 
-| Field   | Worktree link                                                                                                    | Pull request link                                                     |
-| ------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `kind`  | `worktree`                                                                                                       | `pr`                                                                  |
-| `id`    | The worktree's path                                                                                              | The record's key, `github.com/acme/api#12`                            |
-| `label` | The branch; `api @ auth` while other repositories share the branch directory                                     | `PR #12`                                                              |
-| `url`   | —                                                                                                                | The pull request's `https:` page                                      |
-| `state` | `clean`, or what it holds: `uncommitted changes`, `2 unpushed`, `merged`; `removed`, `missing`, `status unknown` | The first that holds, in the order below; none until a status is seen |
+| Field   | Worktree link                                                                                                                                                                                                    | Pull request link                                                     |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `kind`  | `worktree`                                                                                                                                                                                                       | `pr`                                                                  |
+| `id`    | The worktree's path                                                                                                                                                                                              | The record's key, `github.com/acme/api#12`                            |
+| `label` | The branch; `api @ auth` while other repositories share the branch directory                                                                                                                                     | `PR #12`                                                              |
+| `url`   | —                                                                                                                                                                                                                | The pull request's `https:` page                                      |
+| `state` | `clean`, or what it holds: `uncommitted changes`, `2 unpushed`, `merged`; `removed`, `missing`, `status unknown`; `merged; kept: uncommitted changes` while [retirement](#retiring-merged-worktrees) waits on it | The first that holds, in the order below; none until a status is seen |
 
 A pull request's state is the first of: `merged`, `closed`, `checks failing`,
 `conflicts`, `changes requested`, `checks running`, `draft`, `review requested`
@@ -546,7 +591,8 @@ thread's rows as last known.
   "worktreeRoot": "~/.pi/agent/worktrees",
   "trackReferenced": true,
   "watchIntervalSeconds": 60,
-  "maxWatches": 10
+  "maxWatches": 10,
+  "retireMergedWorktrees": true
 }
 ```
 
@@ -561,6 +607,9 @@ thread's rows as last known.
 - `maxWatches`: how many pull requests one session watches at a time. 1 to 100,
   default `10`. Every watch reads its pull request each interval, so raise the
   interval with it when a roadmap step opens many pull requests at once.
+- `retireMergedWorktrees`: remove a worktree, keeping its branch, once its pull
+  requests have settled and one on its branch merged; see
+  [Retiring merged worktrees](#retiring-merged-worktrees). Default `true`.
 
 ## Design
 
