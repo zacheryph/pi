@@ -86,6 +86,8 @@ export type TodoLinkFields = {
   /** The newest holder: its id, display label and state. */
   agent: { id: string; label: string; state: string };
   links: TodoLinkField[];
+  /** Links left out beyond those in `links`; absent when none are. */
+  moreLinks?: number;
 };
 
 /** Plain JSON fields for a row in pi-todo's surface views, so other renderers can draw the links. */
@@ -102,6 +104,7 @@ export function linkFields(links: TodoTaskLinks): TodoLinkFields {
       ...(link.state ? { state: clean(link.state) } : {}),
       ...(link.url && link.url.length <= MAX_VIEW_URL ? { url: link.url } : {}),
     })),
+    ...(links.more ? { moreLinks: links.more } : {}),
   };
 }
 
