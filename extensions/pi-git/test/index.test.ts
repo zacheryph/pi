@@ -780,6 +780,263 @@ describe("subagents", () => {
   });
 });
 
+describe("handoff.worktree on subagent_start", () => {
+  let calls = 0;
+  /** Run pi-git's subagent_start hook on `input`, which it may change; returns its verdict. */
+  const spawn = (h: Awaited<ReturnType<typeof start>>, input: Record<string, unknown>) => {
+    const toolCallId = `call-${++calls}`;
+    const verdict = h.fire("tool_call", { toolName: "subagent_start", toolCallId, input });
+    return {
+      toolCallId,
+      input,
+      verdict: verdict as Promise<{ block: true; reason: string } | undefined>,
+    };
+  };
+  const startIn = async (cwd: string) => {
+    const h = harness({ sessionId: "parent", cwd, root: box.root });
+    await h.fire("session_start");
+    return h;
+  };
+  /** The live records' agents, by path. */
+  const agents = (h: Awaited<ReturnType<typeof start>>) =>
+    Object.fromEntries(
+      (h.snapshots.at(-1)?.worktrees ?? []).map((worktree) => [worktree.path, worktree.agents]),
+    );
+
+  it("creates the branch's worktree in the repository you are in, then reuses it", async () => {
+    const h = await startIn(box.api);
+    const path = join(box.root, "parent", "a", "api");
+    const first = spawn(h, { prompt: "Do a.", handoff: { worktree: { branch: "a" } } });
+    expect(await first.verdict).toBeUndefined();
+    expect(first.input.cwd).toBe(path);
+    expect(first.input.prompt).toBe("Do a.");
+    expect(run(path, "branch", "--show-current").trim()).toBe("a");
+    h.pi.events.emit("subagent:session:created", {
+      agentId: "agent-1",
+      toolCallId: first.toolCallId,
+      cwd: path,
+    });
+    expect(agents(h)).toEqual({ [path]: ["agent-1"] });
+
+    const records = h.ledger().length;
+    const second = spawn(h, { prompt: "Review a.", handoff: { worktree: { branch: "a" } } });
+    expect(await second.verdict).toBeUndefined();
+    expect(second.input.cwd).toBe(path);
+    h.pi.events.emit("subagent:session:created", {
+      agentId: "agent-2",
+      toolCallId: second.toolCallId,
+      cwd: path,
+    });
+    expect(agents(h)).toEqual({ [path]: ["agent-1", "agent-2"] });
+    // One record for the reuse: the second agent, nothing more.
+    expect(h.ledger()).toHaveLength(records + 1);
+  });
+
+  it("runs an agent across several repositories in the branch directory", async () => {
+    const h = await start();
+    const dir = join(box.root, "parent", "feat-b");
+    const call = spawn(h, {
+      prompt: "Do b.",
+      handoff: {
+        todo: { keys: ["b"] },
+        worktree: { branch: "feat/b", repos: ["src/api", "src/web"] },
+      },
+    });
+    expect(await call.verdict).toBeUndefined();
+    expect(call.input.cwd).toBe(dir);
+    expect(call.input.prompt).toBe("Do b.");
+    for (const repo of ["api", "web"])
+      expect(run(join(dir, repo), "branch", "--show-current").trim()).toBe("feat/b");
+    h.pi.events.emit("subagent:session:created", {
+      agentId: "agent-1",
+      toolCallId: call.toolCallId,
+      cwd: dir,
+    });
+    expect(agents(h)).toEqual({ [join(dir, "api")]: ["agent-1"], [join(dir, "web")]: ["agent-1"] });
+  });
+
+  it("binds the agent to exactly the worktrees it named, not to all its cwd holds", async () => {
+    const h = await start();
+    const dir = join(box.root, "parent", "c");
+    await h.tool("git_worktree_create", { repo: "src/web", branch: "c" });
+    const call = spawn(h, {
+      prompt: "Do c.",
+      handoff: { worktree: { branch: "c", repos: ["src/api"] } },
+    });
+    expect(await call.verdict).toBeUndefined();
+    // One repository named: the agent runs in its worktree, where its AGENTS.md loads.
+    expect(call.input.cwd).toBe(join(dir, "api"));
+    // Even an event naming the branch directory binds only the named worktree.
+    h.pi.events.emit("subagent:session:created", {
+      agentId: "agent-1",
+      toolCallId: call.toolCallId,
+      cwd: dir,
+    });
+    expect(agents(h)).toEqual({ [join(dir, "api")]: ["agent-1"], [join(dir, "web")]: [] });
+  });
+
+  it("names each worktree in the prompt for an agent on several branches of one repository", async () => {
+    const h = await start();
+    const session = join(box.root, "parent");
+    await h.tool("git_worktree_create", { repo: "src/api", branch: "unrelated" });
+    const call = spawn(h, {
+      prompt: "Port the fix from one to two.",
+      handoff: {
+        worktree: {
+          worktrees: [
+            { branch: "one", repo: "src/api" },
+            { branch: "two", repo: "src/api" },
+          ],
+        },
+      },
+    });
+    expect(await call.verdict).toBeUndefined();
+    expect(call.input.cwd).toBe(session);
+    const one = join(session, "one", "api");
+    const two = join(session, "two", "api");
+    expect(call.input.prompt).toBe(
+      "Port the fix from one to two.\n\n" +
+        `Your git worktrees: ${one} (api on branch one); ${two} (api on branch two). ` +
+        "Your working directory holds them all; do each branch's work in its own worktree, where that repository's own AGENTS.md applies.",
+    );
+    h.pi.events.emit("subagent:session:created", {
+      agentId: "agent-1",
+      toolCallId: call.toolCallId,
+      cwd: session,
+    });
+    expect(agents(h)).toEqual({
+      [join(session, "unrelated", "api")]: [],
+      [one]: ["agent-1"],
+      [two]: ["agent-1"],
+    });
+  });
+
+  it("uses the branch directory when every named worktree is on one branch", async () => {
+    const h = await start();
+    const call = spawn(h, {
+      prompt: "Do d.",
+      handoff: {
+        worktree: {
+          worktrees: [
+            { branch: "d", repo: "src/api" },
+            { branch: "d", repo: "src/web" },
+          ],
+        },
+      },
+    });
+    expect(await call.verdict).toBeUndefined();
+    expect(call.input.cwd).toBe(join(box.root, "parent", "d"));
+    expect(call.input.prompt).toBe("Do d.");
+  });
+
+  it.each([
+    ["no object", "a", /must be an object/],
+    ["no branch", {}, /branch must be a branch name/],
+    ["an empty branch", { branch: " " }, /branch must be a branch name/],
+    ["a misspelt key", { branch: "a", repo: "src/api" }, /unknown key "repo"/],
+    ["empty repos", { branch: "a", repos: [] }, /repos must be a non-empty array/],
+    ["both forms", { branch: "a", worktrees: [{ branch: "b" }] }, /either/],
+    ["empty worktrees", { worktrees: [] }, /non-empty array/],
+    ["an entry without a branch", { worktrees: [{ repo: "src/api" }] }, /worktrees\[0\]\.branch/],
+    [
+      "too many worktrees",
+      { worktrees: Array.from({ length: 11 }, (_, i) => ({ branch: `b${i}` })) },
+      /limit is 10/,
+    ],
+    ["a bad branch name", { branch: "a..b", repos: ["src/api"] }, /a\.\.b/],
+    [
+      "a directory that is no repository",
+      { branch: "a", repos: ["nowhere"] },
+      /nowhere|repository/,
+    ],
+  ])("blocks %s and creates nothing", async (_name, worktree, reason) => {
+    const h = await start();
+    const call = spawn(h, { prompt: "x", handoff: { worktree } });
+    const verdict = await call.verdict;
+    expect(verdict).toEqual({ block: true, reason: expect.stringMatching(/^handoff\.worktree: /) });
+    expect(verdict?.reason).toMatch(reason);
+    expect(call.input.cwd).toBeUndefined();
+    expect(h.ledger()).toEqual([]);
+  });
+
+  it("blocks a cwd that is not the worktree, naming both, before creating anything", async () => {
+    const h = await start();
+    const path = join(box.root, "parent", "e", "api");
+    const call = spawn(h, {
+      prompt: "x",
+      cwd: "src/api",
+      handoff: { worktree: { branch: "e", repos: ["src/api"] } },
+    });
+    expect(await call.verdict).toEqual({
+      block: true,
+      reason: `handoff.worktree: cwd ${box.api} is not where these worktrees put the subagent, ${path}; leave cwd out`,
+    });
+    expect(h.ledger()).toEqual([]);
+    // The worktree's own path is no conflict.
+    await h.tool("git_worktree_create", { repo: "src/api", branch: "e" });
+    const same = spawn(h, {
+      prompt: "x",
+      cwd: path,
+      handoff: { worktree: { branch: "e", repos: ["src/api"] } },
+    });
+    expect(await same.verdict).toBeUndefined();
+  });
+
+  it("keeps the worktrees it made when a later one fails, and reuses them next time", async () => {
+    const h = await start();
+    const dir = join(box.root, "parent", "f");
+    const handoff = {
+      worktree: {
+        worktrees: [
+          { branch: "f", repo: "src/api" },
+          { branch: "f", repo: "src/web", base: "no-such-ref" },
+        ],
+      },
+    };
+    const call = spawn(h, { prompt: "x", handoff });
+    const verdict = await call.verdict;
+    expect(verdict?.block).toBe(true);
+    expect(verdict?.reason).toMatch(/^handoff\.worktree: branch "f" of src\/web: .*no-such-ref/);
+    expect(verdict?.reason).toContain(`${join(dir, "api")} is kept for the next call to reuse.`);
+    expect(call.input.cwd).toBeUndefined();
+    expect(existsSync(join(dir, "api"))).toBe(true);
+
+    const retry = spawn(h, {
+      prompt: "x",
+      handoff: { worktree: { branch: "f", repos: ["src/api", "src/web"] } },
+    });
+    expect(await retry.verdict).toBeUndefined();
+    expect(retry.input.cwd).toBe(dir);
+    expect(h.ledger().filter((record) => record.path === join(dir, "api"))).toHaveLength(1);
+  });
+
+  it("leaves a subagent_start without handoff.worktree alone", async () => {
+    const h = await start();
+    const input = { prompt: "x", handoff: { todo: { keys: ["a"] } } };
+    expect(await spawn(h, input).verdict).toBeUndefined();
+    expect(input).toEqual({ prompt: "x", handoff: { todo: { keys: ["a"] } } });
+    expect(
+      await h.fire("tool_call", {
+        toolName: "bash",
+        toolCallId: "b",
+        input: { handoff: { worktree: 1 } },
+      }),
+    ).toBeUndefined();
+  });
+
+  it("binds by cwd as before when the child's call made no handoff", async () => {
+    const h = await start();
+    await h.tool("git_worktree_create", { repo: "src/api", branch: "g" });
+    const path = join(box.root, "parent", "g", "api");
+    h.pi.events.emit("subagent:session:created", {
+      agentId: "agent-1",
+      toolCallId: "other",
+      cwd: path,
+    });
+    expect(agents(h)).toEqual({ [path]: ["agent-1"] });
+  });
+});
+
 describe("/git:worktrees", () => {
   it("lists as text outside the interactive terminal", async () => {
     const h = await start();
