@@ -137,11 +137,20 @@ function detail(worktree: GitSnapshotWorktree, snapshot: GitSnapshot): Block[] {
         ] as const)
       : []),
     { heading: "Use" },
-    {
-      text: `Hand it to a subagent with subagent_start { cwd: "${agentCwd(worktree, all)}" }. Remove it with /git:worktrees remove; its branch is kept.`,
-      tone: "muted",
-    },
+    { text: useText(worktree, all), tone: "muted" },
   ];
+}
+
+/**
+ * How to send a subagent to a worktree: by its branch, which reuses it, or by
+ * `cwd` for an old-layout worktree in a named workspace or a detached one.
+ */
+function useText(worktree: GitSnapshotWorktree, all: readonly GitSnapshotWorktree[]): string {
+  const send =
+    worktree.branch && !worktree.workspace
+      ? `Send a subagent here with subagent_start { handoff: { worktree: { branch: ${JSON.stringify(worktree.branch)} } } }, naming its repository in repos when it is not yours.`
+      : `Send a subagent here with subagent_start { cwd: ${JSON.stringify(agentCwd(worktree, all))} }.`;
+  return `${send} It is removed once its pull requests merge (retireMergedWorktrees), or sooner with /git:worktrees remove; its branch is kept.`;
 }
 
 export function explorerView(snapshot: GitSnapshot): ExplorerModel {
