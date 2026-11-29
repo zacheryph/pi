@@ -29,6 +29,7 @@ import { service } from "#session-tree";
 import piGit, { SERVICE_NAME } from "#src/index";
 import { GhUnavailable, type GhRunner } from "#src/status";
 import { LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
+import { TASK_LINK_CHANNEL, type TaskLink } from "#foundations/task-links";
 import { commit, run, sandbox, type Sandbox } from "#test/support/repos";
 
 /** One wall clock for every session in a test, as in a real process. */
@@ -1034,6 +1035,101 @@ describe("handoff.worktree on subagent_start", () => {
       cwd: path,
     });
     expect(agents(h)).toEqual({ [path]: ["agent-1"] });
+  });
+});
+
+describe("worktree links", () => {
+  /** The worktree links announced so far, without their times. */
+  const links = (h: Awaited<ReturnType<typeof start>>) =>
+    (h.pi.events.published(TASK_LINK_CHANNEL) as TaskLink[]).map(({ at: _at, ...link }) => link);
+  const link = (agent: string, id: string, label: string, state: string) => ({
+    version: 1,
+    agent,
+    kind: "worktree",
+    id,
+    label,
+    state,
+  });
+
+  it("tells a bound agent its worktree and status, and again when the status changes", async () => {
+    const h = await start();
+    await h.tool("git_worktree_create", { repo: "src/api", branch: "auth" });
+    const path = join(box.root, "parent", "auth", "api");
+    // An unbound, unmeasured worktree is nobody's link yet.
+    expect(links(h)).toEqual([]);
+    h.pi.events.emit("subagent:session:created", { agentId: "agent-1", cwd: path });
+    await vi.waitFor(() => expect(links(h)).toEqual([link("agent-1", path, "auth", "clean")]));
+
+    // Re-measuring an unchanged worktree announces nothing new.
+    await h.commands.get("git:refresh")!.handler("", { ...h.ctx, hasUI: false });
+    expect(links(h)).toHaveLength(1);
+
+    writeFileSync(join(path, "wip.txt"), "wip");
+    await h.commands.get("git:refresh")!.handler("", { ...h.ctx, hasUI: false });
+    expect(links(h).at(-1)).toEqual(link("agent-1", path, "auth", "uncommitted changes"));
+    rmSync(join(path, "wip.txt"));
+    commit(path, "done.txt", "done", "done");
+    await h.tool("git_worktree_list", {});
+    expect(links(h).at(-1)).toEqual(link("agent-1", path, "auth", "1 unpushed"));
+
+    await h.tool("git_worktree_remove", { path });
+    expect(links(h).at(-1)).toEqual(link("agent-1", path, "auth", "removed"));
+  });
+
+  it("tells every agent bound to it, the one that created it included", async () => {
+    const parent = await start("parent");
+    parent.pi.events.emit("subagent:session:created", {
+      sessionId: "child",
+      parentSessionId: "parent",
+      agentId: "agent-7",
+      cwd: box.dir,
+    });
+    const child = await start("child");
+    await child.tool("git_worktree_create", { repo: "src/api", branch: "made" });
+    const path = join(box.root, "parent", "made", "api");
+    parent.pi.events.emit("subagent:session:created", { agentId: "agent-9", cwd: path });
+    await vi.waitFor(() =>
+      expect(links(parent)).toEqual([
+        link("agent-7", path, "made", "clean"),
+        link("agent-9", path, "made", "clean"),
+      ]),
+    );
+  });
+
+  it("names the repository when the branch has worktrees in several", async () => {
+    const h = await start();
+    const call = { toolName: "subagent_start", toolCallId: "call-x" };
+    const input = {
+      prompt: "x",
+      handoff: { worktree: { branch: "both", repos: ["src/api", "src/web"] } },
+    };
+    await h.fire("tool_call", { ...call, input });
+    h.pi.events.emit("subagent:session:created", {
+      agentId: "agent-1",
+      toolCallId: "call-x",
+      cwd: join(box.root, "parent", "both"),
+    });
+    const dir = join(box.root, "parent", "both");
+    await vi.waitFor(() =>
+      expect(links(h).sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+        link("agent-1", join(dir, "api"), "api @ both", "clean"),
+        link("agent-1", join(dir, "web"), "web @ both", "clean"),
+      ]),
+    );
+  });
+
+  it("announces the links again for the next session, once measured", async () => {
+    const first = await start();
+    await first.tool("git_worktree_create", { repo: "src/api", branch: "again" });
+    const path = join(box.root, "parent", "again", "api");
+    first.pi.events.emit("subagent:session:created", { agentId: "agent-1", cwd: path });
+    await vi.waitFor(() => expect(links(first)).toHaveLength(1));
+    await first.fire("session_shutdown");
+
+    const second = await start("parent", first.entries);
+    await vi.waitFor(() =>
+      expect(links(second)).toEqual([link("agent-1", path, "again", "clean")]),
+    );
   });
 });
 

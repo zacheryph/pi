@@ -126,6 +126,25 @@ handoff: { worktree: { worktrees: [{ branch: "release/1", repo: "api" }, { branc
   the branches there; `worktrees` is for one that needs several checked out at
   once, such as porting a change between branches.
 
+## Task links
+
+Each agent bound to a worktree (one that ran in it, or created it) is told it is
+part of that agent's work, through the task-links contract in
+`pi-foundations/task-links`. pi-todo shows it on every task the agent holds or
+held: `worktree feat/login (clean)`.
+
+| Field   | Value                                                                                                            |
+| ------- | ---------------------------------------------------------------------------------------------------------------- |
+| `kind`  | `worktree`                                                                                                       |
+| `id`    | The worktree's path                                                                                              |
+| `label` | The branch; `api @ auth` while other repositories share the branch directory                                     |
+| `state` | `clean`, or what it holds: `uncommitted changes`, `2 unpushed`, `merged`; `removed`, `missing`, `status unknown` |
+
+A link goes out once the worktree's status is known: pi-git measures a
+worktree as soon as an agent is bound to it, and announces again whenever a
+refresh (`git_worktree_list`, `/git:refresh`, `/git:worktrees`, a reload)
+finds a different status, or the worktree is removed.
+
 ## Ledger
 
 Each change appends a `git:ledger` custom entry holding the whole record: path,

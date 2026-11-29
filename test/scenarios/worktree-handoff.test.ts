@@ -53,7 +53,7 @@ it("starts subagents in a branch's worktree from the handoff, creating it once",
           ],
           "Started the review.",
         ],
-        [[tool("git_worktree_list", {})], "Listed."],
+        [[tool("git_worktree_list", {})], [tool("todo_list", { key: "login" })], "Listed."],
       ],
     }),
   });
@@ -88,5 +88,10 @@ it("starts subagents in a branch's worktree from the handoff, creating it once",
     expect.objectContaining({ path, agents: [expect.any(String), expect.any(String)] }),
   ]);
   expect(runsOf(pi, "subagent_start").map((run) => run.isError)).toEqual([false, false]);
+
+  // pi-git told pi-todo the worktree is part of the agent's work: the task shows it.
+  const task = runsOf(pi, "todo_list").at(-1)!;
+  const [linked] = (JSON.parse(task.text) as { tasks: { key: string; links?: string[] }[] }).tasks;
+  expect(linked?.links).toContain("worktree feat/login (clean)");
   // Two subagents in turn, each creating or opening a worktree, outlast the default 5 seconds.
 }, 20_000);
