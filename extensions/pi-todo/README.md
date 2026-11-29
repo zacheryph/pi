@@ -17,11 +17,17 @@ findings recorded on each task, right above the editor.
   a `message` for what it found), `todo_list` to read, and `todo_replace`,
   `todo_remove` or `todo_clear` to delete on purpose.
 - **Subagents** receive tasks with `handoff: { todo: { keys } }` on
-  `subagent_start` and update them directly in your list.
+  `subagent_start` and update them directly in your list. Beside it, pi-git's
+  `worktree: { branch }` starts the worker in that branch's worktree: one call.
 - **Links** another extension announces for an agent (its worktree, its pull
   request) show on every task that agent held, with the agent's state:
   `· agent a3f2b1c4 (running) · feat/auth (clean) · PR #42 (checks failing)`.
-  The task's detail lists them in full, with URLs (see [Task links](#task-links)).
+  They follow the work: a pull request reads `merged`, and its worktree
+  `removed` once pi-git retires it. The task's detail lists them in full, with
+  URLs (see [Task links](#task-links)). A task's messages stay for findings and
+  outcomes.
+
+![The Todos widget: each worker's task with its agent, worktree and pull request](../../docs/images/todo-links.png)
 
 ![The /todo browser with All and Recent views](../../docs/images/todo-browser.png)
 
@@ -269,7 +275,8 @@ subagent_start({
   - `baseRevision` is checked against the tasks the write touches, so other
     subagents' writes elsewhere do not make it stale.
 - **Attributed.** Updates record the subagent's agent id (`agent a3f2b1c4` in
-  history). Your widget and browser show `→ agent a3f2b1c4` on handed-over tasks.
+  history). Your widget and browser show `→ agent a3f2b1c4` on handed-over tasks,
+  unless the task's links already name that agent with its state.
 - **Released when the agent ends.** On `subagent:completed`, `failed`, `resumed` or
   `subagent:session:disposed`, the claim is released. The task's history gets
   no message for it: the agent's link on the task shows how it ended

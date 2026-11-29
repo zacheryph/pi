@@ -50,7 +50,8 @@ and per-step `Landed:` lines record progress, so a later run resumes from the
 first unfinished step.
 
 - Each step becomes a todo, its `Depends on` mapped to `dependsOn`. Ready steps
-  go to subagents, each in its own pi-git worktree when several run at once.
+  go to subagents, each in its own pi-git worktree when several run at once;
+  each task shows its worker, worktree and pull request as links.
 - A `review` agent checks every step against its "Done when" and
   "Verification" lines before it lands. After two failed repair rounds the
   step's todo is set `waiting`, with what it needs from you in its message.
