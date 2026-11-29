@@ -18,6 +18,7 @@
  * reads it on a timer and wakes the session when it changes (see watch.ts).
  */
 import { errorText } from "#foundations/errors";
+import { isRecord } from "#foundations/guards";
 import { userOutput } from "#foundations/user-output";
 
 import {
@@ -25,7 +26,7 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { Type } from "typebox";
 import { actionRegistry, viewRegistry } from "#surface";
 import { showExplorer, sanitizeLine, sanitizeText } from "#ui";
@@ -64,6 +65,7 @@ import {
   type BaseRef,
   type WorktreeStatus,
 } from "#src/git";
+import { readWorktreeHandoff, worktreesPromptLine } from "#src/handoff";
 import { isWorktreeRecord, LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
 import {
   observe,
@@ -555,18 +557,29 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
     watches.shutdown();
   });
 
+  /** The worktrees each `subagent_start` call's `handoff.worktree` provisioned, until its child starts. */
+  const handedOff = new Map<string, readonly string[]>();
+
   // Note which subagents run in a worktree: pi-subagent announces each child's
-  // cwd on this (the parent's) bus before the child starts.
+  // cwd on this (the parent's) bus before the child starts. A child started with
+  // `handoff.worktree` is bound to exactly the worktrees it named; any other to
+  // the worktree, or the branch directory, it runs in.
   pi.events.on(CHILD_SESSION_CREATED, (data) => {
     const raw = (data ?? {}) as Record<string, unknown>;
-    if (typeof raw.cwd !== "string" || typeof raw.agentId !== "string") return;
+    if (typeof raw.agentId !== "string") return;
     const agentId = raw.agentId;
-    const childCwd = realPath(raw.cwd);
+    const callId = typeof raw.toolCallId === "string" ? raw.toolCallId : undefined;
+    const handed = callId !== undefined ? handedOff.get(callId) : undefined;
+    if (callId !== undefined) handedOff.delete(callId);
+    const childCwd = typeof raw.cwd === "string" ? realPath(raw.cwd) : undefined;
+    if (!handed && childCwd === undefined) return;
     for (const record of records.values()) {
       if (record.state === "removed" || record.agents.includes(agentId)) continue;
-      const inWorktree = within(record.path, childCwd);
-      const isWorkspace = record.workspacePath !== undefined && record.workspacePath === childCwd;
-      if (inWorktree || isWorkspace) update(record, { agents: [...record.agents, agentId] });
+      const bound = handed
+        ? handed.includes(record.path)
+        : within(record.path, childCwd!) ||
+          (record.workspacePath !== undefined && record.workspacePath === childCwd);
+      if (bound) update(record, { agents: [...record.agents, agentId] });
     }
   });
 
@@ -911,6 +924,8 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
         "Use git_worktree_create when a subagent should change a repository without touching your checkout, or when parallel subagents would otherwise edit the same files. Then start the subagent with subagent_start and cwd set to the returned path.",
         "For a task that spans repositories, call git_worktree_create once per repository with the same branch, then give the subagent the shared directory the last call returns as cwd.",
         "A later subagent can continue in the same worktree: pass the same cwd, or call git_worktree_create again with the same branch and repo, which returns the worktree this session already has. Remove it with git_worktree_remove once its branch is merged or pushed.",
+        "To start a subagent in a worktree in one call, skip git_worktree_create: add handoff: { worktree: { branch } } to its subagent_start call and leave cwd out. Add repos: [...] for several repositories on that branch, and base for where a new branch starts. The worktree is created, or the one this session already has for the branch is reused, and the subagent runs there; a later subagent naming the same branch lands in the same worktree.",
+        "Give each branch its own subagent. Use handoff: { worktree: { worktrees: [{ branch, repo? }, ...] } } only when one subagent must have several branches checked out at once, such as porting a change between them; its prompt then names each worktree. A subagent that works on branches one after another, such as stacked or split pull requests, needs one worktree and creates the branches there.",
       ],
       parameters: Type.Object({
         branch: Type.String({
@@ -955,6 +970,93 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       },
     }),
   );
+
+  /**
+   * Provision the worktrees `value` (a `handoff.worktree`) names and point the call's `input` at
+   * them: its `cwd` becomes the worktree for one, the branch directory for one branch in several
+   * repositories, and the main session's directory for several branches, whose worktrees the
+   * prompt then names. Returns why the call must not run, or undefined.
+   */
+  const handWorktrees = async (
+    callId: string,
+    input: Record<string, unknown>,
+    value: unknown,
+    cwd: string,
+  ): Promise<string | undefined> => {
+    const handoff = readWorktreeHandoff(value);
+    if (typeof handoff === "string") return handoff;
+    const session = tree.sessionId();
+    if (session === undefined) return "the session has not started";
+    // Every target first: names are checked and the cwd is known before anything is created.
+    const wanted = new Map<
+      string,
+      {
+        request: (typeof handoff.requests)[number];
+        target: Awaited<ReturnType<typeof worktreeTarget>>;
+      }
+    >();
+    try {
+      for (const request of handoff.requests) {
+        const target = await worktreeTarget({
+          cwd,
+          root: getConfig().worktreeRoot,
+          repo: request.repo,
+          branch: request.branch,
+          session: rootSession(session),
+        });
+        if (!wanted.has(target.path)) wanted.set(target.path, { request, target });
+      }
+    } catch (error) {
+      return errorText(error);
+    }
+    const all = [...wanted.values()];
+    const branches = new Set(all.map(({ target }) => target.shared));
+    const first = all[0]!.target;
+    const runIn =
+      all.length === 1 ? first.path : branches.size === 1 ? first.shared : dirname(first.shared);
+    if (typeof input.cwd === "string" && input.cwd.trim() !== "") {
+      const given = realPath(resolve(cwd, input.cwd));
+      if (given !== runIn)
+        return `cwd ${given} is not where these worktrees put the subagent, ${runIn}; leave cwd out`;
+    }
+    const made: string[] = [];
+    for (const { request } of all) {
+      try {
+        made.push((await provision(request, cwd)).record.path);
+      } catch (error) {
+        const kept = made.length
+          ? ` ${made.join(", ")} ${made.length === 1 ? "is" : "are"} kept for the next call to reuse.`
+          : "";
+        return `branch "${request.branch}"${request.repo ? ` of ${request.repo}` : ""}: ${errorText(error).replace(/\.$/, "")}.${kept}`;
+      }
+    }
+    input.cwd = runIn;
+    if (branches.size > 1 && typeof input.prompt === "string") {
+      const named = all.map(({ request, target }) => ({
+        path: target.path,
+        branch: request.branch,
+        repoName: target.repo.name,
+      }));
+      input.prompt = `${input.prompt}\n\n${worktreesPromptLine(named)}`;
+    }
+    handedOff.set(callId, made);
+    return undefined;
+  };
+
+  pi.on("tool_call", async (event, ctx) => {
+    if (event.toolName !== "subagent_start") return undefined;
+    const input = event.input as Record<string, unknown>;
+    const handoff = isRecord(input.handoff) ? input.handoff : undefined;
+    if (handoff?.worktree === undefined) return undefined;
+    const reason = await handWorktrees(event.toolCallId, input, handoff.worktree, ctx.cwd);
+    return reason === undefined
+      ? undefined
+      : { block: true, reason: `handoff.worktree: ${reason}` };
+  });
+  // The child may start after the call returns its agent ID, so only a failed call drops its entry.
+  pi.on("tool_result", (event) => {
+    if (event.toolName === "subagent_start" && event.isError) handedOff.delete(event.toolCallId);
+  });
 
   pi.registerTool(
     defineTool({

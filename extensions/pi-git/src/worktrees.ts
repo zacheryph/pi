@@ -94,7 +94,6 @@ export function agentCwd(
   return worktree.path;
 }
 
-/** Create the worktree and return its first ledger record. */
 /** Where a worktree for `request` goes, and the repository it belongs to; checks the names. */
 export async function worktreeTarget(
   request: Pick<CreateRequest, "cwd" | "root" | "repo" | "branch" | "session">,
@@ -113,6 +112,7 @@ export async function worktreeTarget(
   return { repo, shared, path: join(shared, repo.name) };
 }
 
+/** Create the worktree and return its first ledger record. */
 export async function createWorktree(
   request: CreateRequest,
   options: GitOptions = {},
