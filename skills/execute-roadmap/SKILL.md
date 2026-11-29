@@ -67,11 +67,13 @@ Also add one task, `<prefix>-done`, that depends on every step: "Roadmap
 complete: update document status". The ledger holds at most 50 unfinished tasks; a
 roadmap longer than that is not one roadmap, so stop and say so.
 
-A step's task carries its stage as its `message`, rewritten at each change, so
-the ledger always says where the step is and who it waits on:
-`implementing (agent <id>)`, `in review`, `checks running: <url>`,
-`review requested: <url>`, `merged <sha>, verifying deploy`. A step that waits
-on a pull request stays `in_progress`, also while the user reviews it: its
+A step's task shows where the step is by itself: the workers it is handed to,
+its worktree and its pull requests are links on the task, each with its current
+state (`running`, `clean`, `checks failing`, `review requested`, `merged`), in
+`todo_list` and in the note after a compaction. Write no stage, agent ID,
+worktree path, branch or pull request URL into a task's `message`: a message is
+for findings, blockers and outcomes. A step that waits on a pull request stays
+`in_progress`, also while the user reviews it: its
 `git_pr_request_review` item already puts it in front of the user, so it is not
 listed twice. A step that cannot continue without the user (a decision, a
 closed pull request, a failed deploy check) is set `waiting` instead, with a
@@ -88,15 +90,18 @@ A step is ready when it is `pending` and every `dependsOn` is `completed`. For
 each ready step:
 
 1. Mark it `in_progress`.
-2. Spawn a worker. Use `general-purpose` for implementation, `explore` for a
-   step that only investigates, `plan` for a step that only designs. The brief
-   is the step itself, plus:
+2. Spawn a worker with one `subagent_start` call that hands it the step's
+   task, `handoff: { todo: { keys: [<key>] } }`, and, when the step gets a
+   worktree, names its branch in the same handoff (below). Use
+   `general-purpose` for implementation, `explore` for a step that only
+   investigates, `plan` for a step that only designs. The brief is the step
+   itself, plus:
    - the task key and the roadmap path, so the worker can read context;
    - the step's file scope, and the files other running workers own;
-   - "Do not edit the todo list or the roadmap document; report back instead";
+   - "Do not edit the roadmap document; leave the task `in_progress` and
+     report back instead";
    - the report shape: outcome, changed files, verification run and its result,
      anything the step did not anticipate. Large output as a `stash_put` handle.
-3. Record the agent ID on the task with a `message`.
 
 Subagents always run in the background: after starting the ready steps' workers,
 end your turn, and each completion message wakes you to verify that step. A
@@ -109,13 +114,18 @@ delivery a step always gets a worktree (section 5 says from where). With local
 delivery a single ready step runs in the main checkout, and several ready at
 once each get their own worktree:
 
-- Create it with `git_worktree_create`, branch `<key>` (the task key), from the
-  roadmap branch's current `HEAD` (with pull requests, from the remote default
-  branch: section 5). A step that spans repositories gets one
-  worktree per repository on the same branch; pass the directory the last call
-  returns, which holds them all, as `cwd`.
-- Pass the returned path as `subagent_start`'s `cwd`, and record the path and
-  branch on the task with a `message`.
+- Add `worktree: { branch: "<key>", base }` (the task key as the branch) to
+  the worker's handoff, next to `todo`, and leave `cwd` out. `base` is the
+  roadmap branch's current `HEAD` (with pull requests, the remote default
+  branch: section 5). The call creates the worktree, or reuses the one this
+  session has for the branch, and starts the worker in it.
+- A step that spans repositories adds `repos: [...]`: the worker runs in one
+  directory that holds each repository's worktree on that branch.
+- One worker per step's branch. Name several branches with
+  `worktree: { worktrees: [...] }` only when one worker must have them checked
+  out at once. A step that opens stacked or split pull requests from one worker
+  does that in one worktree, where the worker creates the branches; each pull
+  request still shows on the task.
 
 With local delivery, worktrees let parallel steps touch the same files; they
 may then conflict when they land (section 4). With pull requests, steps whose
@@ -132,13 +142,14 @@ A worker finishing is not proof. For every implementation step:
    task key, the step's `Done when` lines as its acceptance criteria, the
    `Verification` lines as the checks to run, and the diff range (the step's
    starting commit to the working tree). A step that ran in a worktree is
-   reviewed there: pass the same `cwd`.
+   reviewed there: name the same branch in `handoff: { worktree: { branch } }`.
 3. On `Verdict: PASS`: commit (section 4). With local delivery, mark the task
    `completed` with a `message` that names the commit and the reviewer's
    evidence. With pull requests, record the same and go on to section 5; the
    task stays `in_progress`.
 4. On `Verdict: FAIL`: send the original worker the reviewer's findings with
-   `subagent_send` (its agent ID and the findings as the message), then review again. Allow two
+   `subagent_send` (its agent ID, from the task's links, and the findings as
+   the message), then review again. Allow two
    repair rounds. On `Verdict: BLOCKED`, fix what kept the reviewer from checking
    (a missing service, a check that cannot run) or ask the user. After that,
    the step cannot continue without the user: set it `waiting`, with a
@@ -183,8 +194,8 @@ Skip this section with local delivery.
 ### Branches and parallel work
 
 Every pull request branches from the default branch as it is on the remote when
-its work starts: create the worktree with `base: "origin/<default>"`, and have
-the worker run `git fetch origin` and `git rebase origin/<default>` before its
+its work starts: name `base: "origin/<default>"` in the worker's
+`handoff.worktree`, and have the worker run `git fetch origin` and `git rebase origin/<default>` before its
 first edit. Never stack one pull request on another's branch.
 
 Two pull requests can be open at once when neither's step depends on the
@@ -204,7 +215,8 @@ For each pull request, after its steps pass section 3:
 
 1. **Open it.** The step's worker pushes the branch and opens the pull request:
    the title is the step heading, the body names the roadmap and step and
-   follows the repository's template. Record the URL in the task's `message`.
+   follows the repository's template. The pull request then shows on the
+   task with its state; nothing needs recording.
 2. **Watch it.** Call `git_pr_watch { pr, until: "merged", timeoutSeconds: 86400 }`
    and end your turn. You hold every watch of the run: a watch in the main
    session survives a reload, and one owner hears everything. Do not let a
@@ -221,8 +233,8 @@ For each pull request, after its steps pass section 3:
    thread waits on the worker, call
    `git_pr_request_review { pr, head, reason }` with the full head SHA the
    green checks ran on and the step as `reason`. If it refuses because the
-   head moved, go back to step 3. Then set the stage to
-   `review requested: <url>`, keep the task `in_progress`, and end your turn.
+   head moved, go back to step 3. The task's pull request link then reads
+   `review requested`; keep the task `in_progress` and end your turn.
    For a step with many pull requests, request each as it goes green. A push after the handoff
    makes the request stale; once that head is green and reviewed again, hand
    it off again at the new head. When the result says no `git_pr_watch` keeps
@@ -246,7 +258,11 @@ nothing that depends on it.
 
 ### After the merge
 
-1. Remove the worktree with `git_worktree_remove`, and add the `Landed:` line.
+1. Add the `Landed:` line. pi-git removes the step's worktree on its own once
+   every pull request on it has settled, at least one merged, and nothing in
+   it is at risk; the branch is kept. A worktree link that reads
+   `merged; kept: <reason>` names what holds it: hand that to the step's
+   worker, or to the user when it is theirs.
 2. **Verify the deploy, when the repository has a way to.** Look for it in this
    order: a skill whose description covers verifying a deploy or release of
    this repository; deploy instructions in the repository's agent instructions
@@ -294,15 +310,18 @@ When you stop early (blocked, limit reached, a question), leave the ledger and
 the document consistent and report:
 
 - which steps landed, which wait on the user and for what, which are ready next;
-- the agent IDs worth resuming, and the worktree each step's work is in;
+- the agents worth resuming and the worktree each step's work is in, from the
+  tasks' links;
 - the pull requests still open, and which of them wait on the user;
 - the exact question or decision you need from the user.
 
 Resuming later is the same skill: step 1 reconciles the existing tasks with the
-document's `Landed:` lines and continues from the first unfinished step. With
-pull requests, also call `git_pr_list` and `git_pr_status`: a pull request that
-merged while nothing was watching goes to "After the merge", and an open one is
-watched again.
+document's `Landed:` lines and continues from the first unfinished step. Each
+step's links say where it is: its agents and whether they still run, its
+worktree and its pull requests with their state. With pull requests, read the
+ones the links name with one `git_pr_status` call: one that merged while
+nothing was watching goes to "After the merge", and an open one is watched
+again.
 
 ## Rules
 

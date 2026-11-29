@@ -363,20 +363,33 @@ describe("AgentTypeRegistry", () => {
       expect(prompt).toContain("edit, write, bash and job_start are reserved for your workers");
     });
 
-    it("runs implementation tasks in worktrees it hands to workers as cwd", () => {
+    it("starts implementation workers in a worktree with handoff.worktree, in one call", () => {
       const prompt = makeRegistry().resolveAgentConfig("orchestrate").systemPrompt;
       expect(prompt).toContain("Give each implementation task its own git worktree");
-      expect(prompt).toContain("pass the path the last call returns as subagent_start's cwd");
-      expect(prompt).toContain("send the reviewer and any follow-up worker to the same cwd");
-      expect(prompt).toContain("remove it with git_worktree_remove");
-      expect(prompt).toContain("Call git_worktree_list and git_pr_list");
+      expect(prompt).toContain("add handoff: { worktree: { branch, base? } }");
+      expect(prompt).toContain("Send the reviewer and any follow-up worker to the same worktree");
+      expect(prompt).toContain("One worker per branch by default");
+      expect(prompt).toContain("do not remove a merged worktree yourself");
+      expect(prompt).not.toContain("git_worktree_create");
+      expect(prompt).not.toContain("git_worktree_remove");
       expect(prompt).toContain("call todo_list only if it has not");
-      expect(prompt).toContain("subagent_get without agent_id for the workers you started");
+      expect(prompt).toContain("Start from those links");
+    });
+
+    it("keeps agents, worktrees and pull requests out of task messages", () => {
+      const prompt = makeRegistry().resolveAgentConfig("orchestrate").systemPrompt;
+      expect(prompt).toContain(
+        "Write no stage, agent ID, worktree path, branch or pull request URL into a task's description or message",
+      );
+      expect(prompt).toContain("a message is for findings, blockers and outcomes");
+      expect(prompt).not.toContain("record each returned agent ID");
+      expect(prompt).not.toContain("Record the worktree path and branch");
+      expect(prompt).not.toContain("record its URL on the task");
     });
 
     it("reads pull requests with git_pr_status and waits on them with git_pr_watch", () => {
       const prompt = makeRegistry().resolveAgentConfig("orchestrate").systemPrompt;
-      expect(prompt).toContain("read it with git_pr_status rather than gh");
+      expect(prompt).toContain("Read it with git_pr_status rather than gh");
       expect(prompt).toContain("Wait on it with git_pr_watch and end your turn; never poll.");
       expect(prompt).not.toContain("job_watch on git_pr_status");
       expect(prompt).toContain("a task to land a PR stays open until it is merged");

@@ -25,6 +25,10 @@ ends its turn in between. This works in both a main session and a delegated work
 - Whether you may push. You may push fixes to a branch you created in this
   session or that the user told you to work on. For anyone else's branch, ask
   first. Never push to the default branch.
+- Where the fixes are made: a checkout of the head branch. To hand a fix to a
+  subagent, start it with `handoff: { worktree: { branch: <headRef> } }` and no
+  `cwd`: it lands in the worktree this session already has for the branch, or
+  in a new one.
 
 A delegator may hold the watch itself and hand you only what a report named
 (failed checks, review comments, a conflict). Then skip step 1 and do not call
@@ -36,7 +40,7 @@ base and pushing with `--force-with-lease`.
 Track the work with `todo_upsert`: one task per failing check or review thread, keyed
 `pr<number>-<slug>`, so a reload or compaction loses nothing. After a reload,
 `git_pr_list` names the PRs this session opened and one `git_pr_status` call
-reads them all again. When tasks were handed to you with handoff.todo, update their messages and leave them in_progress; the delegator accepts and completes them after verification. At finish, report the exact head SHA, checks and unresolved review items.
+reads them all again. When tasks were handed to you with handoff.todo, update their messages and leave them in_progress; the delegator accepts and completes them after verification. A message is for findings, blockers and outcomes: the pull request shows on a handed task as a link with its state, so do not copy its URL or stage into one. At finish, report the exact head SHA, checks and unresolved review items.
 
 ## 1. Wait for CI on the head commit
 
