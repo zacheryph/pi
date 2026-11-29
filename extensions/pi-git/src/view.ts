@@ -31,6 +31,16 @@ export function statusText(worktree: GitSnapshotWorktree): string {
   return describeStatus(worktree.status, worktree.base.ref);
 }
 
+/**
+ * Why a worktree due to retire is still here: `PR #12 merged; kept: uncommitted changes`, or
+ * `PR #12 merged; removed once no agent bound to it is running`. Undefined when not due.
+ */
+export function retireText(worktree: GitSnapshotWorktree): string | undefined {
+  const retire = worktree.retire;
+  if (!retire || worktree.state !== "active") return undefined;
+  return `PR #${retire.pr} merged; ${retire.kept ? `kept: ${retire.kept}` : "removed once no agent bound to it is running"}`;
+}
+
 function headline(worktree: GitSnapshotWorktree): string {
   const workspace = worktree.workspace ? ` [workspace ${worktree.workspace}]` : "";
   return `${basename(worktree.repo)} @ ${worktree.branch}${workspace}`;
@@ -55,6 +65,8 @@ export function listText(snapshot: GitSnapshot, includeRemoved: boolean): string
     lines.push(`- ${worktree.path}`);
     lines.push(`  ${headline(worktree)} — ${statusText(worktree)}`);
     if (worktree.agents.length) lines.push(`  agents: ${worktree.agents.map(shortId).join(", ")}`);
+    const retiring = retireText(worktree);
+    if (retiring) lines.push(`  retire: ${retiring}`);
     const own = joinedPrs(worktree, snapshot.prs);
     for (const pr of own.slice(0, JOINED_PR_LIMIT)) lines.push(`  pr ${joinedPrText(pr)}`);
     if (own.length > JOINED_PR_LIMIT)
@@ -79,12 +91,14 @@ function stateTone(worktree: GitSnapshotWorktree): Tone {
   if (worktree.state === "removed") return "dim";
   if (worktree.error) return "warning";
   if (worktree.status && atRisk(worktree.status)) return "warning";
+  if (worktree.retire?.kept) return "warning";
   return "success";
 }
 
 function detail(worktree: GitSnapshotWorktree, snapshot: GitSnapshot): Block[] {
   const all = snapshot.worktrees;
   const own = joinedPrs(worktree, snapshot.prs);
+  const retiring = retireText(worktree);
   return [
     {
       fields: [
@@ -101,6 +115,11 @@ function detail(worktree: GitSnapshotWorktree, snapshot: GitSnapshot): Block[] {
           ? ([["Workspace", worktree.workspacePath]] as const)
           : []),
         ["State", { text: statusText(worktree), tone: stateTone(worktree) }],
+        ...(retiring
+          ? ([
+              ["Retire", { text: retiring, tone: worktree.retire?.kept ? "warning" : "muted" }],
+            ] as const)
+          : []),
         ["Created", new Date(worktree.createdAt).toISOString()],
         ...(worktree.createdBy
           ? ([["Created by", `subagent ${worktree.createdBy}`]] as const)

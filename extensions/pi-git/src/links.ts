@@ -37,12 +37,15 @@ const count = (n: number, what: string) => `${n} ${what}`;
 
 /**
  * A worktree's status in one short line: `clean`, `uncommitted changes`,
- * `2 unpushed`, `merged`, `removed`. Undefined while an active worktree has not
- * been measured.
+ * `2 unpushed`, `merged`, `removed`, or for one due to retire that something
+ * keeps, `merged; kept: uncommitted changes`. Undefined while an active
+ * worktree has not been measured.
  */
 export function worktreeLinkState(worktree: GitSnapshotWorktree): string | undefined {
   if (worktree.state === "removed") return "removed";
   if (worktree.state === "missing") return "missing";
+  if (worktree.retire?.kept)
+    return oneLine(`merged; kept: ${worktree.retire.kept}`, MAX_LINK_STATE);
   if (worktree.error) return "status unknown";
   const status = worktree.status;
   if (!status) return undefined;

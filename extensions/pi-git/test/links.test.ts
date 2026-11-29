@@ -34,6 +34,18 @@ describe("worktreeLinkState", () => {
     ["a missing worktree", worktree({ state: "missing" }), "missing"],
     ["a failed measure", worktree({ status: undefined, error: "boom" }), "status unknown"],
     ["an unmeasured worktree", worktree({ status: undefined }), undefined],
+    [
+      "a merged worktree kept for its work",
+      worktree({ ...status({ dirty: true }), retire: { pr: 12, kept: "uncommitted changes" } }),
+      "merged; kept: uncommitted changes",
+    ],
+    [
+      "a merged worktree kept for more, bounded",
+      worktree({ retire: { pr: 12, kept: "uncommitted changes and 3 commits on no branch" } }),
+      "merged; kept: uncommitted changes and 3…",
+    ],
+    ["a merged worktree on its way out", worktree({ retire: { pr: 12 } }), "clean"],
+    ["a retired worktree", worktree({ state: "removed", retire: { pr: 12 } }), "removed"],
   ])("%s", (_name, value, expected) => {
     expect(worktreeLinkState(value)).toBe(expected);
   });

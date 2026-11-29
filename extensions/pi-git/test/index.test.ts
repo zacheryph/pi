@@ -62,6 +62,7 @@ function harness(options: {
         trackReferenced: options.trackReferenced ?? true,
         watchIntervalSeconds: 60,
         maxWatches: 10,
+        retireMergedWorktrees: true,
       })),
     now: () => (frozen ? clock : (clock += 1)),
     ...(options.runGh ? { runGh: options.runGh } : {}),
@@ -1857,6 +1858,7 @@ describe("git_pr_watch", () => {
               trackReferenced: true,
               watchIntervalSeconds: 60,
               maxWatches,
+              retireMergedWorktrees: true,
             }),
           }
         : {}),

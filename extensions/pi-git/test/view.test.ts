@@ -344,3 +344,31 @@ describe("/git:prs explorer", () => {
     }
   });
 });
+
+describe("a worktree due to retire", () => {
+  const dirty = { dirty: true, detached: 0, unpushed: 0, merged: false };
+
+  it("says in the list and the details why it is still here", () => {
+    const kept = worktree({ status: dirty, retire: { pr: 12, kept: "uncommitted changes" } });
+    expect(listText(snapshot([kept]), false)).toContain(
+      "\n  retire: PR #12 merged; kept: uncommitted changes",
+    );
+    const [item] = explorerView(snapshot([kept])).items;
+    expect(item?.detail).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fields: expect.arrayContaining([
+            ["Retire", { text: "PR #12 merged; kept: uncommitted changes", tone: "warning" }],
+          ]),
+        }),
+      ]),
+    );
+    expect(listText(snapshot([worktree({ retire: { pr: 3 } })]), false)).toContain(
+      "\n  retire: PR #3 merged; removed once no agent bound to it is running",
+    );
+    // Removed, it has nothing left to say.
+    expect(
+      listText(snapshot([worktree({ state: "removed", retire: { pr: 3 } })]), true),
+    ).not.toContain("retire:");
+  });
+});
