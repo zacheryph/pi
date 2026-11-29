@@ -93,6 +93,7 @@ const WATCHED = [
   "subagent:resumed",
   "subagent:steered",
   "subagent:notified",
+  "subagent:session:created",
   "subagent:session:disposed",
 ];
 

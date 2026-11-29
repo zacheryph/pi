@@ -112,6 +112,7 @@ smallest change).
 | 5   | Retire a merged worktree while a kept (resumable) agent is in it?                                                 | Yes, if clean                                                                                                                                             | Wait for no running agent                       | user                                              | resolved |
 | 6   | Replace `workspace` with one directory per main session, and give a multi-worktree agent that directory as `cwd`? | Per session, grouped by branch: `cwd` is the branch directory                                                                                             | Go with grouping by branch                      | user                                              | resolved |
 | 7   | An agent with several branches or pull requests in one repository?                                                | Separate worktrees only when it needs them at once; link pull requests by the agent that opened them; retire a worktree once all its pull requests settle | Yes                                             | user                                              | resolved |
+| 8   | Does `subagent:session:created` fire again when `subagent_send` resumes an idle agent?                            | —                                                                                                                                                         | Only after release; `subagent:resuming` always  | `pi-subagent/src/lifecycle/subagent.ts:658`       | resolved |
 
 ## Inputs
 
@@ -530,10 +531,30 @@ by eye.
 **Type:** tidy (behavior-preserving)
 **Eases:** step 12 (answer 5: retirement waits for no running agent)
 **Does:** pi-git keeps, in its closure, the set of bound agents whose run has
-started and not yet ended (`subagent:session:created` in,
-`subagent:completed` / `subagent:failed` / `subagent:session:disposed` out),
-rebuilt as empty on `session_start` since a reload re-creates any agent it
-reopens. Nothing acts on it yet.
+started and not yet reported (answer 8). In: `subagent:created`,
+`subagent:queued`, `subagent:started`, `subagent:resuming` and
+`subagent:session:created`. Out: `subagent:completed`, `subagent:failed`,
+`subagent:resumed`, and `subagent:session:disposed` for the session the
+current run opened, or with `kept` (a parent shutdown, which tells no
+listener). An agent idle on open work (`subagent:waiting`) has not reported,
+so it stays running. The set is emptied at `session_shutdown`, not at
+`session_start`: pi-subagent's `session_start` runs first in the bundle and
+announces each agent it reopens with `subagent:session:created`. A worktree's
+running agents are its `createdBy` and `agents` that are in the set
+(`WorktreeRuns.runningIn`, with `onEnd` for each run that ends;
+`pi-git/src/running.ts`). Nothing acts on it yet.
+**Found (answer 8):** a `subagent_send` to an agent whose session is still
+live runs in that session, and only `createSubagentSession` announces
+`subagent:session:created` (`pi-subagent/src/lifecycle/subagent.ts:658-660`,
+`create-subagent-session.ts:475`); a released agent's transcript is reopened
+under the same session id (`subagent.ts:888-896`). Every later run begins with
+`subagent:resuming` (`subagent.ts:698-699`,
+`observation/subagent-events-observer.ts:111-120`) and reports on
+`subagent:resumed`, never on `subagent:completed` / `subagent:failed`
+(`subagent.ts:1045-1046`, `subagent-events-observer.ts:140-146`). A parent
+shutdown reports no outcome and disposes each session with `kept`
+(`subagent.ts:1250-1258`). Pinned by
+`pi-subagent/test/characterization/resume.test.ts`.
 **Done when:** Unit tests show a worktree's running set across start, finish,
 failure, resume with `subagent_send`, and reload.
 **Verification:** `npm run test:workspace -- pi-git`.
@@ -617,6 +638,4 @@ delegate, names `workspace`, or omits the new links.
 
 ## Open questions
 
-- Not verified: that `subagent:session:created` fires again when
-  `subagent_send` reopens an idle agent, which step 11 relies on to see a
-  resumed run as running. Check it at the start of step 11.
+None.
