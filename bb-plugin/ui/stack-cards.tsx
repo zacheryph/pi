@@ -11,6 +11,7 @@
 // it: the row is the body's next sibling inside bb's region.
 import {
   experimental_CollapsibleStackCard as CollapsibleStackCard,
+  useBbNavigate,
   type ExperimentalCollapsibleStackCardProps,
 } from "@get-bb/plugin-sdk/app";
 import type { WidgetModel } from "../contract.ts";
@@ -36,6 +37,7 @@ export const WIDGET_CARDS: ReadonlyArray<{ banner: string; view: string; icon: C
 ];
 
 export function WidgetCard({ model, icon }: { model: WidgetModel; icon: CardIcon }) {
+  const navigate = useBbNavigate();
   return (
     <CollapsibleStackCard
       label={titleText(model.title)}
@@ -43,7 +45,11 @@ export function WidgetCard({ model, icon }: { model: WidgetModel; icon: CardIcon
       icon={icon}
       isActive={model.active !== false}
     >
-      <WidgetRows model={model} className={STACK_CARD_BODY_CLASS} />
+      <WidgetRows
+        model={model}
+        className={STACK_CARD_BODY_CLASS}
+        openUrl={(url) => void navigate.openUrl(url)}
+      />
     </CollapsibleStackCard>
   );
 }

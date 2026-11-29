@@ -193,8 +193,37 @@ describe("pi-surface app", () => {
     expect(list.textContent).toContain("tests: Retry and dead-letter tests ← worker");
     // The key is bold; a task held by a subagent names it at the right, before its status.
     expect(rows[3]!.querySelector(".font-semibold")?.textContent).toBe("worker");
-    expect(rows[3]!.lastElementChild?.textContent).toBe("→ agent a3f2b1c4 · in_progress");
+    expect(rows[3]!.children[2]?.textContent).toBe("→ agent a3f2b1c4 · in_progress");
     expect(rows[5]!.lastElementChild?.textContent).toBe("pending");
+  });
+
+  it("draws a task's links under its row in the Todos stack card, a pull request opening in bb", async () => {
+    const banner = app.composerCustomizations[0]!.banners![0]!;
+    const slot = renderSlot(banner, {}, { rpc: rpcFor(fixture), composer: threadComposer });
+    const list = await slot.findByRole("list", { name: "Todos" });
+    const rows = Array.from(list.querySelectorAll(":scope > li"));
+    const worker = rows[3]!;
+    // The row's text no longer carries the segment the terminal reads; the line under it does.
+    expect(worker.children[1]!.textContent).toBe("worker: Move retries into the queue worker");
+    const line = worker.querySelector('[aria-label="Links"]')!;
+    expect(line.textContent).toBe(
+      "agent a3f2b1c4·runningfeat/retry-worker·uncommitted changesPR #212·checks failing",
+    );
+    expect(
+      Array.from(line.querySelectorAll("[data-link-kind]")).map((item) =>
+        item.getAttribute("data-link-kind"),
+      ),
+    ).toEqual(["agent", "worktree", "pr"]);
+    fireEvent.click(await slot.findByRole("button", { name: "PR #212" }));
+    expect(slot.inspection.navigateCalls).toContainEqual({
+      method: "openUrl",
+      url: "https://github.com/acme/webhooks/pull/212",
+    });
+    // A finished agent's task keeps its links; tasks without links have no line.
+    expect(rows[1]!.querySelector('[aria-label="Links"]')?.textContent).toBe(
+      "agent a1·completedPR #214·approved",
+    );
+    expect(rows.filter((row) => row.querySelector('[aria-label="Links"]'))).toHaveLength(2);
   });
 
   it("draws the subagent.widget view as the Subagents stack card", async () => {

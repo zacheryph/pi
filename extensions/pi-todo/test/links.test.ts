@@ -590,6 +590,8 @@ describe("rendering links", () => {
       links: new Map(tasks.map((item) => [item.key, heavy])),
     });
     expect(utf8Bytes(JSON.stringify(model))).toBeLessThan(MAX_VIEW_BYTES);
+    // Links left out are counted for renderers that draw the fields.
+    expect(linkFields(heavy).moreLinks).toBe(99);
     // A URL too long for a view is left to the detail.
     const long = {
       ...heavy,
@@ -597,6 +599,7 @@ describe("rendering links", () => {
       more: 0,
     };
     expect(linkFields(long).links[0]).not.toHaveProperty("url");
+    expect(linkFields(long)).not.toHaveProperty("moreLinks");
     expect(linkNoteLines(long)).toEqual([
       `agent ${"a".repeat(128)} (interrupted by a restart)`,
       "pr PR #42 (checks failing)",

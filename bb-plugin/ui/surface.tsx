@@ -26,6 +26,7 @@ import type {
 } from "../contract.ts";
 // The same check pi-ui makes on an action's result before drawing it.
 import { isDetailContent } from "pi-surface/model";
+import { readRowLinks, RowLinksLine } from "./row-links.tsx";
 
 const TONES: Record<Tone, string> = {
   default: "text-foreground",
@@ -268,9 +269,19 @@ function StateMark({ span }: { span: IconSpan | undefined }) {
  * row's lead (a subagent's clock); the row's text; and at the right the rest
  * of its fullest status (an activity, a status label, an assignee). The state
  * comes from the glyph the terminal draws at the right, so a task and an agent
- * read the same way. The text truncates first.
+ * read the same way. The text truncates first. A row with task links (pi-todo's
+ * `agent` and `links` fields) draws them on a second line under its text, a
+ * pull request as a link that opens through `openUrl`.
  */
-export function WidgetRows({ model, className = "" }: { model: WidgetModel; className?: string }) {
+export function WidgetRows({
+  model,
+  className = "",
+  openUrl,
+}: {
+  model: WidgetModel;
+  className?: string;
+  openUrl?: (url: string) => void;
+}) {
   if (!model.rows.length)
     return (
       <p className={`text-sm text-muted-foreground ${className}`}>
@@ -282,8 +293,13 @@ export function WidgetRows({ model, className = "" }: { model: WidgetModel; clas
     <ul className={`flex flex-col gap-1 text-sm ${className}`} aria-label={titleText(model.title)}>
       {model.rows.map((row, index) => {
         const { state, rest } = splitState(row.right?.[0]);
+        const links = readRowLinks(row);
+        const left = links ? links.left : row.left;
         return (
-          <li key={index} className="flex min-w-0 items-center gap-1.5">
+          <li
+            key={index}
+            className={`flex min-w-0 items-center ${links ? "flex-wrap gap-x-1.5 gap-y-0.5" : "gap-1.5"}`}
+          >
             <StateMark span={state} />
             {row.lead === undefined ? null : (
               <span className="shrink-0 tabular-nums" style={{ whiteSpace: "pre" }}>
@@ -294,9 +310,9 @@ export function WidgetRows({ model, className = "" }: { model: WidgetModel; clas
             <span
               className="min-w-0 flex-1 truncate"
               style={{ whiteSpace: "pre" }}
-              title={plainText(row.left)}
+              title={plainText(left)}
             >
-              <LineText line={row.left} />
+              <LineText line={left} />
             </span>
             {rest.length === 0 ? null : (
               <span
@@ -306,6 +322,7 @@ export function WidgetRows({ model, className = "" }: { model: WidgetModel; clas
                 <LineText line={rest} />
               </span>
             )}
+            {links ? <RowLinksLine links={links} {...(openUrl ? { openUrl } : {})} /> : null}
           </li>
         );
       })}
