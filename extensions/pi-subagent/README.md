@@ -324,7 +324,7 @@ Launch a sub-agent.
 | `thinking`        | string  | no       | Thinking level: off, minimal, low, medium, high, xhigh, max                                                            |
 | `max_turns`       | number  | no       | Turn ceiling (minimum 2). Omit for the agent's own limit                                                               |
 | `inherit_context` | boolean | no       | Fork parent conversation into agent                                                                                    |
-| `cwd`             | string  | no       | Existing directory the agent runs in, such as a git worktree (see below)                                               |
+| `cwd`             | string  | no       | Existing directory the agent runs in. Leave it out with pi-git's `handoff.worktree` (see below)                        |
 | `handoff`         | object  | no       | Data for extensions in the agent's session (see below)                                                                 |
 
 `handoff` is a JSON object (at most 16 KB) whose top-level keys belong to other extensions, each documenting its key's shape in its own tool guidance. For example, pi-todo reads `todo`. This package does not interpret it: it copies and freezes the object and forwards it on `subagent:session:prepare` and `subagent:session:created`, so an extension can add handoff data without changing pi-subagent.
@@ -363,7 +363,7 @@ It continues under the same ID and appends to the same transcript file, so resul
 This rebuilds a full session, so the first turn starts more slowly than with a live session.
 The agent's current profile for its type applies, and what the spawn passed in `handoff` is not saved, so after a reload a worker does not regain the todo tasks it was handed.
 An idle agent that never had a session can be started only while this runtime still holds its spawn configuration: after a reload only the saved record remains, which has no task to start from, so the message is refused and the parent spawns a new agent.
-A message is refused when the transcript is gone, when the directory no longer exists (such as a worktree removed with `git_worktree_remove`), or when the agent type is no longer available.
+A message is refused when the transcript is gone, when the directory no longer exists (such as a worktree removed with `git_worktree_remove` or retired once its pull requests merged), or when the agent type is no longer available.
 
 ### `subagent_get`
 
@@ -753,7 +753,8 @@ Use `contextUsage.percent` (surfaced as `(NN%)` in the widget) for current conte
 ## Worktree Isolation
 
 Worktree isolation is not part of this core.
-A caller that prepared a directory, such as a git worktree, passes it as `subagent_start`'s `cwd`; the child runs there and keeps taking messages there, and the directory is never removed for it.
+pi-git provides it: `handoff: { worktree: { branch } }` on `subagent_start` creates or reuses that branch's worktree and sets the call's `cwd` before it runs ([Starting a subagent in a worktree](../pi-git/README.md#starting-a-subagent-in-a-worktree)).
+Any other caller that prepared a directory passes it as `cwd`; the child runs there and keeps taking messages there, and the core never removes the directory for it.
 The earlier `isolation: "worktree"` spawn flag and `isolation:` frontmatter key were removed from the core.
 
 ## Removed: agent memory and skill preloading
@@ -844,7 +845,7 @@ The [architecture doc](./docs/architecture/architecture.md#scope-and-non-goals) 
 
 **Where adjacent requests belong.**
 Tool restriction and per-agent permission policy → [@gotgenes/pi-permission-system](https://www.npmjs.com/package/@gotgenes/pi-permission-system).
-Worktree isolation → a git worktree passed as `cwd` (pi-git's `git_worktree_create`).
+Worktree isolation → pi-git's `handoff: { worktree: { branch } }` on `subagent_start`.
 Timed dispatch, telemetry, and alternate UIs → a consumer over the lifecycle events.
 A batteries-included alternative → upstream [`tintinweb/pi-subagent`](https://github.com/tintinweb/pi-subagent).
 
