@@ -64,12 +64,12 @@ place.
 
 |                                                                   | What you get                                                                                                                                 | You use it through                                  |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| [**pi-todo**](extensions/pi-todo/README.md)                       | A dependency-aware task list above the editor that the agent keeps, with findings recorded on each task.                                     | `/todo`, `/todo:add`; tools `todo_*`                |
+| [**pi-todo**](extensions/pi-todo/README.md)                       | A dependency-aware task list above the editor that the agent keeps: findings on each task, and the agent, worktree and PRs working on it.    | `/todo`, `/todo:add`; tools `todo_*`                |
 | [**pi-subagent**](extensions/pi-subagent/README.md)               | Background agents (explore, plan, implement, review, orchestrate, assist, dig) in a live widget, with a watch overlay that tails their work. | `Ctrl+Alt+S`, `/subagent:*`; tools `subagent_*`     |
 | [**pi-ask**](extensions/pi-ask/README.md)                         | The agent asks you up to four multiple-choice questions in an inline window; a subagent asks its parent instead.                             | Arrow keys and Enter; tool `ask`                    |
 | [**pi-job**](extensions/pi-job/README.md)                         | Long commands and "wait until…" checks run in the background and wake the agent once when done. No polling, no tokens spent.                 | `/job`; tools `job_*`                               |
 | [**pi-stash**](extensions/pi-stash/README.md)                     | Large output parked outside the context behind a short handle such as `stash:auth-findings@3f9a1c2b7d01`, read back in slices.               | `/stash`; tools `stash_*`                           |
-| [**pi-git**](extensions/pi-git/README.md)                         | Git worktrees for workers, a ledger of every PR the session touched, PR watches, and one call to ship the PRs you reviewed.                  | `/git:worktrees`, `/git:prs`; tools `git_*`         |
+| [**pi-git**](extensions/pi-git/README.md)                         | Git worktrees for workers that retire once their PRs merge, a ledger of every PR the session touched, PR watches, and one call to ship them. | `/git:worktrees`, `/git:prs`; tools `git_*`         |
 | [**pi-attention**](extensions/pi-attention/README.md)             | A footer hint while the session owes you something (a PR to review, findings to read), and a list to open or dismiss it.                     | `/attention`                                        |
 | [**pi-tldr**](extensions/pi-tldr/README.md)                       | A one-screen recap of the session, and short automatic session names.                                                                        | `/tldr`                                             |
 | [**pi-system-insights**](extensions/pi-system-insights/README.md) | Read-only views of the system prompt, tools and skills the model actually has, and the core session view every UI reads.                     | `/system:prompt`, `/system:tools`, `/system:skills` |
@@ -93,16 +93,16 @@ Skills ship with the bundle; force one with `/skill:<name>`. See the
 Shared code the extensions are built on. Nothing here is loaded by Pi on its
 own.
 
-|                                                           | What it is for                                                                                          |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| [pi-surface](packages/pi-surface/README.md)               | Views as plain JSON plus actions by name, so the terminal, the dashboard and bb draw the same data.     |
-| [pi-ui](packages/pi-ui/README.md)                         | The terminal side: widgets, explorers, detail views and inline windows with one look.                   |
-| [pi-work](packages/pi-work/README.md)                     | One contract for everything a session waits on; delivers results and wakes the session.                 |
-| [pi-session-tree](packages/pi-session-tree/README.md)     | Lets a subagent's extensions find their parent's, and the reverse, inside one Pi process.               |
-| [pi-session-state](packages/pi-session-state/README.md)   | Restore cards after compaction, services along the session tree, replay of saved entries.               |
-| [pi-foundations](packages/pi-foundations/README.md)       | Settings files declared once, model lookup, cmux notifications, command output outside the TUI.         |
-| [pi-scripted-model](packages/pi-scripted-model/README.md) | A fake model that plays a script, for tests and screenshots with no API key. Development only.          |
-| [pi-test-helpers](packages/pi-test-helpers/README.md)     | Shared test fixtures: temp dirs, themes, a fake `ExtensionAPI`, offline SDK sessions. Development only. |
+|                                                           | What it is for                                                                                              |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [pi-surface](packages/pi-surface/README.md)               | Views as plain JSON plus actions by name, so the terminal, the dashboard and bb draw the same data.         |
+| [pi-ui](packages/pi-ui/README.md)                         | The terminal side: widgets, explorers, detail views and inline windows with one look.                       |
+| [pi-work](packages/pi-work/README.md)                     | One contract for everything a session waits on; delivers results and wakes the session.                     |
+| [pi-session-tree](packages/pi-session-tree/README.md)     | Lets a subagent's extensions find their parent's, and the reverse, inside one Pi process.                   |
+| [pi-session-state](packages/pi-session-state/README.md)   | Restore cards after compaction, services along the session tree, replay of saved entries.                   |
+| [pi-foundations](packages/pi-foundations/README.md)       | Settings files declared once, model lookup, task links, cmux notifications, command output outside the TUI. |
+| [pi-scripted-model](packages/pi-scripted-model/README.md) | A fake model that plays a script, for tests and screenshots with no API key. Development only.              |
+| [pi-test-helpers](packages/pi-test-helpers/README.md)     | Shared test fixtures: temp dirs, themes, a fake `ExtensionAPI`, offline SDK sessions. Development only.     |
 
 ## How it fits together
 
@@ -152,7 +152,7 @@ cooperate across the parent–child line through
 flowchart TB
   parent["Parent session"]
   child["Subagent session"]
-  parent -- "subagent_start<br/>(handoff: todo keys, cwd: worktree)" --> child
+  parent -- "subagent_start<br/>(handoff: todo keys, worktree branch)" --> child
   child -- "todo updates on handed-off tasks (pi-todo)" --> parent
   child -- "stash entries adopted upward (pi-stash)" --> parent
   child -- "ask → question for the parent (pi-ask)" --> parent
@@ -160,10 +160,27 @@ flowchart TB
   child -- "completion message (pi-subagent + pi-work)" --> parent
 ```
 
+Inside a session, an extension tells pi-todo what belongs to an agent's work
+through the task-links module in
+[pi-foundations](packages/pi-foundations/README.md). pi-git announces each
+worker's worktree and pull requests with their state; pi-todo shows them on
+every task that agent held, in the widget, `/todo`, the model's notes and bb's
+Todos card. pi-git also retires a worktree once its pull requests
+merge, and the link then reads `removed`.
+
+```mermaid
+flowchart LR
+  start["subagent_start<br/>handoff: { todo, worktree }"] --> git[pi-git]
+  start --> todo[pi-todo]
+  git -- "task-links:announce<br/>worktree feat/login (1 unpushed)<br/>PR #42 (checks running)" --> todo
+  todo -- "links on the agent's tasks" --> shown["Todos widget, /todo,<br/>todo_list, bb"]
+```
+
 ### Who imports what
 
-Every extension imports [pi-foundations](packages/pi-foundations/README.md).
-Beyond that:
+Every extension imports [pi-foundations](packages/pi-foundations/README.md);
+pi-git and pi-todo also share its task-links module (`#foundations/task-links`),
+one to announce links and the other to show them. Beyond that:
 
 | Extension          | pi-surface | pi-ui | pi-work | pi-session-state | pi-session-tree |
 | ------------------ | :--------: | :---: | :-----: | :--------------: | :-------------: |

@@ -44,10 +44,18 @@ const SHOTS = {
     ["--keys", "Enter", "--wait-for", "Every place"],
   ],
   job: ["job.ts", "--prompt", PROMPT, "--wait-for", "148 tests pass"],
+  "todo-links": [
+    "git.ts",
+    ["--cols", "132", "--prompt", PROMPT, "--wait-for", "checks are running"],
+    ["--sleep", "1500"],
+  ],
   "git-worktrees": [
     "git.ts",
-    ["--prompt", PROMPT, "--wait-for", "ready for the workers"],
-    ["--prompt", "/git:worktrees", "--wait-for", "dead-letter"],
+    ["--prompt", PROMPT, "--wait-for", "checks are running"],
+    ["--prompt", "/git:worktrees", "--wait-for", "uncommitted"],
+    // The list takes the keyboard a moment after it draws.
+    ["--sleep", "3000", "--keys", "backoff", "--sleep", "1000"],
+    ["--keys", "Enter", "--wait-for", "Branch +feat/backoff"],
   ],
   attention: [
     "attention.ts",
@@ -103,10 +111,10 @@ if (unknown.length) {
   process.exit(2);
 }
 
-// A short HOME keeps the paths tools print (job logs, worktrees) readable.
+// A short HOME keeps the paths tools print (job logs, worktrees) readable. Each
+// image gets its own HOME and demo repository, so the worktrees and branches one
+// scenario makes never meet another's.
 const work = mkdtempSync(join(tmpdir(), "pi-docs-"));
-const home = join(work, "home");
-const repo = join(home, "acme-api");
 const files = {
   "README.md": "# acme-api\n\nOrders service.\n",
   "package.json": '{ "name": "acme-api", "scripts": { "test": "vitest" } }\n',
@@ -115,24 +123,30 @@ const files = {
     "export async function retry(job: () => Promise<void>) {\n  return job();\n}\n",
   "test/worker.test.ts": "// TODO: cover a failing job\n",
 };
-for (const [file, content] of Object.entries(files)) {
-  mkdirSync(dirname(join(repo, file)), { recursive: true });
-  writeFileSync(join(repo, file), content);
+/** A HOME holding `~/acme-api`, a repository on `main` with one commit. */
+function demoHome(name) {
+  const home = join(work, name, "home");
+  const repo = join(home, "acme-api");
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(repo, file)), { recursive: true });
+    writeFileSync(join(repo, file), content);
+  }
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { stdio: "ignore" });
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git(
+    "-c",
+    "user.name=demo",
+    "-c",
+    "user.email=demo@example.com",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "Initial commit",
+  );
+  return { home, repo };
 }
-const git = (...args) => execFileSync("git", ["-C", repo, ...args], { stdio: "ignore" });
-git("init", "-q", "-b", "main");
-git("add", "-A");
-git(
-  "-c",
-  "user.name=demo",
-  "-c",
-  "user.email=demo@example.com",
-  "-c",
-  "commit.gpgsign=false",
-  "commit",
-  "-qm",
-  "Initial commit",
-);
 
 // Pi warns in the transcript when `fd` is missing; Debian names it fdfind.
 const bin = join(work, "bin");
@@ -153,6 +167,7 @@ const driver = join(here, "screenshot.mjs");
 
 function shoot(name) {
   const [scenario, ...args] = SHOTS[name].flat();
+  const { home, repo } = demoHome(name);
   const out = join(values["out-dir"], `${name}.png`);
   const argv = [
     driver,
