@@ -175,8 +175,22 @@ describe("/git:worktrees explorer", () => {
     expect(detail).toMatch(/Workspace +\/w\/auth/);
     expect(detail).toMatch(/Created by +subagent agent-0/);
     expect(detail).toContain("agent-1");
+    // An old-layout worktree in a named workspace is reached by its directory.
     expect(detail).toContain('subagent_start { cwd: "/w/auth" }');
     expect(detail).not.toContain("Pull requests");
+  });
+
+  it("tells you to send a subagent to a worktree by its branch", async () => {
+    const browser = make(explorerView(snapshot([worktree()])));
+    browser.handleInput("\r");
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    const detail = browser
+      .render(400)
+      .map((row) => stripAnsi(row).trim())
+      .join(" ");
+    expect(detail).toContain('subagent_start { handoff: { worktree: { branch: "feat/login" } } }');
+    expect(detail).not.toContain("cwd");
+    expect(detail).toContain("removed once its pull requests merge");
   });
 
   it("shows a worktree's joined pull requests in its details and finds it by them", () => {
