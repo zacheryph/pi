@@ -63,7 +63,10 @@ card header's icon, in the colour of the terminal's glyph (a check, a spinner, a
 lock, a circle…); the row's lead; its text, with the key or agent type always
 bold; and at the right the rest of the fullest status the terminal draws there.
 A task row is its icon, `key: subject` and its status label, with the agent
-holding it first (`→ agent a3f2b1c4 · in_progress`). A subagent row is its
+holding it first (`→ agent a3f2b1c4 · in_progress`). A task with links gets a
+second line under its text, in the same column: the newest agent that held it
+and its state, each worktree's branch and state, and each pull request as a
+link that opens in bb. A subagent row is its
 icon, its clock, `type: description` and its activity; the clock carries its
 start time, so bb keeps it running between snapshots.
 A widget with nothing to show draws no card. The plugin keeps only a small

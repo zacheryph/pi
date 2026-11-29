@@ -74,7 +74,12 @@ section of a tab, and an explorer's `loadDetail`, `onOpen` and
 button (Expand all) opens every item of its tab in view, as clicking each
 would; pressed again (Collapse all) it closes them. Tabs a view marks `secondary` (pull requests merged, closed or
 only referenced) sit in a **More** menu after the others. Which widget gets a card, with which icon, is the table in
-`ui/stack-cards.tsx`. The Pi Git tab holds the explorers in `GIT_TAB_ORDER`
+`ui/stack-cards.tsx`. A widget row with task links (pi-todo's `agent`,
+`links` and `moreLinks` fields) draws them on a line under its text
+(`ui/row-links.tsx`): the agent and its state, each worktree's branch and
+state, and each pull request as a link that opens in bb (`https:` URLs only);
+a kind without an icon is a plain label or link, and the items wrap rather than
+widen the card. The Pi Git tab holds the explorers in `GIT_TAB_ORDER`
 (`git.prs`, `git.worktrees`, `stash.explorer`, in that order); the Pi tab holds
 every other, in `EXPLORER_ORDER` (`ui/session-tab.tsx`), with any other
 explorer after. A new view in an extension shows in the Pi tab with no plugin

@@ -458,9 +458,9 @@ Each subagent has its own bus, so a consumer sees only its own session's tasks.
 
 A linked task's `todo.widget` row also carries its links as plain fields, for
 renderers that draw them their own way: `agent` (`{ id, label, state }`, the
-newest holder) and `links` (`[{ kind, label, state?, url? }]`, at most five; a
-URL over 200 characters is left to the detail). Rows without links have
-neither field. The `todo.explorer` item's label carries the same segment as the
+newest holder), `links` (`[{ kind, label, state?, url? }]`, at most five; a
+URL over 200 characters is left to the detail) and, when more are left out,
+`moreLinks` (their count). Rows without links have none of these fields. The `todo.explorer` item's label carries the same segment as the
 widget, and `todo.inspect` adds the Links section.
 
 The terminal draws the same models: the widget is `todo.widget`'s model with the

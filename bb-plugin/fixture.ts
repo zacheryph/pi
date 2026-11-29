@@ -14,6 +14,7 @@ import type {
   JsonValue,
   Line,
   SessionModel,
+  Span,
   StateIcon,
   SummaryModel,
   Tone,
@@ -41,7 +42,15 @@ interface FixtureTask {
   dependsOn?: string[];
   /** The subagent holding the task, as pi-todo labels it. */
   assignee?: string;
+  /** Task links: the newest agent that held the task, its worktree and pull request. */
+  links?: FixtureLinks;
   history: Array<{ status: TodoStatus; from?: TodoStatus; message?: string; minutesAgo: number }>;
+}
+
+/** A task's links as pi-todo's `todo.widget` rows carry them (`agent`, `links`). */
+interface FixtureLinks {
+  agent: { id: string; label: string; state: string };
+  links: Array<{ kind: string; label: string; state?: string; url?: string }>;
 }
 
 const TASKS: FixtureTask[] = [
@@ -63,6 +72,17 @@ const TASKS: FixtureTask[] = [
     key: "backoff",
     subject: "Exponential backoff with jitter",
     status: "completed",
+    links: {
+      agent: { id: "a1", label: "agent a1", state: "completed" },
+      links: [
+        {
+          kind: "pr",
+          label: "PR #214",
+          state: "approved",
+          url: "https://github.com/acme/webhooks/pull/214",
+        },
+      ],
+    },
     history: [
       { status: "in_progress", from: "pending", minutesAgo: 40 },
       {
@@ -87,6 +107,18 @@ const TASKS: FixtureTask[] = [
     assignee: "agent a3f2b1c4",
     subject: "Move retries into the queue worker",
     status: "in_progress",
+    links: {
+      agent: { id: "a3f2b1c4", label: "agent a3f2b1c4", state: "running" },
+      links: [
+        { kind: "worktree", label: "feat/retry-worker", state: "uncommitted changes" },
+        {
+          kind: "pr",
+          label: "PR #212",
+          state: "checks failing",
+          url: "https://github.com/acme/webhooks/pull/212",
+        },
+      ],
+    },
     description: "Replace the inline retry loop in deliver() with jobs on the retry queue.",
     history: [
       { status: "in_progress", from: "pending", minutesAgo: 18 },
@@ -322,6 +354,23 @@ const TASK_STATUS: Record<
   pending: { glyph: "○", label: "pending", tone: "dim", icon: "pending" },
 };
 
+/**
+ * The segment pi-todo puts after a linked task's identity in its widget rows:
+ * ` · agent a3f2b1c4 (running) · feat/x (clean) · PR #42`. The fixture's explorer
+ * and details leave links out, so the Pi tab reads as its screenshot shows it.
+ */
+function linkSegment(links: FixtureLinks): Span[] {
+  const agentTone: Tone = links.agent.state === "running" ? "accent" : "success";
+  return [
+    { text: " · ", tone: "dim" },
+    { text: `${links.agent.label} (${links.agent.state})`, tone: agentTone },
+    ...links.links.flatMap((link): Span[] => [
+      { text: " · ", tone: "dim" },
+      { text: `${link.label}${link.state ? ` (${link.state})` : ""}`, tone: "muted" },
+    ]),
+  ];
+}
+
 function taskStatus(task: FixtureTask) {
   return task.blocked
     ? { glyph: "○", label: "blocked", tone: "warning" as const, icon: "blocked" as const }
@@ -403,6 +452,7 @@ function todoViews(): ViewEntry[] {
         left: [
           { text: task.key, bold: true },
           `: ${task.subject}${task.dependsOn ? ` ← ${task.dependsOn.join(", ")}` : ""}`,
+          ...(task.links ? linkSegment(task.links) : []),
         ],
         right: [
           ...(task.assignee
@@ -415,6 +465,7 @@ function todoViews(): ViewEntry[] {
           [glyph],
         ],
         keepRight: true,
+        ...(task.links ? task.links : {}),
       };
     }),
     emptyText: "No unfinished tasks",
