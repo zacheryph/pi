@@ -1133,6 +1133,127 @@ describe("worktree links", () => {
   });
 });
 
+describe("pull request links", () => {
+  const PR = "https://github.com/acme/api/pull";
+  const KEY = "github.com/acme/api#";
+  const shell = (command: string, output: string) => ({
+    type: "tool_result",
+    toolName: "bash",
+    toolCallId: `call-${Math.random()}`,
+    input: { command },
+    content: [{ type: "text", text: output }],
+    isError: false,
+  });
+  /** What `gh pr view --json` prints for a pull request on `head` with one check. */
+  const viewed = (number: number, head: string, conclusion: string) =>
+    JSON.stringify({
+      number,
+      url: `${PR}/${number}`,
+      state: "OPEN",
+      isDraft: false,
+      headRefName: head,
+      statusCheckRollup: [{ __typename: "CheckRun", status: "COMPLETED", conclusion }],
+    });
+  /** The pull request links announced so far, by agent and id, the newest state of each. */
+  const prLinks = (h: Awaited<ReturnType<typeof start>>) => {
+    const newest = new Map<string, string | undefined>();
+    for (const link of h.pi.events.published(TASK_LINK_CHANNEL) as TaskLink[])
+      if (link.kind === "pr") newest.set(`${link.agent} ${link.label}`, link.state);
+    return Object.fromEntries(newest);
+  };
+  /** A parent with a worktree on feat/login of src/api, and a child (agent-7) bound to it. */
+  const family = async () => {
+    const parent = await start("parent");
+    await parent.tool("git_worktree_create", { repo: "src/api", branch: "feat/login" });
+    const path = join(box.root, "parent", "feat-login", "api");
+    parent.pi.events.emit("subagent:session:created", {
+      sessionId: "child",
+      parentSessionId: "parent",
+      agentId: "agent-7",
+      cwd: path,
+    });
+    // A reviewer that ran in the same worktree.
+    parent.pi.events.emit("subagent:session:created", { agentId: "agent-9", cwd: path });
+    const child = await start("child");
+    return { parent, child, path };
+  };
+
+  it("joins a subagent's pull requests to its worktree and tells every agent bound to it", async () => {
+    run(box.api, "remote", "add", "origin", "https://github.com/acme/api.git");
+    const { parent, child, path } = await family();
+
+    await child.fire("tool_result", shell("gh pr create --fill", `${PR}/12`));
+    await vi.waitFor(() =>
+      expect(prLinks(parent)).toEqual({ "agent-7 PR #12": "open", "agent-9 PR #12": "open" }),
+    );
+    // The child's record reached the parent, whose worktree it is joined to.
+    expect(parent.snapshots.at(-1)?.worktrees).toEqual([
+      expect.objectContaining({ path, prs: [`${KEY}12`] }),
+    ]);
+
+    await child.fire(
+      "tool_result",
+      shell(
+        "gh pr view 12 -R acme/api --json url,headRefName",
+        viewed(12, "feat/login", "FAILURE"),
+      ),
+    );
+    expect(prLinks(parent)).toMatchObject({
+      "agent-7 PR #12": "checks failing",
+      "agent-9 PR #12": "checks failing",
+    });
+
+    // A second pull request from a branch the agent made in its worktree is joined to it too.
+    await child.fire("tool_result", shell("gh pr create --fill", `${PR}/13`));
+    await child.fire(
+      "tool_result",
+      shell(
+        "gh pr view 13 -R acme/api --json url,headRefName",
+        viewed(13, "feat/login-2", "SUCCESS"),
+      ),
+    );
+    await child.fire("tool_result", shell("gh pr view 12 -R acme/api", "state:\tMERGED"));
+    expect(prLinks(parent)).toEqual({
+      "agent-7 PR #12": "merged",
+      "agent-9 PR #12": "merged",
+      "agent-7 PR #13": "checks passed",
+      "agent-9 PR #13": "checks passed",
+    });
+    const listed = (await parent.tool("git_worktree_list", {})).content[0].text;
+    expect(listed).toContain(`- ${path}`);
+    expect(listed).toContain("  pr acme/api#13 — open · checks 1 passed");
+    expect(listed).toContain("  pr acme/api#12 — merged · checks 1 failed");
+  });
+
+  it("tells only the agent that opened it while the repository has no GitHub remote", async () => {
+    const { parent, child } = await family();
+    await child.fire("tool_result", shell("gh pr create --fill", `${PR}/12`));
+    expect(prLinks(parent)).toEqual({ "agent-7 PR #12": "open" });
+    expect(parent.snapshots.at(-1)?.worktrees[0]?.prs).toBeUndefined();
+
+    // A refresh asks again once the remote is there.
+    run(box.api, "remote", "add", "origin", "git@github.com:acme/api.git");
+    await parent.tool("git_worktree_list", {});
+    await vi.waitFor(() =>
+      expect(prLinks(parent)).toEqual({ "agent-7 PR #12": "open", "agent-9 PR #12": "open" }),
+    );
+  });
+
+  it("announces them again for the next session", async () => {
+    run(box.api, "remote", "add", "origin", "https://github.com/acme/api.git");
+    const { parent, child } = await family();
+    await child.fire("tool_result", shell("gh pr create --fill", `${PR}/12`));
+    await vi.waitFor(() => expect(prLinks(parent)).toHaveProperty("agent-9 PR #12", "open"));
+    await parent.fire("session_shutdown");
+
+    // The next session announces every link again, from the ledger alone.
+    const again = await start("parent", parent.entries);
+    await vi.waitFor(() =>
+      expect(prLinks(again)).toEqual({ "agent-7 PR #12": "open", "agent-9 PR #12": "open" }),
+    );
+  });
+});
+
 describe("/git:worktrees", () => {
   it("lists as text outside the interactive terminal", async () => {
     const h = await start();

@@ -496,6 +496,19 @@ joined; a pull request from a branch that is not a worktree's own matches none)
   (`prs.ts:90`), which covers stacked or split pull requests an agent opens
   from branches it made inside its worktree.
 
+**Found:** "in its repository" needs each worktree repository's GitHub
+identity, which the ledger does not hold: it comes from the `origin` remote,
+looked up once per repository path and kept in the closure, so the join itself
+(`pi-git/src/join.ts`) stays pure; a worktree with no GitHub `origin` joins
+nothing. The fallback applies only to a record whose `origin` is `created`: a
+subagent that only looked at a pull request (a reviewer) does not join it to
+its worktrees, though it still gets the link as its `createdBy`. The join is
+derived, so it can narrow: a pull request joined by its author before its
+`headRef` was read moves to the worktree on that branch once it is, and links
+already announced to the other worktrees' agents stay (task links have no
+retraction). The restore card uses the same join; before, a known `headRef`
+that matched no worktree joined nothing.
+
 pi-git announces `{ kind: "pr", id: key, label: "PR #n", url, state }` for its
 `createdBy` agent and for each agent bound to a joined worktree, and again
 whenever the record's state changes (checks, review requested, merged, closed).

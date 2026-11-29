@@ -52,7 +52,7 @@ releasing an agent never removes it.
 | Tool                    | What it does                                                                                                                                                                                                                            |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `git_worktree_create`   | `{ branch, repo?, base? }`. Creates a worktree and returns the path to pass as `cwd` to `subagent_start`.                                                                                                                               |
-| `git_worktree_list`     | `{ includeRemoved? }`. This session's worktrees with repository, branch, the subagents that ran there, and git status. Read-only.                                                                                                       |
+| `git_worktree_list`     | `{ includeRemoved? }`. This session's worktrees with repository, branch, the subagents that ran there, git status, and the pull requests joined to each. Read-only.                                                                     |
 | `git_worktree_remove`   | `{ path, force? }`. Removes a worktree; the branch is always kept. Refuses when removal would lose work (uncommitted changes, or commits on a detached `HEAD`) unless `force`.                                                          |
 | `git_pr_list`           | `{ includeReferenced? }`. The pull requests this session opened or looked at, with the last status a tool showed for each. Read-only; reads the ledger, not GitHub.                                                                     |
 | `git_pr_status`         | `{ pr?, includeReferenced? }`. Reads pull requests' current status from GitHub and records it; `pr` names one or a list. Read-only on GitHub; see [Fresh status](#fresh-status).                                                        |
@@ -128,22 +128,52 @@ handoff: { worktree: { worktrees: [{ branch: "release/1", repo: "api" }, { branc
 
 ## Task links
 
-Each agent bound to a worktree (one that ran in it, or created it) is told it is
-part of that agent's work, through the task-links contract in
-`pi-foundations/task-links`. pi-todo shows it on every task the agent holds or
-held: `worktree feat/login (clean)`.
+Each agent bound to a worktree (one that ran in it, or created it) is told the
+worktree and its pull requests are part of that agent's work, through the
+task-links contract in `pi-foundations/task-links`. pi-todo shows them on every
+task the agent holds or held:
+`worktree feat/login (clean) · PR #12 (checks failing) · PR #13 (merged)`.
 
-| Field   | Value                                                                                                            |
-| ------- | ---------------------------------------------------------------------------------------------------------------- |
-| `kind`  | `worktree`                                                                                                       |
-| `id`    | The worktree's path                                                                                              |
-| `label` | The branch; `api @ auth` while other repositories share the branch directory                                     |
-| `state` | `clean`, or what it holds: `uncommitted changes`, `2 unpushed`, `merged`; `removed`, `missing`, `status unknown` |
+| Field   | Worktree link                                                                                                    | Pull request link                                                     |
+| ------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `kind`  | `worktree`                                                                                                       | `pr`                                                                  |
+| `id`    | The worktree's path                                                                                              | The record's key, `github.com/acme/api#12`                            |
+| `label` | The branch; `api @ auth` while other repositories share the branch directory                                     | `PR #12`                                                              |
+| `url`   | —                                                                                                                | The pull request's `https:` page                                      |
+| `state` | `clean`, or what it holds: `uncommitted changes`, `2 unpushed`, `merged`; `removed`, `missing`, `status unknown` | The first that holds, in the order below; none until a status is seen |
 
-A link goes out once the worktree's status is known: pi-git measures a
+A pull request's state is the first of: `merged`, `closed`, `checks failing`,
+`conflicts`, `changes requested`, `checks running`, `draft`, `review requested`
+(handed to you with `git_pr_request_review`), `approved`, `review required`,
+`checks passed`, `open`.
+
+A worktree link goes out once the worktree's status is known: pi-git measures a
 worktree as soon as an agent is bound to it, and announces again whenever a
 refresh (`git_worktree_list`, `/git:refresh`, `/git:worktrees`, a reload)
-finds a different status, or the worktree is removed.
+finds a different status, or the worktree is removed. A pull request link goes
+to the agent that recorded it and to every agent bound to a worktree it is
+joined to, and again whenever what it shows changes: a check, a review, a merge,
+a close. A subagent's pull requests reach the main session's ledger, which
+announces them on its own bus, where pi-todo listens.
+
+### Which pull requests are a worktree's
+
+The ledger keeps worktrees and pull requests apart; pi-git joins them each time
+it publishes, from the records alone (`src/join.ts`). A pull request, opened in
+this session or handed up by a subagent, is joined to the worktrees of its
+repository:
+
+1. the worktree on its head branch, once a tool has shown the head branch and a
+   worktree is on it;
+2. otherwise, when a subagent opened it, every worktree bound to that subagent.
+   That covers stacked or split pull requests opened from branches the agent
+   made inside its worktree, and a pull request whose head is not known yet.
+
+A worktree's repository is its `origin` remote's GitHub host, owner and name,
+read once per repository and asked again after a refresh when there was none.
+A worktree without a GitHub `origin` joins nothing; directory names are never
+used to guess. `git_worktree_list`, the `/git:worktrees` details and the restore
+card show each worktree's joined pull requests.
 
 ## Ledger
 
@@ -383,13 +413,12 @@ Pull requests and worktrees in this session (restored after compaction; stored d
   recorded subagent. A worktree is marked `missing` if it was deleted outside Pi.
   Removed worktrees are left out, and so is a worktree whose only PRs are merged.
   With nothing to list there is no card.
-- **Links** a PR to a worktree only after the repository's `origin` remote
-  confirms its host, owner and repository, then matches its head branch.
-  When no tool has shown the head branch, it links a PR opened by a subagent
-  that ran in the worktree. Unknown or mismatched remotes leave worktrees
-  unlinked and visible; directory names are never used to guess identity.
-  Without a known head or matching subagent, a worktree may say `no PR yet`
-  until `git_pr_status` reads the head.
+- **Links** a PR to the worktrees it is joined to (see
+  [Which pull requests are a worktree's](#which-pull-requests-are-a-worktrees)):
+  the one on its head branch, else those bound to the subagent that opened it.
+  Unknown or mismatched remotes leave worktrees unlinked and visible; directory
+  names are never used to guess identity. Without a known head or matching
+  subagent, a worktree may say `no PR yet` until `git_pr_status` reads the head.
 - **Caps** at 10 lines, header included, in whole lines; the last line counts what
   was left out. PRs opened here or tied to a worktree come first, then worktrees,
   then PRs the session only looked at, each newest first. Titles are cut to 80
@@ -398,7 +427,8 @@ Pull requests and worktrees in this session (restored after compaction; stored d
 ## Commands
 
 - `/git:worktrees` opens a browser with **This session**, **Removed** and
-  **Other** tabs; Enter shows a worktree's details. Outside the terminal
+  **Other** tabs; Enter shows a worktree's details, its pull requests among
+  them. Outside the terminal
   UI it shows the list as a message. `/git:worktrees remove` picks a worktree to
   remove and asks for confirmation, naming any work removal would lose.
 - `/git:prs` opens a browser filtering the pull requests opened here that are

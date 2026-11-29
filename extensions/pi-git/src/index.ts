@@ -19,7 +19,7 @@
  */
 import { errorText } from "#foundations/errors";
 import { isRecord } from "#foundations/guards";
-import { announceLink } from "#foundations/task-links";
+import { announceLink, type TaskLinkInput } from "#foundations/task-links";
 import { userOutput } from "#foundations/user-output";
 
 import {
@@ -68,7 +68,8 @@ import {
   type WorktreeStatus,
 } from "#src/git";
 import { readWorktreeHandoff, worktreesPromptLine } from "#src/handoff";
-import { worktreeLinks } from "#src/links";
+import type { RepositoryIdentity } from "#src/join";
+import { prLinks, worktreeLinks } from "#src/links";
 import { isWorktreeRecord, LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
 import {
   observe,
@@ -341,8 +342,45 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   dependencies.onWorktreeRuns?.(worktreeRuns);
 
   const getConfig = () => (config ??= (dependencies.loadConfig ?? gitSettings.load)(cwd));
+  /**
+   * Each worktree repository's GitHub identity, from its origin remote: the
+   * lookups made, and the identities found. A repository without one is asked
+   * again after the next refresh; the join (join.ts) stays pure and synchronous.
+   */
+  const lookups = new Map<string, Promise<RepositoryIdentity | undefined>>();
+  const repositories = new Map<string, RepositoryIdentity>();
+  const identityOf = (path: string) => {
+    let lookup = lookups.get(path);
+    if (!lookup) {
+      lookup = resolveRepo(path).then((identity) => {
+        if (identity) repositories.set(path, identity);
+        return identity;
+      });
+      lookups.set(path, lookup);
+    }
+    return lookup;
+  };
+  /**
+   * Start looking up the repositories of worktrees not asked about yet, once the
+   * session has a pull request to join, and publish again when one is found.
+   * Never rejects: it runs unawaited, like `measure`.
+   */
+  const lookUpRepositories = () => {
+    if (!prs.size) return;
+    const missing = new Set(
+      [...records.values()].map((record) => record.repo).filter((path) => !lookups.has(path)),
+    );
+    if (!missing.size) return;
+    void Promise.all([...missing].map(identityOf))
+      .then((identities) => {
+        if (identities.some(Boolean) && tree.sessionId() !== undefined) publishLate();
+      })
+      .catch(() => {
+        // A lookup answers undefined on failure, and publishLate swallows its own.
+      });
+  };
   const snapshot = (): GitSnapshot =>
-    gitSnapshot(records.values(), measured, found, prs.values(), watches.list());
+    gitSnapshot(records.values(), measured, found, prs.values(), watches.list(), repositories);
   // The /git:worktrees and /git:prs explorers, as views a remote surface draws.
   // They live from session start to shutdown, so a /reload does not leak them.
   const views = viewRegistry(pi.events);
@@ -400,13 +438,22 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       },
     });
   };
-  /** What this session last announced of each worktree link, by agent and path. */
+  /** What this session last announced of each link, by agent, kind and id. */
   let announced = new Map<string, string>();
-  /** Tell each bound agent's consumers (pi-todo) about a worktree whose label or state changed. */
-  const announceWorktrees = (current: GitSnapshot) => {
-    for (const link of worktreeLinks(current.worktrees)) {
-      const key = `${link.agent}\n${link.id}`;
-      const shown = `${link.label}\n${link.state}`;
+  /**
+   * Tell each agent's consumers (pi-todo) about a worktree or pull request whose
+   * label, URL or state changed: worktrees for the agents bound to them, pull
+   * requests for the agent that recorded them and those bound to a joined worktree.
+   */
+  const announceLinks = (current: GitSnapshot) => {
+    const requested = (key: string) => reviews.get(key)?.state === "ready";
+    const links: Array<Omit<TaskLinkInput, "at">> = [
+      ...worktreeLinks(current.worktrees),
+      ...prLinks(current, requested),
+    ];
+    for (const link of links) {
+      const key = `${link.agent}\n${link.kind}\n${link.id}`;
+      const shown = `${link.label}\n${link.url ?? ""}\n${link.state ?? ""}`;
       if (announced.get(key) === shown) continue;
       announceLink(pi.events, { ...link, at: now() });
       announced.set(key, shown);
@@ -414,14 +461,26 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   };
 
   const publish = () => {
+    lookUpRepositories();
     const current = snapshot();
     dependencies.onPublish?.(current);
-    announceWorktrees(current);
+    announceLinks(current);
     views.changed(GIT_WORKTREES_VIEW);
     views.changed(GIT_PRS_VIEW);
     views.changed(GIT_SUMMARY_VIEW);
     // Also when only a PR's observation time moved: the items show it.
     views.changed(GIT_ATTENTION_VIEW);
+  };
+  /**
+   * Publish from background work that finished after the event that started it.
+   * A session disposed without a shutdown has nobody listening, and its bus throws.
+   */
+  const publishLate = () => {
+    try {
+      publish();
+    } catch {
+      // Nothing is listening; the next session publishes from its own start.
+    }
   };
 
   /**
@@ -488,6 +547,8 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
    */
   const refresh = async (signal?: AbortSignal) => {
     const started = generation;
+    // A repository whose origin was missing or unreadable is asked again.
+    for (const path of lookups.keys()) if (!repositories.has(path)) lookups.delete(path);
     const nextMeasured = new Map<string, Measured>();
     const changes: Array<[WorktreeRecord, Partial<WorktreeRecord>]> = [];
     for (const record of records.values()) {
@@ -562,19 +623,19 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
 
   /** Resolve identities from local origin remotes; unknown repositories remain unlinked. */
   const cardForLedger = async (ledger: Ledger): Promise<string | undefined> => {
-    const repositories = new Map<string, Omit<PrRef, "number">>();
+    const known = new Map<string, RepositoryIdentity>();
     if (ledger.prs.size) {
       const paths = new Set(
         [...ledger.worktrees.values()].filter((w) => w.state !== "removed").map((w) => w.repo),
       );
       await Promise.all(
         [...paths].map(async (path) => {
-          const repository = await resolveRepo(path);
-          if (repository) repositories.set(path, repository);
+          const repository = await identityOf(path);
+          if (repository) known.set(path, repository);
         }),
       );
     }
-    return ledgerCard(ledger, repositories);
+    return ledgerCard(ledger, known);
   };
 
   /** Rebuild state from the session (start, resume, reload, /tree). */
@@ -1139,7 +1200,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       name: "git_worktree_list",
       label: "Git Worktree List",
       description:
-        "List this session's git worktrees with their repository, branch, the subagents that ran in them, and their git status: uncommitted changes, commits no remote has, and whether the branch is merged into its base. " +
+        "List this session's git worktrees with their repository, branch, the subagents that ran in them, and their git status: uncommitted changes, commits no remote has, and whether the branch is merged into its base; and the pull requests joined to each: the one on its branch, or ones the subagent that ran there opened. " +
         "Also lists worktrees under the worktree root that this session did not create.",
       promptSnippet: "List this session's git worktrees and their unsaved work.",
       promptGuidelines: [
