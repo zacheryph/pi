@@ -78,8 +78,13 @@ describe("resuming a finished agent", () => {
       outcome: "completed",
       result: "It was PLOVER.",
     });
-    expect(h.seen("subagent:resuming")).toHaveLength(1);
-    expect(h.seen("subagent:resumed")).toHaveLength(1);
+    // The live session takes the run: no session is created for it, so `subagent:resuming` is
+    // the event that says it began, and it reports on `subagent:resumed`, not on
+    // `subagent:completed`, which reported the first run only (pi-git's running set reads these).
+    expect(h.seen("subagent:session:created").map((event) => event.data.agentId)).toEqual([id]);
+    expect(h.seen("subagent:resuming").map((event) => event.data.id)).toEqual([id]);
+    expect(h.seen("subagent:resumed").map((event) => event.data.id)).toEqual([id]);
+    expect(h.seen("subagent:completed")).toHaveLength(1);
     expect(h.errors).toEqual([]);
   }, 30_000);
 
@@ -102,6 +107,17 @@ describe("resuming a finished agent", () => {
     const after = readFileSync(transcript, "utf8");
     expect(after.startsWith(before)).toBe(true);
     expect(after.slice(before.length)).toContain("It was PLOVER.");
+    // A released session is reopened: the resume creates it again, after `subagent:resuming`,
+    // under the same session id (the transcript carries it).
+    const created = h.seen("subagent:session:created");
+    expect(created.map((event) => event.data.agentId)).toEqual([id, id]);
+    expect(created[1].data.sessionId).toBe(created[0].data.sessionId);
+    const runs = ["subagent:session:created", "subagent:resuming"];
+    expect(h.events.map((event) => event.channel).filter((c) => runs.includes(c))).toEqual([
+      "subagent:session:created",
+      "subagent:resuming",
+      "subagent:session:created",
+    ]);
     expect(h.errors).toEqual([]);
   }, 30_000);
 
