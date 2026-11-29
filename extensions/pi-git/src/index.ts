@@ -6,7 +6,8 @@
  * Worktrees outlive the subagents that use them: pi-git creates them on named
  * branches under a configured root, records each in the session (`git:ledger`
  * entries, folded across every branch of the session), notes which subagents
- * ran in them, and removes them only when asked.
+ * ran in them, and removes them when asked, or on its own once their pull
+ * requests have merged and nothing in them is at risk (retire.ts).
  *
  * Pull requests are recorded from the session's own tool calls (`gh` in bash,
  * GitHub MCP tools, PR URLs passed to any tool), with the status their output
@@ -70,6 +71,7 @@ import {
 import { readWorktreeHandoff, worktreesPromptLine } from "#src/handoff";
 import type { RepositoryIdentity } from "#src/join";
 import { prLinks, worktreeLinks } from "#src/links";
+import { dueToRetire, retiringPr } from "#src/retire";
 import { isWorktreeRecord, LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
 import {
   observe,
@@ -146,6 +148,8 @@ import {
 export const SERVICE_NAME = "pi-git";
 /** pi-subagent's child lifecycle event; carries the child's agent id and cwd. */
 const CHILD_SESSION_CREATED = "subagent:session:created";
+/** The hidden note written for each worktree pi-git retires. */
+export const RETIRED_TYPE = "git:retired";
 
 export interface GitTreeService {
   version: 1;
@@ -166,6 +170,8 @@ export interface GitExtensionDependencies {
   onPublish?: (snapshot: GitSnapshot) => void;
   /** Handed which agents bound to each worktree are running, once; tests observe through it. */
   onWorktreeRuns?: (runs: WorktreeRuns) => void;
+  /** Handed a wait for the retirement under way, if any, to end; tests observe through it. */
+  onRetirement?: (idle: () => Promise<void>) => void;
 }
 
 /** The runs under way in this session's worktrees. */
@@ -325,7 +331,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   let cwd = process.cwd();
   /** Bumped on every session start and shutdown, so a stale refresh drops its results. */
   let generation = 0;
-  /** This session's subagents with a run under way (running.ts); nothing acts on it yet. */
+  /** This session's subagents with a run under way (running.ts); retirement waits on them. */
   const running = runningAgents();
   listenForRuns(pi.events, running);
   /** What retiring a worktree waits on: no agent bound to it running. */
@@ -379,8 +385,44 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
         // A lookup answers undefined on failure, and publishLate swallows its own.
       });
   };
+  /** Worktrees whose retirement git refused, with why; tried again after the next refresh. */
+  const refused = new Map<string, string>();
+  /**
+   * Whether this session retires worktrees: the main session, whose ledger every descendant's
+   * records reach, and whose bus reports its subagents' runs, with `retireMergedWorktrees` on.
+   */
+  const retiresHere = () => {
+    if (tree.sessionId() === undefined || tree.node()?.parent !== undefined) return false;
+    try {
+      return getConfig().retireMergedWorktrees;
+    } catch {
+      // Unreadable settings retire nothing; the refresh that needs them reports it.
+      return false;
+    }
+  };
+  /** Mark each worktree due to retire with the merged pull request and what keeps it, if anything. */
+  const withRetirement = (current: GitSnapshot): GitSnapshot => {
+    if (!retiresHere()) return current;
+    const byKey = new Map(current.prs.map((pr) => [pr.key, pr]));
+    const worktrees = current.worktrees.map((worktree) => {
+      const pr = retiringPr(
+        worktree,
+        (worktree.prs ?? []).flatMap((key) => byKey.get(key) ?? []),
+      );
+      if (!pr) return worktree;
+      const failed = refused.get(worktree.path);
+      const kept = worktree.error
+        ? "status unknown"
+        : ((worktree.status && atRisk(worktree.status)) ??
+          (failed !== undefined ? `could not remove it: ${failed}` : undefined));
+      return { ...worktree, retire: { pr: pr.number, ...(kept ? { kept } : {}) } };
+    });
+    return { ...current, worktrees };
+  };
   const snapshot = (): GitSnapshot =>
-    gitSnapshot(records.values(), measured, found, prs.values(), watches.list(), repositories);
+    withRetirement(
+      gitSnapshot(records.values(), measured, found, prs.values(), watches.list(), repositories),
+    );
   // The /git:worktrees and /git:prs explorers, as views a remote surface draws.
   // They live from session start to shutdown, so a /reload does not leak them.
   const views = viewRegistry(pi.events);
@@ -506,6 +548,8 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
     } else records.set(record.path, record);
     publish();
     passUp(record);
+    // A pull request that settled, or a worktree that changed, may let one retire.
+    retire();
   };
 
   const update = (record: WorktreeRecord, change: Partial<WorktreeRecord>) =>
@@ -547,6 +591,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
    */
   const refresh = async (signal?: AbortSignal) => {
     const started = generation;
+    refused.clear();
     // A repository whose origin was missing or unreadable is asked again.
     for (const path of lookups.keys()) if (!repositories.has(path)) lookups.delete(path);
     const nextMeasured = new Map<string, Measured>();
@@ -575,6 +620,8 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       if (records.get(record.path) === record) update(record, change);
     }
     publish();
+    // Work that kept a merged worktree may have been committed or pushed since.
+    retire();
   };
 
   /**
@@ -594,6 +641,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       if (started !== generation || !results.length) return;
       measured = new Map([...measured, ...results]);
       publish();
+      retire();
     } catch {
       // A binding never fails over its status.
     }
@@ -659,11 +707,14 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       restore(ctx);
       adoptWatches(ctx);
       backgroundRefresh(ctx);
+      // A worktree whose pull requests merged before a reload goes now, if nothing keeps it.
+      retire();
     },
   });
   pi.on("session_tree", (_event, ctx) => {
     restore(ctx);
     backgroundRefresh(ctx);
+    retire();
   });
   // A compaction summarizes away the tool results that showed this state, so
   // the ledger is written back once after it.
@@ -963,6 +1014,100 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   };
 
   /**
+   * Remove each worktree due to retire (retire.ts) that no running agent is bound to and that
+   * holds nothing removing it would lose, keeping its branch, and write one hidden note for each.
+   * Only the main session retires: every descendant's records reach its ledger, so it alone holds
+   * them all, and its bus reports the runs of the agents it started (a subagent that started
+   * others stays running while they do). Only a worktree in this ledger, under the worktree root.
+   */
+  const retireDue = async () => {
+    const started = generation;
+    if (!retiresHere() || ![...prs.values()].some((pr) => pr.status?.state === "merged")) return;
+    const active = [...records.values()].filter((record) => record.state === "active");
+    // The join needs each repository's GitHub identity; after a reload none is known yet.
+    await Promise.all([...new Set(active.map((record) => record.repo))].map(identityOf));
+    if (started !== generation) return;
+    const root = realPath(getConfig().worktreeRoot);
+    const due = dueToRetire(active, [...prs.values()], repositories);
+    for (const [path, pr] of due) {
+      if (started !== generation || !retiresHere()) return;
+      const record = records.get(path);
+      if (record?.state !== "active" || !within(root, path) || refused.has(path)) continue;
+      if (worktreeRuns.runningIn(path).length) continue;
+      // Known to hold work at risk, or unreadable: shown as kept until a refresh measures again.
+      const known = measured.get(path);
+      if (known && ("error" in known || atRisk(known.status))) continue;
+      if (!(await isLive(path))) continue;
+      const inspection = await inspect(path, record.base);
+      if (started !== generation) return;
+      if ("error" in inspection || atRisk(inspection.status)) {
+        measured = new Map(measured).set(path, inspection);
+        publish();
+        continue;
+      }
+      // An agent may have started, or the record changed, while git was answering.
+      if (records.get(path) !== record || worktreeRuns.runningIn(path).length) continue;
+      try {
+        await removeWorktree({ path, repo: record.repo, base: record.base, root });
+      } catch (error) {
+        // Work appeared in the meantime, or git refused: not tried again until a refresh, and
+        // measured, so its state says why.
+        refused.set(path, errorText(error));
+        void measure([path]);
+        continue;
+      }
+      // Gone from disk; a session that went away meanwhile finds it missing on its next refresh.
+      if (started !== generation) return;
+      measured = new Map(measured);
+      measured.delete(path);
+      const latest = records.get(path);
+      if (!latest || latest.state === "removed") continue;
+      update(latest, { state: "removed" });
+      try {
+        pi.sendMessage(
+          {
+            customType: RETIRED_TYPE,
+            content: `pi-git removed worktree ${path}: ${prLabel(pr)} merged and every pull request joined to it has settled. Branch ${record.branch} is kept in ${record.repo}.`,
+            display: false,
+            details: { path, branch: record.branch, repo: record.repo, pr: pr.key },
+          },
+          { triggerTurn: false },
+        );
+      } catch {
+        // A closed session: the ledger and the worktree link say it was removed.
+      }
+    }
+  };
+  /** The retirement under way, one at a time, so two triggers never remove one worktree twice. */
+  let retiring: Promise<void> | undefined;
+  /** Asked for again while one was under way: run once more when it ends. */
+  let retireAgain = false;
+  /**
+   * Retire what is due, in the background. Never rejects: it runs unawaited, and the session may
+   * be disposed before git answers.
+   */
+  const retire = () => {
+    if (retiring) {
+      retireAgain = true;
+      return;
+    }
+    retireAgain = false;
+    retiring = retireDue()
+      .catch(() => {
+        // Best effort: the next trigger (a refresh, an agent ending, a start) tries again.
+      })
+      .finally(() => {
+        retiring = undefined;
+        if (retireAgain) retire();
+      });
+  };
+  // A worktree that waited for its agents goes once the last one ends.
+  running.onEnd(() => retire());
+  dependencies.onRetirement?.(async () => {
+    while (retiring) await retiring;
+  });
+
+  /**
    * A ledger record for `path`, or a stand-in for a worktree found under the
    * root. A found worktree's base is unknown, so every commit no remote has
    * counts as at risk.
@@ -1052,7 +1197,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       label: "Git Worktree Create",
       description:
         "Create a git worktree on a named branch, in any repository, for a subagent to work in. " +
-        "It is kept until git_worktree_remove: finishing or releasing a subagent never removes it. " +
+        "It is kept until git_worktree_remove, or until its pull requests have merged and no subagent runs there, when pi-git removes it itself: finishing or releasing a subagent never removes it. " +
         "An existing branch is checked out as it is; a new one starts from base (default: the repository's HEAD). " +
         "Worktrees of several repositories on the same branch share one directory, one subdirectory per repository. " +
         "Returns the path to pass as cwd to subagent_start.",
@@ -1060,7 +1205,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       promptGuidelines: [
         "Use git_worktree_create when a subagent should change a repository without touching your checkout, or when parallel subagents would otherwise edit the same files. Then start the subagent with subagent_start and cwd set to the returned path.",
         "For a task that spans repositories, call git_worktree_create once per repository with the same branch, then give the subagent the shared directory the last call returns as cwd.",
-        "A later subagent can continue in the same worktree: pass the same cwd, or call git_worktree_create again with the same branch and repo, which returns the worktree this session already has. Remove it with git_worktree_remove once its branch is merged or pushed.",
+        "A later subagent can continue in the same worktree: pass the same cwd, or call git_worktree_create again with the same branch and repo, which returns the worktree this session already has. Once its pull requests have merged, pi-git removes it on its own and keeps the branch; remove one whose work will not be merged with git_worktree_remove.",
         "To start a subagent in a worktree in one call, skip git_worktree_create: add handoff: { worktree: { branch } } to its subagent_start call and leave cwd out. Add repos: [...] for several repositories on that branch, and base for where a new branch starts. The worktree is created, or the one this session already has for the branch is reused, and the subagent runs there; a later subagent naming the same branch lands in the same worktree.",
         "Give each branch its own subagent. Use handoff: { worktree: { worktrees: [{ branch, repo? }, ...] } } only when one subagent must have several branches checked out at once, such as porting a change between them; its prompt then names each worktree. A subagent that works on branches one after another, such as stacked or split pull requests, needs one worktree and creates the branches there.",
       ],
@@ -1232,7 +1377,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
         "Refuses when removal would lose work (uncommitted changes, or commits on a detached HEAD that no branch has), unless force is set. Committed work on the branch is never lost.",
       promptSnippet: "Remove a git worktree; its branch is kept.",
       promptGuidelines: [
-        "Use git_worktree_remove once no subagent still needs the worktree, normally after its branch is pushed or merged. Set force only when the user has agreed to discard the uncommitted work it reports.",
+        "Use git_worktree_remove once no subagent still needs a worktree whose work will not be merged; pi-git removes a merged one on its own. Set force only when the user has agreed to discard the uncommitted work it reports.",
       ],
       parameters: Type.Object({
         path: Type.String({
@@ -2127,6 +2272,9 @@ export function mergeWorktree(existing: WorktreeRecord, candidate: WorktreeRecor
   ];
   return {
     ...newer,
+    // A worktree this session removed stays removed when a descendant, which still had it, finds
+    // its directory gone.
+    ...(existing.state === "removed" && candidate.state === "missing" ? { state: "removed" } : {}),
     agents,
     updatedAt: Math.max(existing.updatedAt, candidate.updatedAt),
     ...(candidateNewer ? { via: "adopt" as const } : {}),

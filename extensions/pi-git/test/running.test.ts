@@ -25,6 +25,7 @@ function harness(entries: unknown[] = [], sessionId = "parent") {
       trackReferenced: true,
       watchIntervalSeconds: 60,
       maxWatches: 10,
+      retireMergedWorktrees: true,
     }),
     retry: { sleep: async () => undefined },
     onWorktreeRuns: (handed) => {

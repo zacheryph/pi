@@ -10,6 +10,7 @@ extensions and real subagents, no API key or network.
 | `scenarios/todo-delegation.test.ts` | pi-todo's broker and claims: a task handed to a subagent, updated there, accepted here.      |
 | `scenarios/stash-adoption.test.ts`  | pi-stash `adopt`/`passUp`: a subagent's entry listed and read in the parent.                 |
 | `scenarios/git-worktree.test.ts`    | pi-git's ledger names the subagent that ran in a worktree.                                   |
+| `scenarios/worktree-retire.test.ts` | pi-git retires a worker's worktree once its PR merges and the worker ended: one hidden note. |
 | `scenarios/job-wake.test.ts`        | pi-job through pi-work's root host: a finished job starts the next turn, once.               |
 | `scenarios/child-question.test.ts`  | pi-ask through pi-work's parent link: one question, answered with `subagent_send`.           |
 | `scenarios/pr-watch.test.ts`        | pi-git through pi-work: a watched PR's report starts the next turn, here and in a child.     |

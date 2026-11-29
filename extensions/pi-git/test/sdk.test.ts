@@ -46,6 +46,7 @@ async function fixture(
             trackReferenced: true,
             watchIntervalSeconds: 60,
             maxWatches: 10,
+            retireMergedWorktrees: true,
           }),
           // Stands in for gh pr view.
           runGh: async () =>

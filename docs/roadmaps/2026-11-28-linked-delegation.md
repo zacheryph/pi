@@ -579,23 +579,48 @@ failure, resume with `subagent_send`, and reload.
 **Type:** the change (pi-git behavior)
 **Eases:** step 13 (no `git_worktree_remove` rule in the skills)
 **Does:** A new pi-git setting, `retireMergedWorktrees` (default `true`,
-declared with `defineSettings`). When pi-git records that a joined pull
-request merged or closed (a watch, `git_pr_status`, `/git:refresh`), it checks
-the worktree's joined pull requests (step 9): once every one is merged or
-closed and at least one merged, it marks the worktree `retire` in its ledger.
-A pull request joined later clears the mark. A worktree marked `retire` is removed with
-`removeWorktree` (branch kept) as soon as no agent bound to it is running
-(step 11) and `atRisk` is clear; it is re-checked when an agent ends and on
+declared with `defineSettings`). Whenever pi-git records a change (a joined
+pull request read merged or closed by a watch, `git_pr_status`,
+`/git:refresh` or any tool, a record a subagent hands up), it checks each
+worktree's joined pull requests (step 9): a worktree is due to retire once
+every one is merged or closed and at least one merged pull request is on the
+worktree's own branch (its `headRef` is the worktree's branch: a head-branch
+join). A pull request joined only through its `createdBy` agent (step 9's
+fallback, which can join one pull request to several worktrees of one agent)
+still holds the worktree while open, but merging alone never makes it due; one
+whose `headRef` is unknown is not a head-branch join. A worktree due to retire
+is removed with `removeWorktree` (branch kept, never forced) as soon as no
+agent bound to it is running (step 11) and `atRisk` is clear; it is re-checked
+when an agent ends, after a refresh re-measures the worktrees, and on
 `session_start`. Uncommitted or unbranched work keeps it and says why in the
-worktree's state. Each removal writes one hidden `triggerTurn: false` note and
-updates the worktree link to `removed`.
+worktree's state (`git_worktree_list`, `/git:worktrees`, and the worktree link:
+`merged; kept: uncommitted changes`). Each removal writes one hidden
+`triggerTurn: false` note (`git:retired`) and updates the worktree link to
+`removed`.
+**Found:** no `retire` mark is stored. Whether a worktree is due is derived
+from the ledger's worktree and pull request records each time (`src/retire.ts`),
+like the join itself: the join can narrow as head branches are read, a pull
+request joined later holds the worktree again with nothing to clear, and after
+a reload the same records give the same answer once the repositories' `origin`
+identities are looked up again. Only the main session retires: every
+descendant's records reach its ledger, and its bus reports the runs of the
+agents it started (a subagent that started others stays running while they
+do). Only worktrees in the ledger and under the worktree root are removed.
+Retirement runs one pass at a time, and a removal whose session shut down
+meanwhile writes nothing; the next session finds the directory gone. A removal
+git refuses is not retried until the next refresh. A descendant that later
+finds a retired worktree's directory gone no longer turns the parent's
+`removed` record into `missing`.
 **Done when:** A merged, clean worktree with no running agent is gone without a
 model call; one with a running agent goes when that agent ends; one with a
 second pull request still open stays until that one settles; a dirty one stays
 with the reason shown; the setting turns it all off.
 **Verification:** pi-git unit tests for each case (one pull request, a stack
-of two merging in turn, one merged and one closed, all closed) and for a reload
-between merge and removal; a bundle scenario for merge → retire with a faked `gh`.
+of two merging in turn, one merged and one closed, all closed, a running agent,
+a dirty worktree, a merged pull request joined only through its author, the
+setting off) and for a reload between merge and removal and two racing
+triggers (`pi-git/test/retire.test.ts`); a bundle scenario for merge → retire
+with a faked `gh` (`test/scenarios/worktree-retire.test.ts`).
 **Ships alone:** yes · **Rollback:** set `retireMergedWorktrees: false`, or revert
 **Depends on:** 9, 11 · **Size:** M
 

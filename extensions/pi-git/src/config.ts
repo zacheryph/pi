@@ -30,6 +30,11 @@ export const gitSettings = defineSettings({
     watchIntervalSeconds: int({ default: 60, min: 5, max: 3600 }),
     /** How many pull requests one session may watch at a time. Each is read every interval. */
     maxWatches: int({ default: 10, min: 1, max: 100 }),
+    /**
+     * Remove a worktree, keeping its branch, once every pull request joined to it has settled and
+     * one on its branch merged, when nothing is at risk and no agent bound to it is running.
+     */
+    retireMergedWorktrees: bool({ default: true }),
   },
 });
 export type GitConfig = SettingsOf<typeof gitSettings>;
