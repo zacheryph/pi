@@ -22,6 +22,17 @@ export const MAX_ROW_STATE = 24;
  */
 export const MAX_VIEW_URL = 200;
 
+/**
+ * The claim badge a row shows beside its links: none when the links already name
+ * that agent as the task's newest holder, with its state.
+ */
+export function rowAssignee(
+  assignee: string | undefined,
+  links: TodoTaskLinks | undefined,
+): string | undefined {
+  return links && agentLabel(links.agent.id) === assignee ? undefined : assignee;
+}
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Untrusted text on one line, whitespace collapsed, at most `max` cells wide with the ellipsis. */
