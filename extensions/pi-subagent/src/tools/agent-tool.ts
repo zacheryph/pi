@@ -110,7 +110,7 @@ export class AgentTool {
       '- Use model to specify a different model (as "provider/modelId", or fuzzy e.g. "haiku", "sonnet").',
       "- Use thinking to control extended thinking level.",
       "- Use inherit_context if the agent needs the parent conversation history.",
-      "- Use cwd to run the agent in another existing directory, such as a git worktree you created for it. You own that directory: it is not removed when the agent finishes, and the agent keeps working there when you send it more.",
+      "- Use cwd to run the agent in another existing directory. You own that directory: it is not removed when the agent finishes, and the agent keeps working there when you send it more. To run the agent in a git worktree, leave cwd out and name its branch with handoff: { worktree: { branch } } (pi-git's guidance has the shape): the worktree is created or reused in the same call.",
     ].join("\n");
 
     return defineTool({
@@ -164,7 +164,7 @@ ${guidelines}
         cwd: Type.Optional(
           Type.String({
             description:
-              "Existing directory the agent runs in, absolute or relative to your working directory, such as a git worktree. Omit to run in your working directory.",
+              "Existing directory the agent runs in, absolute or relative to your working directory. Omit to run in your working directory, or in the worktree handoff.worktree names.",
           }),
         ),
         handoff: Type.Optional(
