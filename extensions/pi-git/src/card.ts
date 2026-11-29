@@ -8,11 +8,12 @@
 
 import { sanitizeLine } from "#ui";
 import type { Ledger } from "#src/fold";
+import { joinPrs, type Repositories } from "#src/join";
 import type { WorktreeRecord } from "#src/ledger";
-import { describePr, type PrRecord, type PrRef } from "#src/prs";
+import { describePr, type PrRecord } from "#src/prs";
 
 /** Local repository paths mapped to the verified identity of their origin remote. */
-export type CardRepositories = ReadonlyMap<string, Omit<PrRef, "number">>;
+export type CardRepositories = Repositories;
 
 export const CARD_TYPE = "git:context";
 /** The whole card, its header and the count of what was left out included. */
@@ -36,30 +37,6 @@ export function cardTitle(title: string): string {
 }
 
 const isOpen = (pr: PrRecord) => pr.status?.state !== "merged" && pr.status?.state !== "closed";
-
-/**
- * Whether a pull request is this worktree's: its head branch when a tool showed
- * it, otherwise a PR opened by a subagent that ran here. The ledger has no
- * remote for a worktree, so callers resolve it before matching. An unknown
- * remote leaves the worktree unlinked rather than guessing from its name.
- */
-function belongsTo(
-  pr: PrRecord,
-  worktree: WorktreeRecord,
-  repositories: CardRepositories,
-): boolean {
-  const repository = repositories.get(worktree.repo);
-  if (
-    !repository ||
-    !(["host", "owner", "repo"] as const).every(
-      (key) => repository[key].toLowerCase() === pr[key].toLowerCase(),
-    )
-  )
-    return false;
-  const head = pr.status?.headRef;
-  if (head) return head === worktree.branch;
-  return pr.origin === "created" && !!pr.createdBy && worktree.agents.includes(pr.createdBy);
-}
 
 /** `(missing, agents a, b)`, or nothing for a live worktree no subagent has used. */
 function worktreeNote(worktree: WorktreeRecord): string {
@@ -96,14 +73,19 @@ export function ledgerCard(
   const newestFirst = <T extends { updatedAt: number }>(items: readonly T[]) =>
     items.toSorted((a, b) => b.updatedAt - a.updatedAt);
 
+  // The join the views show (join.ts): head branch first, else the agent that opened it.
+  const joined = joinPrs(worktrees, prs, repositories);
+  const belongsTo = (pr: PrRecord, worktree: WorktreeRecord) =>
+    joined.get(worktree.path)?.includes(pr.key) ?? false;
+
   const first: string[] = [];
   const last: string[] = [];
   for (const pr of newestFirst(prs.filter(isOpen))) {
-    const own = worktrees.filter((worktree) => belongsTo(pr, worktree, repositories));
+    const own = worktrees.filter((worktree) => belongsTo(pr, worktree));
     (pr.origin === "created" || own.length ? first : last).push(prLine(pr, own));
   }
   const middle = newestFirst(worktrees).flatMap((worktree) => {
-    const own = prs.filter((pr) => belongsTo(pr, worktree, repositories));
+    const own = prs.filter((pr) => belongsTo(pr, worktree));
     if (own.some((pr) => isOpen(pr) || pr.status?.state === "merged")) return [];
     if (own.length === 0 && worktree.agents.length === 0) return [];
     const note = own.length ? "no open PR" : "no PR yet";
