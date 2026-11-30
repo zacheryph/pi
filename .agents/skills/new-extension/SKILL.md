@@ -139,9 +139,7 @@ overlay; regular mode uses a custom screen (see `extensions/pi-system-insights`)
 ## 5. Verify and open the PR
 
 ```bash
-npm run check
-npm run test:workspace -- extensions/<name>
-npm run verify:bundle
+npm run precommit   # check, the new workspace's tests, verify:bundle
 ```
 
 Then `/reload` in Pi to try it; a local checkout needs no reinstall. Commit with
