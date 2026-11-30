@@ -1,0 +1,30 @@
+<?xml version="1.0" ?>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="440" viewBox="0 0 920 440" role="img" aria-labelledby="title desc">
+  <title id="title">Choose the destination</title>
+  <desc id="desc">Untagged idea in an editable new-thread composer with the required project choice open. A tagged idea opens this view with its project selected.</desc>
+  <rect x="1" y="1" width="918" height="438" rx="9" fill="#ffffff" stroke="#c7ccc8"/>
+  <rect x="1" y="1" width="196" height="438" rx="0" fill="#f4f5f3" stroke="none"/>
+  <path d="M197 0 L197 440" stroke="#d9dcd9"/>
+  <text x="23" y="41" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#252c27">bb</text>
+  <text x="27" y="88" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#566059">New thread</text>
+  <text x="27" y="135" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#566059">Attention</text>
+  <rect x="12" y="151" width="172" height="38" rx="7" fill="#dfe7e1" stroke="none"/>
+  <text x="27" y="177" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600" fill="#253a2e">Ideas</text>
+  <text x="27" y="219" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#566059">Pi sessions</text>
+  <text x="224" y="46" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#26312a">Start thread</text>
+  <rect x="222" y="68" width="665" height="209" rx="10" fill="#fff" stroke="#bdc8bf"/>
+  <text x="242" y="105" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#26292b">Compare local backup options</text>
+  <path d="M223 204 L885 204" stroke="#d9dcd9"/>
+  <text x="242" y="249" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#47544b">Project</text>
+  <rect x="311" y="219" width="202" height="40" rx="6" fill="#edf3ee" stroke="#b3c1b7"/>
+  <text x="323" y="245" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="400" fill="#26292b">Choose project…   ▾</text>
+  <rect x="778" y="219" width="91" height="38" rx="7" fill="white" stroke="#cbd1cd"/>
+  <text x="791" y="244" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#333b36">Start</text>
+  <rect x="311" y="263" width="304" height="156" rx="8" fill="white" stroke="#a6b5aa"/>
+  <text x="327" y="293" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#5a665e">Select a project</text>
+  <path d="M312 306 L613 306" stroke="#d9dcd9"/>
+  <text x="329" y="337" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#26292b">pi</text>
+  <rect x="317" y="348" width="292" height="34" rx="5" fill="#e3ede5" stroke="none"/>
+  <text x="329" y="371" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600" fill="#2c4a35">k8s-gitops</text>
+  <text x="329" y="403" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="400" fill="#26292b">Homelab</text>
+</svg>
