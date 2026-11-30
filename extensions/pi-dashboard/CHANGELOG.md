@@ -2,8 +2,14 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-27: Remove todo review tracking ([#231](https://github.com/zacheryph/pi/pull/231))
+- 2026-11-27: Let an attention item take a reply, and reply from the dashboard ([#229](https://github.com/zacheryph/pi/pull/229))
+- 2026-11-26: feat\(pi-dashboard\): show a "Needs you" panel across sessions from attentionRows ([#221](https://github.com/zacheryph/pi/pull/221))
+- 2026-11-25: fix\(pi-dashboard\): show summary counts with pi-surface's formatSummaryCount ([#211](https://github.com/zacheryph/pi/pull/211))
+- 2026-11-25: docs: open every extension README with what the user sees ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: Describe the views-only architecture in the docs ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: docs\(pi-dashboard\): describe the views-only dashboard and protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-dashboard\): render session views on the page with one renderer per kind ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-dashboard\): report surface views to the hub over protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))

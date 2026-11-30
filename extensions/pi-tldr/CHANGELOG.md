@@ -2,8 +2,10 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6ba5f77b02f5787c9c080d78f6a2b02da99b7ee4 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-25: feat\(pi-tldr\): name bb threads from pi-tldr's session name ([#202](https://github.com/zacheryph/pi/pull/202))
+- 2026-11-25: docs: open every extension README with what the user sees ([#209](https://github.com/zacheryph/pi/pull/209))
 - 2026-11-13: feat\(pi-tldr\): /tldr summarizes into a displayed message without a terminal ([#171](https://github.com/zacheryph/pi/pull/171))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))
 - 2026-11-12: refactor: standardize workspace aliases and shared test helpers ([#149](https://github.com/zacheryph/pi/pull/149))

@@ -2,8 +2,21 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-29: Show handoff.worktree, task links and worktree retirement in the READMEs ([#262](https://github.com/zacheryph/pi/pull/262))
+- 2026-11-29: Drop pi-todo's claim badge when a task's links already name its agent ([#262](https://github.com/zacheryph/pi/pull/262))
+- 2026-11-29: Delegate in one call with handoff.worktree and keep coordination out of task messages ([#261](https://github.com/zacheryph/pi/pull/261))
+- 2026-11-29: Stop pi-todo writing an "agent ended" message into handed-off tasks ([#261](https://github.com/zacheryph/pi/pull/261))
+- 2026-11-29: Show task links under Todos rows in bb ([#257](https://github.com/zacheryph/pi/pull/257))
+- 2026-11-29: Show task links on pi-todo's tasks ([#254](https://github.com/zacheryph/pi/pull/254))
+- 2026-11-28: Keep every agent that held a pi-todo task, released ones included ([#252](https://github.com/zacheryph/pi/pull/252))
+- 2026-11-27: Show tasks waiting on the user as attention items that take a reply ([#237](https://github.com/zacheryph/pi/pull/237))
+- 2026-11-27: Add a waiting status to pi-todo for tasks only the user can move on ([#232](https://github.com/zacheryph/pi/pull/232))
+- 2026-11-27: Remove todo review tracking ([#231](https://github.com/zacheryph/pi/pull/231))
+- 2026-11-25: fix\(pi-todo\): label summary counts in agreement with their value ([#211](https://github.com/zacheryph/pi/pull/211))
+- 2026-11-25: docs: open every extension README with what the user sees ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: docs\(pi-dashboard\): describe the views-only dashboard and protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-todo\): publish task counts as a todo.summary view ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-15: feat\(pi-todo\): bold the task key and count active and pending tasks ([#183](https://github.com/zacheryph/pi/pull/183))

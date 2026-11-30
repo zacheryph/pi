@@ -2,8 +2,12 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-27: Remove the user\_notify tool ([#226](https://github.com/zacheryph/pi/pull/226))
+- 2026-11-25: docs: open every extension README with what the user sees ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
+- 2026-11-25: test\(pi-ask\): clear every cmux env var so tests pass inside a cmux pane ([#206](https://github.com/zacheryph/pi/pull/206))
 - 2026-11-17: docs\(pi-dashboard\): describe the views-only dashboard and protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-ask\): own open questionnaires and publish them as the ask.questions form ([#190](https://github.com/zacheryph/pi/pull/190))
 - 2026-11-13: feat\(pi-ask\): answer questionnaires through the ask.answer action ([#172](https://github.com/zacheryph/pi/pull/172))
