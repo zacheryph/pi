@@ -118,16 +118,12 @@ export interface AgentConfig extends AgentIdentity, AgentPromptConfig {
   source?: AgentSource;
   /** Path of the winning agent definition file. */
   sourcePath?: string;
-  /** Ordered fragment names in the winning profile's agents/fragments directory. */
-  fragments?: string[];
   /**
    * The file could not be parsed. The agent is kept so it still overrides a
    * lower-priority one, but it is unlisted, refused at spawn, and shown with
    * this message in /subagent:agents.
    */
   definitionError?: string;
-  /** Invalid fragment declaration: discoverable, but refused at execution/preview. */
-  fragmentError?: string;
 }
 
 export interface AgentInvocation {
@@ -145,8 +141,6 @@ export interface SessionContext {
   readonly model: Model<any> | undefined;
   readonly modelRegistry: ModelRegistry;
   getSystemPrompt(): string;
-  /** Trust captured at spawn; absent means not trusted for project fragment reads. */
-  isProjectTrusted?(): boolean;
   readonly sessionManager: {
     getSessionFile(): string | undefined;
     getSessionId(): string;

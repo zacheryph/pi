@@ -163,8 +163,6 @@ export interface SubagentExecution {
   admit?: Admission;
   /** Immutable spawn-time parent snapshot handed to the session factory. */
   snapshot: ParentSnapshot;
-  /** Prepared spawn-time config for fragment profiles; others use live lookup. */
-  agentConfig?: CreateSubagentSessionParams["agentConfig"];
   /** Initial prompt for the turn loop. */
   prompt: string;
   observer?: SubagentLifecycleObserver;
@@ -704,7 +702,6 @@ export class Subagent {
   private sessionParams(runConfig: RunConfig | undefined): CreateSubagentSessionParams {
     return {
       snapshot: this.execution.snapshot,
-      agentConfig: this.execution.agentConfig,
       type: this.type,
       parentSession: this.execution.parentSession,
       agentId: this.id,

@@ -6,12 +6,7 @@ import { AgentTypeRegistry } from "#src/config/agent-types";
 import { loadCustomAgents } from "#src/config/custom-agents";
 import { BUILTIN_AGENTS_DIR } from "#src/config/default-agents";
 import type { AgentConfig } from "#src/types";
-import {
-  agentsListText,
-  buildAgentsView,
-  showAgentsBrowser,
-  type AgentsBrowserOptions,
-} from "#src/ui/agents-browser";
+import { agentsListText, buildAgentsView, showAgentsBrowser } from "#src/ui/agents-browser";
 import { Explorer, renderBlocks, type Block } from "#ui";
 import { plainTheme, tempDir, fakeCustomUi, fakeTui } from "#test-helpers";
 
@@ -30,11 +25,10 @@ function agent(overrides: Partial<AgentConfig> = {}): AgentConfig {
 }
 const registry = (config = agent()) =>
   new AgentTypeRegistry(() => new Map([[config.name, config]]));
-const detail = (config = agent(), defaults = {}, options: AgentsBrowserOptions = {}) =>
+const detail = (config = agent(), defaults = {}) =>
   plainDetail(
-    buildAgentsView(registry(config), defaults, options).items.find(
-      (item) => item.id === config.name,
-    )!.detail,
+    buildAgentsView(registry(config), defaults).items.find((item) => item.id === config.name)!
+      .detail,
   );
 const field = (text: string, label: string) => new RegExp(`^${label} +(.+)$`, "m").exec(text)?.[1];
 
@@ -209,105 +203,6 @@ describe("effective agent definitions", () => {
     expect(text.endsWith("\nBody\n  instruction\n\n```text\n    Keep literal.\n```")).toBe(true);
   });
 
-  it("shows raw Body, ordered source-local provenance and composed instructions without mutating config", () => {
-    const config = agent({
-      source: "global",
-      sourcePath: "/global/agents/auditor.md",
-      fragments: ["aws", "audit", "aws"],
-      systemPrompt: "RAW BODY",
-    });
-    const readFile = vi.fn((path: string) =>
-      path.endsWith("aws.md") ? "AWS\x1b[31m" : "AUDIT\x1b]52;c;payload\x07",
-    );
-    const text = detail(config, {}, { readFile });
-    expect(text).toContain(
-      "\nBody\nRAW BODY\n\nFragments\n1. aws\n   /global/agents/fragments/aws.md\n2. audit\n   /global/agents/fragments/audit.md",
-    );
-    expect(text).toContain("\nComposed instructions\nAWS\n\n---\n\nAUDIT\n\n---\n\nRAW BODY");
-    // oxlint-disable-next-line no-control-regex -- Intentionally matches terminal control characters.
-    expect(text).not.toMatch(/[\x1b\x07]/);
-    expect(readFile.mock.calls.map(([path]) => path)).toEqual([
-      "/global/agents/fragments/aws.md",
-      "/global/agents/fragments/audit.md",
-    ]);
-    expect(config.systemPrompt).toBe("RAW BODY");
-    expect(config.fragments).toEqual(["aws", "audit", "aws"]);
-  });
-
-  it("keeps provenance and Body when missing fragment blocks composition; sanitizes error", () => {
-    const readFile = vi.fn(() => {
-      throw new Error("ENOENT\x1b]0;fake title\x07");
-    });
-    const text = detail(
-      agent({
-        fragments: ["missing"],
-        sourcePath: "/project/.pi/agents/auditor.md",
-        systemPrompt: "RAW BODY",
-      }),
-      {},
-      { readFile },
-    );
-    expect(text).toContain("\nBody\nRAW BODY");
-    expect(text).toContain("1. missing\n   /project/.pi/agents/fragments/missing.md");
-    expect(text).toContain("Composed instructions\nError:");
-    expect(text).toContain("ENOENT");
-    // oxlint-disable-next-line no-control-regex -- Intentionally matches terminal control characters.
-    expect(text).not.toMatch(/[\x1b\x07]/);
-    expect(readFile).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([false, undefined])(
-    "blocks untrusted project preview without fragment IO (%s)",
-    (projectTrusted) => {
-      const readFile = vi.fn(() => "SECRET");
-      const config = agent({
-        source: "project",
-        sourcePath: "/project/.pi/agents/auditor.md",
-        fragments: ["aws"],
-        systemPrompt: "RAW BODY",
-      });
-      const text = detail(config, {}, { projectTrusted, readFile });
-      expect(text).toContain("\nBody\nRAW BODY");
-      expect(text).toContain("1. aws\n   /project/.pi/agents/fragments/aws.md");
-      expect(text).toContain("Composed instructions\nError:");
-      expect(text).toContain("require Pi project trust");
-      expect(text).not.toContain("SECRET");
-      expect(readFile).not.toHaveBeenCalled();
-      expect(detail(config, {}, { projectTrusted: true, readFile })).toContain(
-        "SECRET\n\n---\n\nRAW BODY",
-      );
-    },
-  );
-
-  it("shows invalid declarations/errors without fragment IO and leaves no-fragment view unchanged", () => {
-    const readFile = vi.fn(() => "UNEXPECTED");
-    for (const overrides of [
-      { fragmentError: "Invalid fragment declaration" },
-      { fragments: ["../aws"] },
-    ]) {
-      const text = detail(agent(overrides), {}, { projectTrusted: true, readFile });
-      expect(text).toContain("Composed instructions\nError:");
-      expect(text).toContain("Invalid fragment");
-      expect(text).not.toContain("UNEXPECTED");
-    }
-    const config = agent({ fragments: [], source: "project" });
-    const text = detail(config, {}, { projectTrusted: false, readFile });
-    expect(text).toBe(detail(agent({ source: "project" })));
-    expect(text).not.toContain("Composed instructions");
-    expect(readFile).not.toHaveBeenCalled();
-  });
-
-  it("snapshots composed preview even if fragment reader later changes", () => {
-    const config = agent({ sourcePath: "/global/agents/auditor.md", fragments: ["aws"] });
-    const readFile = vi.fn(() => "ORIGINAL");
-    const view = buildAgentsView(registry(config), {}, { readFile });
-    readFile.mockReturnValue("EDITED");
-    const item = plainDetail(view.items.find((item) => item.id === config.name)!.detail);
-    expect(item).toContain("ORIGINAL");
-    expect(item).not.toContain("EDITED");
-    expect(readFile).toHaveBeenCalledTimes(1);
-  });
-
   it("loader captures winning path; new registry reflects edits and cwd without mutating old registry", () => {
     const root = tempDir(onTestFinished, "pi-agents-browser-");
     const previous = process.env.PI_CODING_AGENT_DIR;
@@ -362,47 +257,6 @@ describe("showAgentsBrowser", () => {
       "warning",
     );
   });
-
-  it.each([false, true])(
-    "uses live project trust for composed browser preview (%s)",
-    async (trusted) => {
-      const root = tempDir(onTestFinished, "pi-browser-trust-");
-      mkdirSync(join(root, "fragments"));
-      writeFileSync(join(root, "fragments", "aws.md"), "TRUSTED FRAGMENT CONTENT");
-      const r = registry(
-        agent({
-          source: "project",
-          sourcePath: join(root, "auditor.md"),
-          fragments: ["aws"],
-          systemPrompt: "RAW BODY",
-        }),
-      );
-      const mounted = fakeCustomUi<Explorer>({ tui: { ...fakeTui(100, 160), mode: "regular" } });
-      const { components } = mounted;
-      const ui = { notify: vi.fn(), custom: mounted.custom };
-      const isProjectTrusted = vi.fn(() => trusted);
-      await showAgentsBrowser(
-        {
-          mode: "tui",
-          hasUI: true,
-          ui: ui as unknown as ExtensionContext["ui"],
-          isProjectTrusted,
-        },
-        r,
-      );
-      const browser = components[0]!;
-      browser.handleInput("auditor");
-      browser.handleInput("\r");
-      const text = browser.render(160).join("\n");
-      expect(isProjectTrusted).toHaveBeenCalledTimes(1);
-      expect(text).toContain("Composed instructions");
-      if (trusted) expect(text).toContain("TRUSTED FRAGMENT CONTENT");
-      else {
-        expect(text).toContain("require Pi project trust");
-        expect(text).not.toContain("TRUSTED FRAGMENT CONTENT");
-      }
-    },
-  );
 
   it("handles no UI and passes effective snapshot to actual browser factory", async () => {
     const r = registry();
