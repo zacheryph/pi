@@ -2,8 +2,12 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through aa756f8a1345f53efab119ea3193ee7fe53f79ec -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-27: Show readable summaries instead of raw notifications for wake messages in bb ([#244](https://github.com/zacheryph/pi/pull/244))
+- 2026-11-27: Show tasks waiting on the user as attention items that take a reply ([#237](https://github.com/zacheryph/pi/pull/237))
+- 2026-11-27: Date-prefix roadmap files ([#227](https://github.com/zacheryph/pi/pull/227))
+- 2026-11-25: docs: open every library README with its interface ([#209](https://github.com/zacheryph/pi/pull/209))
 - 2026-11-13: feat\(pi-dashboard,pi-work\): /dashboard and /work:wake answer without a terminal ([#171](https://github.com/zacheryph/pi/pull/171))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))
 - 2026-11-12: refactor: standardize workspace aliases and shared test helpers ([#149](https://github.com/zacheryph/pi/pull/149))

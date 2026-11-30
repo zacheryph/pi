@@ -2,8 +2,11 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 802542b1d6d6e98c0a0d3978bdfa41a8787a0f61 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-27: Remove todo review tracking ([#231](https://github.com/zacheryph/pi/pull/231))
+- 2026-11-25: docs: open every library README with its interface ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: Describe the views-only architecture in the docs ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-15: feat\(pi-ui\): draw a widget row's lead, and count active and pending work ([#183](https://github.com/zacheryph/pi/pull/183))
 - 2026-11-13: feat\(pi-surface\): add a JSON view model and per-session action registry ([#167](https://github.com/zacheryph/pi/pull/167))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))

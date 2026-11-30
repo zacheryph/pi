@@ -2,8 +2,12 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-25: fix\(pi-stash\): label summary counts for their value and mark sizes as bytes ([#211](https://github.com/zacheryph/pi/pull/211))
+- 2026-11-25: refactor\(pi-foundations\): show display sizes with pi-surface's formatBytes ([#211](https://github.com/zacheryph/pi/pull/211))
+- 2026-11-25: docs: open every extension README with what the user sees ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: docs\(pi-dashboard\): describe the views-only dashboard and protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-stash\): publish entry counts and store size as stash.summary ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-14: fix\(cards\): write restore cards into the transcript once after compaction ([#173](https://github.com/zacheryph/pi/pull/173))
