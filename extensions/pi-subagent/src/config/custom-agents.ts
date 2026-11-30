@@ -10,7 +10,6 @@ import { basename, join } from "node:path";
 import { getAgentDir, parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import { isLockableField, type LockDeclaration } from "#src/config/invocation-config";
 import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
-import { parseFragments } from "#src/config/prompt-fragments";
 import { debugLog } from "#src/debug";
 import {
   AGENT_VISIBILITIES,
@@ -96,7 +95,6 @@ function loadFromDir(dir: string, agents: Map<string, AgentConfig>, source: Agen
       thinking: thinkingLevel(fm.thinking, name),
       maxTurns: nonNegativeInt(fm.max_turns),
       systemPrompt: body.trim(),
-      ...parseFragments(fm.fragments),
       promptMode: fm.prompt_mode === "append" ? "append" : "replace",
       inheritContext: fm.inherit_context != null ? fm.inherit_context === true : undefined,
       locked: lockDeclaration(fm.locked, name),

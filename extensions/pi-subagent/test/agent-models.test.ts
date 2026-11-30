@@ -46,11 +46,10 @@ describe("agent models: which profiles are offered", () => {
       off: "---\ndescription: off\nvisibility: disabled\n---\nBody",
       quiet: "---\ndescription: quiet\nvisibility: hidden\n---\nBody",
       cold: "---\ndescription: cold\nthinking: lukewarm\n---\nBody",
-      lost: "---\ndescription: lost\nfragments: [missing]\n---\nBody",
     });
     const offered = names(source);
     expect(offered).toContain("mine");
-    for (const left of ["off", "quiet", "cold", "lost"]) expect(offered).not.toContain(left);
+    for (const left of ["off", "quiet", "cold"]) expect(offered).not.toContain(left);
   });
 
   it("leaves out project profiles until Pi trusts the project", () => {

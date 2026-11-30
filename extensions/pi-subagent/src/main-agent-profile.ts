@@ -17,7 +17,6 @@ import {
 import { AgentTypeRegistry } from "#src/config/agent-types";
 import { loadCustomAgents } from "#src/config/custom-agents";
 import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
-import { composeAgentInstructions, parseFragments } from "#src/config/prompt-fragments";
 import { MAIN_AGENT_SECTION } from "#src/session/main-profile-prompt";
 import { resolveToolSelection } from "#src/session/tool-selection";
 import { LATEST_SUFFIX, resolveModel } from "#src/session/model-resolver";
@@ -100,23 +99,13 @@ export function resolveMainAgentProfile(name: string, ctx: ProfileSource): Agent
     }
     profile.systemPrompt = body.trim();
     profile.thinking = parseThinkingLevel(frontmatter.thinking);
-    // Body and fragment schema must come from the same fresh file. Clear stale
-    // discovery errors when frontmatter changed since registry loading.
-    const fragments = parseFragments(frontmatter.fragments);
-    profile.fragments = fragments.fragments;
-    profile.fragmentError = fragments.fragmentError;
   }
-  // Explicit selection freezes expanded instructions in the durable snapshot.
-  // Restoration consumes that string only, never mutable fragment files.
-  profile.systemPrompt = composeAgentInstructions(profile, {
-    projectTrusted: ctx.isProjectTrusted(),
-  }).systemPrompt;
   return profile;
 }
 
 /**
  * Every profile `--agent <name>` accepts for this source: it parses, is not disabled, passes
- * project trust, and has valid thinking and fragments. Hidden profiles run by name but are
+ * project trust, and has valid thinking. Hidden profiles run by name but are
  * not advertised, so pickers leave them out.
  */
 export function listMainAgentProfiles(source: ProfileSource): AgentConfig[] {

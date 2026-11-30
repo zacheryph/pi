@@ -16,13 +16,7 @@ import type { EnvInfo } from "#src/session/env";
 import type { ModelRegistry } from "#src/session/model-resolver";
 import type { ProjectContextLoader } from "#src/session/project-context";
 import type { InheritedPrompt } from "#src/session/prompts";
-import type {
-  AgentConfig,
-  AgentPromptConfig,
-  PromptInheritance,
-  SubagentType,
-  ThinkingLevel,
-} from "#src/types";
+import type { AgentPromptConfig, PromptInheritance, SubagentType, ThinkingLevel } from "#src/types";
 
 // ── Public interfaces ────────────────────────────────────────────────────────
 
@@ -81,8 +75,6 @@ export interface AssemblerContext {
  * All fields are optional — callers pass only what they have.
  */
 export interface AssemblerOptions {
-  /** Prepared spawn-time config; bypasses live registry lookup when present. */
-  agentConfig?: AgentConfig;
   /** Override working directory (e.g. for worktree isolation). */
   cwd?: string;
   /** Explicit model override — wins over agentConfig.model and parent model. */
@@ -176,24 +168,15 @@ export function assembleSessionConfig(
   registry: AgentConfigLookup,
   io: AssemblerIO,
 ): SessionConfig {
-  const agentConfig = options.agentConfig ?? registry.resolveAgentConfig(type);
+  const agentConfig = registry.resolveAgentConfig(type);
   // A queued agent may pick up a broken definition after the spawn-time check.
   if (agentConfig.definitionError !== undefined) {
     throw new Error(`Agent type "${agentConfig.name}" cannot load: ${agentConfig.definitionError}`);
   }
-  // A queued spawn without fragments resolves its profile here, after any registry reload.
-  // Never silently omit newly declared fragments or read them in this assembler.
-  if (!options.agentConfig && (agentConfig.fragmentError || agentConfig.fragments?.length)) {
-    throw new Error(
-      `Agent "${agentConfig.name}": fragment instructions were not prepared at spawn; start a new agent`,
-    );
-  }
 
   const effectiveCwd = options.cwd ?? ctx.cwd;
 
-  const toolNames = options.agentConfig
-    ? [...(agentConfig.toolNames ?? ["all"])]
-    : registry.getToolNamesForType(type);
+  const toolNames = registry.getToolNamesForType(type);
 
   // Model resolution: explicit option > config model string > parent model.
   // Resolved before the prompt because the child's provider is what selects a
