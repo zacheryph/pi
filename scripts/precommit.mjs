@@ -115,7 +115,7 @@ export function localChanges(base, cwd = repositoryRoot) {
   const split = (output) => output.split("\0").filter(Boolean);
   const tracked = split(git(["diff", "--name-only", "--no-renames", "-z", mergeBase], cwd));
   const untracked = split(git(["ls-files", "--others", "--exclude-standard", "-z"], cwd));
-  return [...new Set([...tracked, ...untracked])].sort();
+  return [...new Set([...tracked, ...untracked])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 function spawnArgs(command) {
