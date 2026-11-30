@@ -5,6 +5,7 @@ published. Install development dependencies only for checks and tests.
 
 ```bash
 npm run deps           # root workspaces and bb-plugin (npm install --ignore-scripts, npm ci)
+npm run precommit      # what CI runs for the files you changed
 npm run check          # formatting, lint, type checks
 npm test               # every workspace
 npm run verify:bundle  # what Pi discovers, and which way packages depend
@@ -110,6 +111,13 @@ shared TypeScript or Oxc settings, workflows or scripts select all of them.
 Pushes to `main` test everything. Matrix selection is tested by
 `node --test scripts/select-test-extensions.test.mjs`. CI reads its Node.js
 version from `.nvmrc`.
+
+`npm run precommit` (`scripts/precommit.mjs`) uses the same selection locally.
+It compares with the merge base of `origin/main`, and counts commits, staged and
+unstaged edits and untracked files. It adds `bb-plugin/`'s type check and tests
+when `bb-plugin/` or `packages/pi-surface/` changed. Every step runs even after
+one fails, and a summary lists the results. `--dry-run` prints the plan,
+`--base <ref>` changes the comparison and `--all` runs everything.
 
 ## Screenshots
 
