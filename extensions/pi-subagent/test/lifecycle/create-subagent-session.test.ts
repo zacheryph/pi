@@ -584,25 +584,26 @@ describe("createSubagentSession — recursion guard", () => {
     );
   });
 
+  /** Deps whose registry resolves every type to the orchestrator, with these overrides. */
   function orchestratorWith(overrides: Partial<AgentConfig>) {
-    return {
-      ...new AgentTypeRegistry(() => new Map()).resolveAgentConfig("orchestrate"),
-      ...overrides,
-    };
+    return createSubagentSessionDeps({
+      io,
+      exec,
+      registry: createAgentLookup({
+        ...new AgentTypeRegistry(() => new Map()).resolveAgentConfig("orchestrate"),
+        ...overrides,
+      }),
+    });
   }
 
   it("withholds delegation tools a profile names in tools without delegate", async () => {
     arrangeFactory();
     await createSubagentSession(
-      {
-        snapshot: STUB_SNAPSHOT,
-        type: "orchestrate",
-        agentConfig: orchestratorWith({
-          delegate: undefined,
-          toolNames: ["read", "subagent_start", "subagent_get", "subagent_send"],
-        }),
-      },
-      defaultDeps(),
+      { snapshot: STUB_SNAPSHOT, type: "orchestrate" },
+      orchestratorWith({
+        delegate: undefined,
+        toolNames: ["read", "subagent_start", "subagent_get", "subagent_send"],
+      }),
     );
     expect(io.createSession).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -615,12 +616,8 @@ describe("createSubagentSession — recursion guard", () => {
   it("adds every delegation tool to an allowlist that names none of them", async () => {
     arrangeFactory();
     await createSubagentSession(
-      {
-        snapshot: STUB_SNAPSHOT,
-        type: "orchestrate",
-        agentConfig: orchestratorWith({ delegate: true, toolNames: ["read"] }),
-      },
-      defaultDeps(),
+      { snapshot: STUB_SNAPSHOT, type: "orchestrate" },
+      orchestratorWith({ delegate: true, toolNames: ["read"] }),
     );
     expect(io.createSession).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -633,12 +630,8 @@ describe("createSubagentSession — recursion guard", () => {
   it("lets an explicit exclusion win over delegate", async () => {
     arrangeFactory();
     await createSubagentSession(
-      {
-        snapshot: STUB_SNAPSHOT,
-        type: "orchestrate",
-        agentConfig: orchestratorWith({ delegate: true, toolNames: ["all", "-subagent_send"] }),
-      },
-      defaultDeps(),
+      { snapshot: STUB_SNAPSHOT, type: "orchestrate" },
+      orchestratorWith({ delegate: true, toolNames: ["all", "-subagent_send"] }),
     );
     expect(io.createSession).toHaveBeenCalledWith(
       expect.objectContaining({

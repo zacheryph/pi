@@ -112,7 +112,7 @@ reviewer agent". **You get:** an agent file in the right place, checked in
 It covers where the file goes and which one wins, every frontmatter field, how
 to write the `description` and `guidance` that make up the agent's line in
 `subagent_start`, `prompt_mode`, tool selection, `visibility: hidden` for agents
-only a skill calls, locked fields and fragments.
+only a skill calls, and locked fields.
 
 ## Skills for working on this repository
 
