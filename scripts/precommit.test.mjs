@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { test } from "node:test";
 import { localChanges, parseArgs, precommitPlan } from "./precommit.mjs";
 import { repositoryRoot } from "./workspaces.mjs";
 
@@ -20,11 +20,11 @@ const workspaces = [
 const labels = (changed, all = false) =>
   precommitPlan({ workspaces, changed, all }).map((step) => step.label);
 
-test("docs-only changes run the repository checks and nothing else", () => {
+void test("docs-only changes run the repository checks and nothing else", () => {
   assert.deepEqual(labels(["docs/roadmaps/x.md", "README.md"]), ["npm run check", "script tests"]);
 });
 
-test("an extension change tests it, the bundle scenarios and the bundle", () => {
+void test("an extension change tests it, the bundle scenarios and the bundle", () => {
   assert.deepEqual(labels(["extensions/pi-ask/src/index.ts"]), [
     "npm run check",
     "script tests",
@@ -33,7 +33,7 @@ test("an extension change tests it, the bundle scenarios and the bundle", () => 
   ]);
 });
 
-test("dashboard producers pull in the dashboard, as in CI", () => {
+void test("dashboard producers pull in the dashboard, as in CI", () => {
   assert.deepEqual(labels(["extensions/pi-todo/src/state.ts"]), [
     "npm run check",
     "script tests",
@@ -42,7 +42,7 @@ test("dashboard producers pull in the dashboard, as in CI", () => {
   ]);
 });
 
-test("pi-job runs under node:test in its own directory", () => {
+void test("pi-job runs under node:test in its own directory", () => {
   const steps = precommitPlan({ workspaces, changed: ["extensions/pi-job/src/extension.ts"] });
   const job = steps.find((step) => step.label === "tests: pi-job");
   assert.equal(job.cwd, join(repositoryRoot, "extensions/pi-job"));
@@ -53,7 +53,7 @@ test("pi-job runs under node:test in its own directory", () => {
   );
 });
 
-test("bb-plugin changes run bb-plugin's own checks, not workspace tests", () => {
+void test("bb-plugin changes run bb-plugin's own checks, not workspace tests", () => {
   assert.deepEqual(labels(["bb-plugin/ui/session-tab.tsx"]), [
     "npm run check",
     "script tests",
@@ -62,7 +62,7 @@ test("bb-plugin changes run bb-plugin's own checks, not workspace tests", () => 
   ]);
 });
 
-test("a pi-surface change tests every workspace and bb-plugin", () => {
+void test("a pi-surface change tests every workspace and bb-plugin", () => {
   assert.deepEqual(labels(["packages/pi-surface/src/session.ts"]), [
     "npm run check",
     "script tests",
@@ -74,21 +74,21 @@ test("a pi-surface change tests every workspace and bb-plugin", () => {
   ]);
 });
 
-test("--all runs everything", () => {
+void test("--all runs everything", () => {
   const all = labels([], true);
   assert.ok(all.includes("npm run verify:bundle"));
   assert.ok(all.includes("bb-plugin: npm test"));
   assert.ok(all.includes("tests: pi-job"));
 });
 
-test("script tests are listed explicitly, so no shell expands the glob", () => {
+void test("script tests are listed explicitly, so no shell expands the glob", () => {
   const [, scripts] = precommitPlan({ workspaces, changed: [] });
   assert.equal(scripts.command.node[0], "--test");
   assert.ok(scripts.command.node.includes(join("scripts", "precommit.test.mjs")));
   assert.ok(scripts.command.node.slice(1).every((file) => file.endsWith(".test.mjs")));
 });
 
-test("parseArgs reads --base, --all and --dry-run and rejects anything else", () => {
+void test("parseArgs reads --base, --all and --dry-run and rejects anything else", () => {
   assert.deepEqual(parseArgs([]), { all: false, dryRun: false });
   assert.deepEqual(parseArgs(["--base", "HEAD~2", "--dry-run"]), {
     all: false,
@@ -102,7 +102,7 @@ test("parseArgs reads --base, --all and --dry-run and rejects anything else", ()
   assert.throws(() => parseArgs(["pi-todo"]), /Usage/);
 });
 
-test("localChanges lists commits, staged, unstaged and untracked paths since the merge base", (t) => {
+void test("localChanges lists commits, staged, unstaged and untracked paths since the merge base", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "precommit-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const git = (...args) =>
