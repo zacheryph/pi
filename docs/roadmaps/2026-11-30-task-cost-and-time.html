@@ -1,0 +1,1250 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Task Cost and Time</title>
+  <meta name="claude:viewport-fit-sides" content="cover" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500;700&display=swap"
+  />
+  <style>
+    /* Layout: one reading column; each mockup is a framed "screen" that may scroll sideways on its own. Figures are always mono. */
+    :root {
+      --bg: #f5f6f4;
+      --fg: #1b1e1c;
+      --muted: #5d645f;
+      --faint: #8a918c;
+      --line: #dde1dd;
+      --card: #ffffff;
+      --chip: #e9ece9;
+      --accent: #1f7a5a;
+      --accent-soft: #dcefe6;
+      --amber: #a65f00;
+      --amber-soft: #fbefd9;
+      --red: #b42318;
+      --blue: #1d4ed8;
+      /* Terminal and dashboard mockups keep their real dark look in both themes. */
+      --t-bg: #1e1e2e;
+      --t-bar: #181825;
+      --t-fg: #cdd6f4;
+      --t-dim: #7f849c;
+      --t-rule: #89b4fa;
+      --t-purple: #cba6f7;
+      --t-green: #a6e3a1;
+      --t-yellow: #f9e2af;
+      --t-red: #f38ba8;
+      --t-peach: #fab387;
+      --t-teal: #94e2d5;
+      --d-bg: #111820;
+      --d-card: #19222c;
+      --d-line: #2a3542;
+      --d-fg: #e6edf3;
+      --d-dim: #8b98a5;
+      --d-amber: #e3b341;
+      --d-cyan: #6cb6d9;
+      --d-green: #56d364;
+      /* bb mockups follow the page theme. */
+      --b-card: #ffffff;
+      --b-line: #e4e4e7;
+      --b-fg: #27272a;
+      --b-dim: #71717a;
+      --b-green: #16a34a;
+      --b-orange: #ea7a1a;
+      --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-head: "Space Grotesk", "Inter", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #111412;
+        --fg: #e8ece9;
+        --muted: #a3aca6;
+        --faint: #737c76;
+        --line: #2a302c;
+        --card: #191d1a;
+        --chip: #262b27;
+        --accent: #5fd0a2;
+        --accent-soft: #16352a;
+        --amber: #f0b44c;
+        --amber-soft: #3a2a10;
+        --red: #f87171;
+        --blue: #93b4ff;
+        --b-card: #1c1c20;
+        --b-line: #2e2e34;
+        --b-fg: #ececef;
+        --b-dim: #a1a1aa;
+        --b-green: #4ade80;
+        --b-orange: #fb9a4b;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #111412;
+      --fg: #e8ece9;
+      --muted: #a3aca6;
+      --faint: #737c76;
+      --line: #2a302c;
+      --card: #191d1a;
+      --chip: #262b27;
+      --accent: #5fd0a2;
+      --accent-soft: #16352a;
+      --amber: #f0b44c;
+      --amber-soft: #3a2a10;
+      --red: #f87171;
+      --blue: #93b4ff;
+      --b-card: #1c1c20;
+      --b-line: #2e2e34;
+      --b-fg: #ececef;
+      --b-dim: #a1a1aa;
+      --b-green: #4ade80;
+      --b-orange: #fb9a4b;
+      color-scheme: dark;
+    }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 940px;
+      margin: 0 auto;
+      padding-block: 40px 80px;
+      padding-left: max(16px, env(safe-area-inset-left, 0px));
+      padding-right: max(16px, env(safe-area-inset-right, 0px));
+    }
+    .prose {
+      max-width: 68ch;
+    }
+    h1,
+    h2,
+    h3 {
+      font-family: var(--font-head);
+      text-wrap: balance;
+      line-height: 1.2;
+      margin: 0;
+    }
+    h1 {
+      font-size: 2.1rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      margin-top: 60px;
+      margin-bottom: 10px;
+    }
+    h3 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-top: 28px;
+      margin-bottom: 6px;
+    }
+    p {
+      margin: 0 0 12px;
+    }
+    a {
+      color: var(--blue);
+    }
+    code,
+    .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    code {
+      font-size: 0.86em;
+      background: var(--chip);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .eyebrow {
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .lede {
+      font-size: 1.08rem;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+    .meta {
+      font-size: 0.85rem;
+      color: var(--faint);
+      margin-top: 10px;
+    }
+    .step {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-radius: 999px;
+      padding: 1px 9px;
+      margin-right: 6px;
+      vertical-align: 2px;
+      white-space: nowrap;
+    }
+    .step.open {
+      color: var(--amber);
+      background: var(--amber-soft);
+    }
+
+    /* The worked example */
+    .ledger {
+      margin-top: 22px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+      overflow-x: auto;
+    }
+    .ledger table {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 560px;
+      font-size: 0.9rem;
+    }
+    .ledger th,
+    .ledger td {
+      text-align: left;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    .ledger th {
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .ledger td.r,
+    .ledger th.r {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .ledger tr:last-child td {
+      border-bottom: 0;
+    }
+    .ledger tfoot td {
+      font-weight: 600;
+      border-top: 2px solid var(--line);
+    }
+    .ledger .sub {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    /* Frames */
+    figure {
+      margin: 18px 0 8px;
+    }
+    figcaption {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-top: 8px;
+      max-width: 72ch;
+    }
+    .scroll {
+      overflow-x: auto;
+      border-radius: 10px;
+    }
+    .term {
+      background: var(--t-bg);
+      color: var(--t-fg);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      border-radius: 10px;
+      min-width: 760px;
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+    }
+    .term .bar {
+      background: var(--t-bar);
+      border-radius: 10px 10px 0 0;
+      padding: 9px 14px;
+      display: flex;
+      gap: 7px;
+    }
+    .term .bar i {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #f38ba8;
+    }
+    .term .bar i:nth-child(2) {
+      background: #f9e2af;
+    }
+    .term .bar i:nth-child(3) {
+      background: #a6e3a1;
+    }
+    .term .body {
+      padding: 14px 16px 16px;
+    }
+    .tl {
+      display: flex;
+      gap: 16px;
+      padding-inline: 8px;
+      white-space: pre;
+    }
+    .tl .l {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tl .r {
+      flex: none;
+      text-align: right;
+    }
+    .tl.flush {
+      padding-inline: 0;
+    }
+    .tl .fig,
+    .tl .stat {
+      display: inline-block;
+      text-align: right;
+    }
+    .tl .fig {
+      width: 12ch;
+      padding-right: 4px;
+    }
+    .tl .stat {
+      width: 15ch;
+    }
+    .gap {
+      height: 1.6em;
+    }
+    .rule {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--t-rule);
+      white-space: pre;
+    }
+    .rule b {
+      color: var(--t-purple);
+      font-weight: 400;
+    }
+    .rule i {
+      flex: 1;
+      border-top: 1px solid var(--t-rule);
+    }
+    .rule .cnt {
+      color: var(--t-dim);
+    }
+    .hr {
+      border-top: 1px solid #585b70;
+      margin: 6px 0;
+    }
+    .dim {
+      color: var(--t-dim);
+    }
+    .bold {
+      font-weight: 700;
+    }
+    .purple {
+      color: var(--t-purple);
+    }
+    .green {
+      color: var(--t-green);
+    }
+    .yellow {
+      color: var(--t-yellow);
+    }
+    .red {
+      color: var(--t-red);
+    }
+    .peach {
+      color: var(--t-peach);
+    }
+    .teal {
+      color: var(--t-teal);
+    }
+    .new {
+      background: rgb(148 226 213 / 0.12);
+      box-shadow: inset 2px 0 0 var(--t-teal);
+      border-radius: 2px;
+    }
+    .overlay {
+      border: 1px solid var(--t-rule);
+      border-radius: 8px;
+      margin: 4px 20px;
+      padding: 10px 14px 12px;
+    }
+    .overlay .title {
+      text-align: center;
+      color: var(--t-purple);
+      margin-top: -22px;
+      margin-bottom: 4px;
+    }
+    .overlay .title span {
+      background: var(--t-bg);
+      padding: 0 8px;
+    }
+    .meter {
+      letter-spacing: -1px;
+    }
+
+    /* Dashboard mockup */
+    .dash {
+      background: var(--d-bg);
+      color: var(--d-fg);
+      border-radius: 10px;
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      min-width: 640px;
+    }
+    .dash .top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--d-line);
+    }
+    .dash .top strong {
+      font-size: 15px;
+    }
+    .dash .top .sp {
+      flex: 1;
+    }
+    .dash .live {
+      color: var(--d-green);
+    }
+    .needs {
+      margin-top: 14px;
+      border: 1px solid var(--d-amber);
+      border-left-width: 5px;
+      border-radius: 8px;
+      padding: 12px 16px;
+      background: var(--d-card);
+    }
+    .needs .hd {
+      display: flex;
+      justify-content: space-between;
+      color: var(--d-dim);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 12px;
+    }
+    .needs .row {
+      display: grid;
+      grid-template-columns: 140px 1fr auto;
+      gap: 14px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .needs .q {
+      font-family: var(--font-body);
+      font-size: 14px;
+    }
+    .needs .q small {
+      display: block;
+      color: var(--d-dim);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .btns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .btn {
+      border: 1px solid var(--d-cyan);
+      color: var(--d-cyan);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .btn.solid {
+      background: var(--d-cyan);
+      color: var(--d-bg);
+    }
+    .scard {
+      margin-top: 14px;
+      width: 400px;
+      border: 1px solid var(--d-amber);
+      border-left-width: 5px;
+      border-radius: 8px;
+      padding: 12px 16px;
+      background: var(--d-card);
+    }
+    .scard .hd {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pill {
+      background: #3a2c0c;
+      color: var(--d-amber);
+      border-radius: 999px;
+      padding: 0 10px;
+      font-weight: 700;
+    }
+    .kv {
+      margin-top: 6px;
+    }
+    .kv span:first-child {
+      color: var(--d-dim);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-right: 8px;
+    }
+    .kv.new {
+      background: rgb(108 182 217 / 0.1);
+      box-shadow: inset 2px 0 0 var(--d-cyan);
+      padding-left: 6px;
+      margin-left: -8px;
+    }
+    .cg {
+      color: var(--d-green);
+    }
+    .cc {
+      color: var(--d-cyan);
+    }
+    .ca {
+      color: var(--d-amber);
+    }
+    .cd {
+      color: var(--d-dim);
+    }
+
+    /* bb mockup */
+    .bb {
+      background: var(--b-card);
+      color: var(--b-fg);
+      border: 1px solid var(--b-line);
+      border-radius: 12px;
+      font-family: var(--font-body);
+      font-size: 14px;
+      min-width: 640px;
+    }
+    .bb .hd {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--b-line);
+      display: flex;
+      justify-content: space-between;
+    }
+    .bb .hd .tot {
+      color: var(--b-dim);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+    .bb .rows {
+      padding: 8px 12px 10px;
+      display: grid;
+      gap: 6px;
+    }
+    .bb .row {
+      display: grid;
+      grid-template-columns: 18px 1fr auto auto;
+      gap: 10px;
+      align-items: baseline;
+    }
+    .bb .ic {
+      color: var(--b-dim);
+      text-align: center;
+    }
+    .bb .ok {
+      color: var(--b-green);
+    }
+    .bb .wait {
+      color: var(--b-orange);
+    }
+    .bb .fig {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--b-dim);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .bb .st {
+      font-size: 13.5px;
+      min-width: 80px;
+      text-align: right;
+    }
+    .bb .links {
+      grid-column: 2 / -1;
+      color: var(--b-dim);
+      font-size: 13px;
+    }
+
+    /* Flow */
+    .flow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .node {
+      flex: 1 1 150px;
+      min-width: 0;
+      border: 1px solid var(--line);
+      background: var(--card);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.86rem;
+    }
+    .node strong {
+      display: block;
+      font-family: var(--font-head);
+      font-size: 0.95rem;
+    }
+    .node span {
+      color: var(--muted);
+    }
+    .node.chg {
+      border-color: var(--accent);
+      box-shadow: inset 0 3px 0 var(--accent);
+    }
+    .arrow {
+      align-self: center;
+      color: var(--faint);
+      font-size: 1.1rem;
+    }
+
+    /* Variants */
+    .variants {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .variant {
+      border: 1px solid var(--line);
+      background: var(--card);
+      border-radius: 10px;
+      padding: 12px 14px;
+      min-width: 0;
+    }
+    .variant.rec {
+      border-color: var(--accent);
+    }
+    .variant h4 {
+      margin: 0 0 6px;
+      font-size: 0.9rem;
+      font-family: var(--font-head);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .variant h4 em {
+      font-style: normal;
+      font-size: 0.72rem;
+      color: var(--accent);
+      font-family: var(--font-body);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .variant .sample {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      background: var(--t-bg);
+      color: var(--t-fg);
+      border-radius: 6px;
+      padding: 8px 10px;
+      white-space: pre;
+      overflow-x: auto;
+    }
+    .variant p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin: 8px 0 0;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 14px;
+    }
+    .legend .sw {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      vertical-align: -1px;
+      margin-right: 6px;
+      background: rgb(148 226 213 / 0.25);
+      box-shadow: inset 2px 0 0 var(--t-teal);
+    }
+    @media (max-width: 720px) {
+      .variants {
+        grid-template-columns: 1fr;
+      }
+      h1 {
+        font-size: 1.7rem;
+      }
+      .arrow {
+        transform: rotate(90deg);
+        flex-basis: 100%;
+        text-align: center;
+      }
+    }
+  </style>
+
+  <main class="wrap">
+    <header class="prose">
+      <div class="eyebrow">Concept · draft roadmap</div>
+      <h1>Cost and time per task</h1>
+      <p class="lede">
+        Wireframes for the cost-and-time roadmap: what each task costs, how long it was in progress,
+        one total for the whole session tree, and budgets that stop an agent and ask before it
+        spends more.
+      </p>
+      <p class="meta">
+        Roadmap:
+        <a href="2026-11-30-task-cost-and-time.md"
+          ><code>docs/roadmaps/2026-11-30-task-cost-and-time.md</code></a
+        >
+        · Option B (recommended) · Every screen uses the same example session, so the numbers add up
+        across them.
+      </p>
+    </header>
+
+    <section>
+      <h2>The example</h2>
+      <div class="prose">
+        <p>
+          Session <code>queue-retries</code> in <code>~/acme-api</code>. The main agent surveyed the
+          code itself, then delegated three tasks. The <code>backoff</code> implementer spawned an
+          <code>explore</code> agent of its own, so its tree cost is more than its own. The
+          <code>tests</code> agent ran out of its $0.50 budget.
+        </p>
+      </div>
+      <div class="ledger">
+        <table>
+          <thead>
+            <tr>
+              <th>Who</th>
+              <th>Task</th>
+              <th class="r">Own</th>
+              <th class="r">Tree</th>
+              <th class="r">Tokens</th>
+              <th class="r">In progress</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>main session</td>
+              <td>survey <span class="sub">(did it itself)</span></td>
+              <td class="r">$1.12</td>
+              <td class="r">—</td>
+              <td class="r">158k</td>
+              <td class="r">4m</td>
+            </tr>
+            <tr>
+              <td>e1934f2f <span class="sub">implement</span></td>
+              <td>backoff</td>
+              <td class="r">$0.37</td>
+              <td class="r">$0.42</td>
+              <td class="r">62k</td>
+              <td class="r" rowspan="2">6m</td>
+            </tr>
+            <tr>
+              <td>9c0d11ab <span class="sub">review</span></td>
+              <td>backoff</td>
+              <td class="r">$0.08</td>
+              <td class="r">$0.08</td>
+              <td class="r">9k</td>
+            </tr>
+            <tr>
+              <td>21176b7d <span class="sub">implement · budget $0.50</span></td>
+              <td>dlq</td>
+              <td class="r">$0.31</td>
+              <td class="r">$0.31</td>
+              <td class="r">44k</td>
+              <td class="r">3m</td>
+            </tr>
+            <tr>
+              <td>5b6e255d <span class="sub">implement · budget $0.50</span></td>
+              <td>tests</td>
+              <td class="r">$0.50</td>
+              <td class="r">$0.50</td>
+              <td class="r">70k</td>
+              <td class="r">5m</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2">Session tree</td>
+              <td class="r"></td>
+              <td class="r">$2.43</td>
+              <td class="r">343k</td>
+              <td class="r"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p class="meta">
+        Tokens use today's figure (input + output + cache writes), the same one the subagent widget
+        already shows. Cost is the provider's price from Pi, summed per message.
+      </p>
+    </section>
+
+    <section>
+      <h2>In the terminal</h2>
+
+      <h3><span class="step">Steps 7, 8</span>The todo widget</h3>
+      <figure>
+        <div class="scroll">
+          <div
+            class="term"
+            role="img"
+            aria-label="Terminal: todo widget with cost and time per task"
+          >
+            <div class="bar"><i></i><i></i><i></i></div>
+            <div class="body">
+              <div class="tl flush">
+                The backoff PR is up. dlq is still running; tests is waiting on you.
+              </div>
+              <div class="gap"></div>
+              <div class="rule">
+                ── <b>☰ Todos</b><i></i><span class="cnt new"> $2.43 tree </span
+                ><span class="cnt">· 1 active ──</span>
+              </div>
+              <div class="tl">
+                <span class="l"><span class="bold">survey</span>: Survey how jobs fail today</span
+                ><span class="r"
+                  ><span class="fig dim new">4m</span
+                  ><span class="stat green">✓ completed</span></span
+                >
+              </div>
+              <div class="tl">
+                <span class="l"
+                  ><span class="bold">backoff</span>: Retry with backoff <span class="dim">·</span>
+                  <span class="green">agent e1934f2f (completed)</span>
+                  <span class="dim">· PR #42 (merged)</span></span
+                ><span class="r"
+                  ><span class="fig dim new">$0.50 · 6m</span
+                  ><span class="stat green">✓ completed</span></span
+                >
+              </div>
+              <div class="tl">
+                <span class="l"
+                  ><span class="bold">dlq</span>: Dead-letter after 5 tries
+                  <span class="dim">·</span> <span class="purple">agent 21176b7d (running)</span>
+                  <span class="dim">· feat/dlq</span></span
+                ><span class="r"
+                  ><span class="fig dim new">$0.31 · 3m</span
+                  ><span class="stat purple">▸ in_progress</span></span
+                >
+              </div>
+              <div class="tl">
+                <span class="l"
+                  ><span class="bold">tests</span>: Cover retries with fake timers
+                  <span class="dim">·</span>
+                  <span class="peach">agent 5b6e255d (budget)</span></span
+                ><span class="r"
+                  ><span class="fig dim new">$0.50 · 5m</span
+                  ><span class="stat yellow">‖ waiting</span></span
+                >
+              </div>
+              <div class="tl">
+                <span class="l"><span class="bold">docs</span>: Document the retry policy</span
+                ><span class="r"
+                  ><span class="fig"></span><span class="stat dim">○ pending</span></span
+                >
+              </div>
+              <div class="rule">
+                ── <b>🤖 Subagents</b><i></i><span class="cnt">1 active ──</span>
+              </div>
+              <div class="tl">
+                <span class="l"
+                  ><span class="dim">03:12</span> <span class="bold">agent</span>: Dead-letter after
+                  5 tries</span
+                ><span class="r"
+                  ><span class="new"
+                    ><span class="dim">$0.31/$0.50</span>
+                    <span class="teal meter">▰▰▰▰▰▰▱▱▱▱</span></span
+                  >
+                  <span class="purple">⠼</span> running command…</span
+                >
+              </div>
+              <div class="hr"></div>
+              <div class="tl flush">█</div>
+              <div class="hr"></div>
+              <div class="tl flush dim">
+                <span class="l">~/acme-api (main) • queue-retries</span>
+              </div>
+              <div class="tl flush dim">
+                <span class="l">↓227 R52k W13k CH98.7% 6.7%/200k (auto)</span
+                ><span class="r">(pi-scripted) scripted-model</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          Each row gets a quiet figure column before its status: the task's cost, then how long it
+          was in progress. <code>survey</code> shows time only, because the main session's own work
+          isn't charged to tasks (open question 7). The header shows the session tree's total. A
+          running agent with a budget shows how much of it is spent. Highlighted = new.
+        </figcaption>
+      </figure>
+
+      <h3><span class="step">Steps 5, 6, 7</span>A task's detail in <code>/todo</code></h3>
+      <figure>
+        <div class="scroll">
+          <div class="term" role="img" aria-label="Terminal: todo detail with cost per agent">
+            <div class="bar"><i></i><i></i><i></i></div>
+            <div class="body">
+              <div class="gap"></div>
+              <div class="overlay">
+                <div class="title"><span>backoff</span></div>
+                <div class="tl">
+                  <span class="l"><span class="bold">backoff</span>: Retry with backoff</span
+                  ><span class="r green">✓ completed</span>
+                </div>
+                <div class="tl dim"><span class="l">created 10:02 · completed 10:15</span></div>
+                <div class="gap"></div>
+                <div class="tl purple new"><span class="l">Cost</span></div>
+                <div class="tl new">
+                  <span class="l">
+                    $0.50 · 71k tok · in progress 6m 12s <span class="dim">(2 spans)</span></span
+                  >
+                </div>
+                <div class="tl new">
+                  <span class="l">
+                    <span class="green">e1934f2f</span> implement
+                    <span class="dim">completed</span></span
+                  ><span class="r">$0.42 <span class="dim">own $0.37 + 1 agent</span> 62k</span>
+                </div>
+                <div class="tl new">
+                  <span class="l">
+                    <span class="green">9c0d11ab</span> review
+                    <span class="dim">completed</span></span
+                  ><span class="r">$0.08 <span class="dim"> </span> 9k</span>
+                </div>
+                <div class="gap"></div>
+                <div class="tl purple"><span class="l">Links</span></div>
+                <div class="tl">
+                  <span class="l">
+                    feat/backoff <span class="dim">· retired</span> PR #42
+                    <span class="dim">· merged</span></span
+                  >
+                </div>
+                <div class="gap"></div>
+                <div class="tl purple"><span class="l">History</span></div>
+                <div class="tl">
+                  <span class="l"
+                    ><span class="dim"> 10:15</span> completed Backoff with jitter; capped at 5m. PR
+                    #42.</span
+                  >
+                </div>
+                <div class="tl">
+                  <span class="l"><span class="dim"> 10:11</span> in_progress</span>
+                </div>
+                <div class="tl">
+                  <span class="l"
+                    ><span class="dim"> 10:09</span> pending Review asked for a cap on the
+                    delay.</span
+                  >
+                </div>
+                <div class="tl">
+                  <span class="l"><span class="dim"> 10:04</span> in_progress</span>
+                </div>
+                <div class="gap"></div>
+                <div class="tl dim"><span class="l">Esc back · ↑↓ scroll</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          The detail lists every agent that held the task, with the agent's own cost and the cost of
+          agents it started. "In progress" adds up only the spans spent
+          <code>in_progress</code>: the four minutes waiting on review aren't counted (open question
+          11). This number survives a task's history being trimmed to 10 updates.
+        </figcaption>
+      </figure>
+
+      <h3><span class="step">Step 9</span>Starting an agent with a budget</h3>
+      <figure>
+        <div class="scroll">
+          <div
+            class="term"
+            role="img"
+            aria-label="Terminal: subagent_start with a budget and the wrap-up warning"
+          >
+            <div class="bar"><i></i><i></i><i></i></div>
+            <div class="body">
+              <div class="tl flush">
+                <span class="dim">▸</span> <span class="bold">implement</span> Cover retries with
+                fake timers <span class="new"><span class="dim">budget</span> $0.50</span>
+              </div>
+              <div class="tl flush dim">└ Running in background (ID: 5b6e255d-ffee-496)</div>
+              <div class="gap"></div>
+              <div class="tl flush dim">
+                What the agent is told at 80%, in its own transcript (Ctrl+Alt+S → watch):
+              </div>
+              <div class="tl flush new">
+                <span class="peach"> Budget: $0.40 of $0.50 spent.</span> Wrap up now: commit what
+                passes, and say
+              </div>
+              <div class="tl flush new">what is left. The run stops when the budget is spent.</div>
+              <div class="gap"></div>
+              <div class="tl flush dim">What the parent gets when it stops:</div>
+              <div class="tl flush">
+                <span class="peach">✗</span> <span class="bold">implement</span> Cover retries with
+                fake timers
+              </div>
+              <div class="tl flush new">
+                <span class="dim">└</span> <span class="peach">stopped at budget</span>
+                <span class="dim">·</span> $0.50/$0.50
+                <span class="dim">· 18 tools · 70k tok · 5m 02s</span>
+              </div>
+              <div class="tl flush">
+                3 of 7 cases written and passing; the jitter and cap cases remain.
+              </div>
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          The same warn-then-stop shape as <code>max_turns</code>. With no budget, nothing about a
+          spawn changes: no extra prompt text and no limit.
+        </figcaption>
+      </figure>
+    </section>
+
+    <section>
+      <h2>Out of budget: the task waits for you</h2>
+      <div class="prose">
+        <p>
+          <span class="step">Step 10</span>When an agent stops at its budget, each task it held
+          moves to <code>waiting</code>, as any task that needs you does. It shows up in the
+          attention queue, where you can raise the budget (the agent resumes where it stopped) or
+          leave it stopped.
+        </p>
+      </div>
+      <figure>
+        <div class="scroll">
+          <div
+            class="dash"
+            role="img"
+            aria-label="Dashboard: Needs you panel with a budget item, and the session card with cost"
+          >
+            <div class="top">
+              <strong>pi dashboard</strong><span class="cd">Filter sessions</span
+              ><span class="sp"></span><span class="cd">1 session</span
+              ><span class="live">● live</span>
+            </div>
+            <div class="needs">
+              <div class="hd"><span>NEEDS YOU</span><span>1 item</span></div>
+              <div class="row">
+                <span class="cd">queue-retries</span>
+                <div class="q">
+                  tests: Spent $0.50 of its $0.50 budget with 3 of 7 cases done. Raise it or stop?
+                  <small>agent 5b6e255d · waiting 1m</small>
+                </div>
+                <div class="btns">
+                  <span class="btn solid">Raise to $1.00</span><span class="btn">Stop here</span
+                  ><span class="btn">Reply…</span>
+                </div>
+              </div>
+            </div>
+            <div class="cd" style="margin-top: 18px">~/acme-api</div>
+            <div class="scard">
+              <div class="hd">
+                <strong>queue-retries</strong><span class="pill">● waiting</span>
+              </div>
+              <div class="cd" style="margin-top: 6px">scripted-model · off · 13k / 200k · 6%</div>
+              <div class="kv new">
+                <span>COST</span><strong>$2.43</strong>
+                <span class="cd">session $1.12 · 4 agents $1.31</span>
+              </div>
+              <div class="kv">
+                <span>SUBAGENTS</span><span class="cc">1 running</span> 4 subagents
+              </div>
+              <div class="kv">
+                <span>TASKS</span>5 tasks <span class="cg">2 completed</span>
+                <span class="cc">1 in progress</span>
+                <span class="ca">1 waiting</span>
+              </div>
+              <div class="cd" style="margin-top: 6px">up 21m · waiting 1m</div>
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          "Raise to" offers double the old budget; "Reply…" takes any amount or an instruction.
+          Whether the agent stops outright or pauses first is open question 8. The session card
+          gains a COST row: the session tree's total and its two parts.
+        </figcaption>
+      </figure>
+    </section>
+
+    <section>
+      <h2>In bb</h2>
+      <h3><span class="step">Step 7</span>The Todos stack card</h3>
+      <figure>
+        <div class="scroll">
+          <div class="bb" role="img" aria-label="bb Todos stack card with cost and time per task">
+            <div class="hd">
+              <span>☰ Todos · 1 active / 1 waiting / 1 pending</span
+              ><span class="tot">$2.43 tree</span>
+            </div>
+            <div class="rows">
+              <div class="row">
+                <span class="ic ok">✓</span
+                ><span><strong>survey</strong>: Survey how jobs fail today</span
+                ><span class="fig">4m</span><span class="st ok">completed</span>
+              </div>
+              <div class="row">
+                <span class="ic ok">✓</span><span><strong>backoff</strong>: Retry with backoff</span
+                ><span class="fig">$0.50 · 6m</span><span class="st ok">completed</span>
+                <span class="links"
+                  >⚇ agent e1934f2f · completed&nbsp;&nbsp; ⇅ PR #42 · merged</span
+                >
+              </div>
+              <div class="row">
+                <span class="ic">◌</span><span><strong>dlq</strong>: Dead-letter after 5 tries</span
+                ><span class="fig">$0.31 of $0.50 · 3m</span><span class="st">in_progress</span>
+                <span class="links"
+                  >⚇ agent 21176b7d · running&nbsp;&nbsp; ⑂ feat/dlq · uncommitted changes</span
+                >
+              </div>
+              <div class="row">
+                <span class="ic wait">‖</span
+                ><span><strong>tests</strong>: Cover retries with fake timers</span
+                ><span class="fig">$0.50 of $0.50 · 5m</span><span class="st wait">waiting</span>
+                <span class="links">⚇ agent 5b6e255d · stopped at budget</span>
+              </div>
+              <div class="row">
+                <span class="ic">○</span
+                ><span><strong>docs</strong>: Document the retry policy</span
+                ><span class="fig"></span
+                ><span class="st" style="color: var(--b-dim)">pending</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          The same figures from the same <code>pi-surface</code> view, so bb and the dashboard never
+          compute their own. A running agent's figure is marked live and updates every few seconds.
+        </figcaption>
+      </figure>
+    </section>
+
+    <section>
+      <h2>Where the numbers come from</h2>
+      <div class="prose">
+        <p>
+          Nothing new is shared between extensions. pi-subagent already sees every message an
+          agent's model returns. It starts keeping the cost and saving it, and puts it on the events
+          pi-todo already reads.
+        </p>
+      </div>
+      <div class="flow" role="img" aria-label="Data flow from model messages to the displays">
+        <div class="node">
+          <strong>Model message</strong><span>usage: tokens and cost.total</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node chg">
+          <strong>pi-subagent</strong
+          ><span>own and tree usage per agent; saved on its record (steps 1–3)</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node chg">
+          <strong>subagent:* events</strong
+          ><span>usage on completed/failed/resumed, plus a throttled subagent:usage (step 4)</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node chg">
+          <strong>pi-todo</strong
+          ><span>joins agents to tasks through holders; keeps time in progress (steps 5, 6)</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node">
+          <strong>Views</strong><span>todo widget, /todo, dashboard, bb (steps 7, 8)</span>
+        </div>
+      </div>
+      <div class="legend">
+        <span><span class="sw"></span>Highlighted in mockups: new on screen</span
+        ><span>Green-topped boxes: changed by the roadmap</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Open questions, as they would look</h2>
+      <div class="prose">
+        <p>
+          Three of the open questions change what you see. Each shows the recommended choice first.
+        </p>
+      </div>
+
+      <h3><span class="step open">Q5</span>Budget unit</h3>
+      <div class="variants">
+        <div class="variant rec">
+          <h4>Dollars, tokens as fallback <em>Recommended</em></h4>
+          <div class="sample">$0.31/$0.50 ▰▰▰▰▰▰▱▱▱▱</div>
+          <p>
+            A model with no price (subscription, local) falls back to a token budget, and says so.
+          </p>
+        </div>
+        <div class="variant">
+          <h4>Tokens only</h4>
+          <div class="sample">44k/70k tok ▰▰▰▰▰▰▱▱▱▱</div>
+          <p>Works for every model, but the same budget means a different spend on each model.</p>
+        </div>
+        <div class="variant">
+          <h4>Both, whichever first</h4>
+          <div class="sample">$0.31/$0.50 · 44k/100k</div>
+          <p>The most control, and the most to read in a narrow row.</p>
+        </div>
+      </div>
+
+      <h3><span class="step open">Q6</span>One agent working on two tasks</h3>
+      <div class="variants">
+        <div class="variant rec">
+          <h4>Full cost on each, marked <em>Recommended</em></h4>
+          <div class="sample">dlq $0.40⇄ · 3m docs $0.40⇄ · 1m</div>
+          <p>
+            Honest about what each task drew on. The tree total stays right, because it is counted
+            per agent, never by adding up tasks.
+          </p>
+        </div>
+        <div class="variant">
+          <h4>Split evenly</h4>
+          <div class="sample">dlq $0.20 · 3m docs $0.20 · 1m</div>
+          <p>Tasks add up to the total, but each figure is a guess.</p>
+        </div>
+        <div class="variant">
+          <h4>First task only</h4>
+          <div class="sample">dlq $0.40 · 3m docs — · 1m</div>
+          <p>Simple. Under-reports the second task.</p>
+        </div>
+      </div>
+
+      <h3><span class="step open">Q8</span>At the limit</h3>
+      <div class="variants">
+        <div class="variant rec">
+          <h4>Warn at 80%, stop at 100% <em>Recommended</em></h4>
+          <div class="sample">80% wrap-up message 100% stop · task waiting</div>
+          <p>The agent gets a chance to commit; you decide whether it goes on.</p>
+        </div>
+        <div class="variant">
+          <h4>Pause and ask</h4>
+          <div class="sample">100% agent idle, kept open task waiting</div>
+          <p>Nothing is cut off mid-step, but an idle agent holds its session until you answer.</p>
+        </div>
+        <div class="variant">
+          <h4>Warn only</h4>
+          <div class="sample">100% attention item agent keeps going</div>
+          <p>Never interrupts work, and never actually limits spend.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</html>

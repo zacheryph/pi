@@ -2,6 +2,11 @@
 
 Status: draft · Updated: 2026-11-30
 
+Wireframes of every screen this changes, on one worked example, are in the
+concept page [`2026-11-30-task-cost-and-time.html`](2026-11-30-task-cost-and-time.html);
+open it in a browser. It is also a private artifact owned by the repository
+owner: <https://claude.ai/artifact/4P2jm9KDVj9DVBDFzKjySo>.
+
 ## Goal brief
 
 **Stated request:** Show tokens, cost and elapsed time on each pi-todo task, a
