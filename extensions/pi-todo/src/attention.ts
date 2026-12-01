@@ -9,16 +9,17 @@
  */
 import {
   isJsonObject,
+  MAX_ATTENTION_DETAIL,
   MAX_ATTENTION_REASON,
   MAX_ATTENTION_REPLY,
   type ActionDefinition,
   type AttentionItem,
   type AttentionModel,
 } from "#surface";
-import { sanitizeLine } from "#ui";
+import { sanitizeLine, sanitizeText } from "#ui";
 import type { WorkHost, WorkItem, WorkMessage } from "#work";
-import type { TodoActivity } from "#src/activity";
-import { TODO_ATTENTION_VIEW, TODO_UNBLOCK_ACTION } from "#src/events";
+import { MAX_TASK_MESSAGE_LENGTH, type TodoActivity } from "#src/activity";
+import { TODO_ATTENTION_VIEW, TODO_INSPECT_ACTION, TODO_UNBLOCK_ACTION } from "#src/events";
 import type { TodoState, TodoStatus, TodoTask } from "#src/state";
 
 export { TODO_ATTENTION_VIEW, TODO_UNBLOCK_ACTION };
@@ -66,21 +67,32 @@ export function waitingTasks(state: TodoState, activity: TodoActivity): WaitingT
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
-/** The `todo.attention` view: one item per waiting task, each answered by `todo.unblock`. */
+/** Longest waiting message an item carries in full: a task message, within the item's bound. */
+const MAX_DETAIL_MESSAGE = Math.min(MAX_TASK_MESSAGE_LENGTH, MAX_ATTENTION_DETAIL);
+
+/**
+ * The `todo.attention` view: one item per waiting task, each answered by
+ * `todo.unblock`. `reason` is the message on one line; `detail` is the whole
+ * message with its line breaks, kept after the session settles; `loadDetail`
+ * fetches the task's description, dependencies, links and activity while Pi runs.
+ */
 export function todoAttentionModel(waiting: readonly WaitingTask[], now: number): AttentionModel {
   const items = waiting.map(({ task, rev, message, since }): AttentionItem => {
     const reason = message
       ? clip(sanitizeLine(message).replace(/\s+/g, " ").trim(), MAX_ATTENTION_REASON)
       : "";
+    const detail = message ? clip(sanitizeText(message).trim(), MAX_DETAIL_MESSAGE) : "";
     return {
       id: `task:${task.key}`,
       rev,
       category: "task",
       title: sanitizeLine(task.subject) || task.key,
       ...(reason ? { reason } : {}),
+      ...(detail ? { detail: [{ text: detail }] } : {}),
       state: "ready",
       since: since ?? now,
       reply: { action: TODO_UNBLOCK_ACTION, args: { key: task.key, rev } },
+      loadDetail: { action: TODO_INSPECT_ACTION, args: { id: task.key } },
     };
   });
   return { items, total: items.length };
