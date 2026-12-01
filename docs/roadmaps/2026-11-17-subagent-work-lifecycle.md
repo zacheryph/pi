@@ -1,6 +1,11 @@
 # Subagents as background work
 
-Status: chosen · Updated: 2026-11-09
+Status: in progress · Updated: 2026-12-01
+
+Steps 1–12 have landed: steps 1–5 as #107–#111 on 2026-11-09, and steps 6–12 as
+the stack #113–#121, reviewed one pull request per step and merged together
+with #121 on 2026-11-10. Step 13, the clean-up, has not run as a step; what it
+still has to do is listed under it.
 
 ## Goal brief
 
@@ -251,6 +256,8 @@ the behaviour it pins.
 **Ships alone:** yes · **Rollback:** delete the folder
 **Depends on:** none · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/107 · b7f0c80 · 2026-11-09
+
 ### 2. Deliver pi-job completions through Pi's run boundaries
 
 **Type:** migration
@@ -278,6 +285,11 @@ job, keep the agent busy, see the completion answered in the same run.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** none · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/108 · bb79ff7 · 2026-11-09
+
+**Later:** `dedupeCompletions` was removed on 2026-11-11 with the other code
+kept for older transcripts (#141, e1d7e59).
+
 ### 3. Give `Subagent` one run abstraction
 
 **Type:** tidy
@@ -291,6 +303,13 @@ the existing suite pass unchanged.
 **Verification:** pi-subagent suite.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 1 · **Size:** M
+
+**Landed:** https://github.com/zacheryph/pi/pull/109 · 4909d54 · 2026-11-09
+
+**Found:** four edge cases behave differently from before, none of them
+covered by an existing test. For example, a throw from `attachSession` on a
+first run now ends the record as `error`, as a resume already did. The
+pi-subagent CHANGELOG lists all four.
 
 ### 4. Define the work contract and the root host
 
@@ -313,6 +332,8 @@ and a scripted model (pattern from PR #105's `waiting-jobs.integration.test.ts`)
 **Ships alone:** yes (nothing uses it yet) · **Rollback:** revert
 **Depends on:** 2 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/110 · 5d58bc0 · 2026-11-09
+
 ### 5. Port pi-job to the work contract
 
 **Type:** contract (producer retrofit)
@@ -328,6 +349,8 @@ expect lost items.
 `/reload`, see it re-adopted.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 4 · **Size:** M
+
+**Landed:** https://github.com/zacheryph/pi/pull/111 · 299acb7 · 2026-11-09
 
 ### The change
 
@@ -353,6 +376,14 @@ tests still pass for background. `npm run verify:bundle`.
 **Ships alone:** yes · **Rollback:** revert (restores foreground)
 **Depends on:** 1 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/113 (closed; its commit
+landed with #121) · 64eb395 · 2026-11-10
+
+**Found:** a `foreground` or `wait` argument from an old caller or transcript
+is ignored, not rejected. Every agent now follows `abortAllOnInterrupt` on ESC;
+foreground agents used to be aborted regardless. The renderer for partial
+(foreground) results was left for step 13.
+
 ### 7a. Move agents to the idle state model
 
 **Type:** the change
@@ -371,6 +402,17 @@ tests still pass for background. `npm run verify:bundle`.
 **Ships alone:** yes · **Rollback:** revert. v2 records written meanwhile need
 the v2 reader, so keep it.
 **Depends on:** 3, 6 · **Size:** M
+
+**Landed:** https://github.com/zacheryph/pi/pull/114 (closed; its commit
+landed with #121) · bf2cf38 · 2026-11-10
+
+**Found:** the last-run outcomes are `completed`, `turn-limit`, `error`,
+`stopped` and `interrupted`. Leaving a stopped agent idle at once exposed a
+race, so `begin`, `settle`, `fail` and `finish` now check that their run is
+still current. A resume that finds every slot taken waits as `queued`.
+
+**Later:** the v1 reader was removed on 2026-11-11 (#141, f6a7912), so v1
+records no longer load and the rollback note above no longer holds.
 
 ### 7b. Replace steer and resume with `subagent_send`
 
@@ -392,6 +434,14 @@ rendering tests for the new rows. `npm run verify:bundle`.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 7a · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/115 (closed; its commit
+landed with #121) · 4dc6ee7 · 2026-11-10
+
+**Found:** `subagent_send` also covers a running agent whose session is not
+ready yet (the message is held), a queued agent (the message is appended to
+the waiting run's prompt) and an idle agent that never had a session (a first
+run with its original task followed by the message).
+
 ### 8. Make pi-subagent a work producer for its spawner
 
 **Type:** the change
@@ -411,6 +461,16 @@ before, through the host. Step 1's message tests pass.
 extended to spawn a scripted child.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 4, 7b · **Size:** M
+
+**Landed:** https://github.com/zacheryph/pi/pull/116 (closed; its commits
+landed with #121) · 71341e7, 172bf3d · 2026-11-10
+
+**Found:** review of steps 4 and 5 showed that `complete()` wrote the close
+record before Pi had appended a message it held mid-run, so a crash in that
+window lost the message without reporting it. pi-work now closes an item only
+once its message is in the transcript; an item whose message never lands stays
+open and is reported lost on the next start. That fix (71341e7) landed with
+this step.
 
 ### 9. Provide a managed work host for each child
 
@@ -450,6 +510,19 @@ nested-delegation test, and a real-session test with `job_watch`.
 **Depends on:** 5, 8 · **Size:** L. Split into 9a (host, parking, wake) and 9b
 (mid-run delivery) if review needs it.
 
+**Landed:** split as allowed. 9a: https://github.com/zacheryph/pi/pull/117
+(closed; its commit landed with #121) · 54bed0d · 2026-11-10. 9b:
+https://github.com/zacheryph/pi/pull/118 (closed; its commits landed with
+#121) · cf3428c, 0b3a6b6 · 2026-11-10
+
+**Found:** the run that wakes an idle child starts from a short fixed prompt
+(`WORK_WAKE_PROMPT`), not from the newest message. A queued run would hold a
+trigger message only in memory, so a stop or crash while queued would lose it;
+with a fixed prompt the transcript stays the inbox. The dashboard learns about
+waiting agents from a new `subagent:waiting` event. 9b moved the root host's
+landing check into pi-work's `createLandingTracker`, shared by the root and
+managed hosts.
+
 ### 10. Route a child's ask through the work contract
 
 **Type:** the change
@@ -473,6 +546,14 @@ question open together.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 9 · **Size:** S
 
+**Landed:** https://github.com/zacheryph/pi/pull/119 (closed; its commit
+landed with #121) · 313aa38 · 2026-11-10
+
+**Found:** the parent hears of the question once, as a `subagent:question`
+message sent through `notify` on the agent's item, with the exact
+`subagent_send` call that answers it. Until step 12 landed, a parent `/reload`
+still stopped a waiting child and cancelled its question.
+
 ### 11. Release idle sessions with no open work
 
 **Type:** the change
@@ -493,6 +574,14 @@ releases and then reopens.
 **Ships alone:** yes · **Rollback:** revert. Idle sessions are then kept until
 the parent shuts down.
 **Depends on:** 9, 10 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/120 (closed; its commit
+landed with #121) · d3a2204 · 2026-11-10
+
+**Found:** one predicate, `Subagent.isDone()` (idle with no open item), is
+asked by the retention sweep, `clearCompleted()` and `releaseSession`, so no
+caller can bypass the rule. The retention window starts when the agent became
+done, not when its last run ended.
 
 ### 12. Keep idle agents across parent reload and restart, and report lost work
 
@@ -528,6 +617,18 @@ in a TUI session using the tui-screenshot skill's driver.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 11 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/121 · 9d0a788 · 2026-11-10
+
+**Found:** `session_shutdown` runs `SubagentWork.dispose`, then
+`SubagentManager.suspend()`, then `dispose(reason)`, so a reload cancels
+nothing; ESC and `subagent_stop` still cancel. On `reload` children holding
+open work are told `reload`, so pi-job keeps their jobs; on any other reason
+they are told `quit`. Known limits, from #121: a reload gap longer than
+pi-job's five-minute owner expiry still loses the job; records written before
+this step have no `waitingOn`, so their open items are reported lost when the
+agent is next reopened; startup reopens waiting agents a few at a time, each
+bounded at 20 seconds.
+
 ### Clean up
 
 ### 13. Remove scaffolding and close out PR #105
@@ -551,8 +652,20 @@ the idle model.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 10, 12 · **Size:** S
 
-**Start with:** steps 1 and 2. Both are safe to start today and can run in
-parallel.
+**Status:** not run as a step, and no pull request was opened for it.
+
+- **Done along the way:** the search in Done when finds nothing stale today:
+  the remaining `foreground` mentions say there is none, and `claim(` is
+  pi-todo's task claim. The READMEs describe the idle model, pi-work has had a
+  README since step 4, and the skills name `subagent_send`. PR #105 was closed
+  when this roadmap merged (#106, 2026-11-09), without a comment linking here.
+- **Still to do:** the partial-result rendering in
+  `extensions/pi-subagent/src/tools/result-renderer.ts` (`spinnerFrame`,
+  `activity`), which step 6 left behind; and what #121 left for this step:
+  pi-work's lost wording ("still open when this session started") for a
+  reopened child, the `Run.answering` and `abandonWork` paths from steps 10
+  and 11, and `rebuildFromSaved`, still the lazy path for agents that are not
+  reopened at startup.
 
 ## Open questions
 

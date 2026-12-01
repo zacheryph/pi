@@ -1,6 +1,12 @@
 # An attention queue across sessions
 
-Status: chosen · Updated: 2026-11-26
+Status: done · Updated: 2026-12-01
+
+Steps 1–9 landed between 2026-11-26 and 2026-11-27 (#220–#225). Step 10 was
+dropped in favour of [Tasks that wait on you](2026-11-27-waiting-tasks.md),
+whose `todo.attention` became the second producer. The generic
+`attention_raise` tool under [Later](#later-a-generic-attention_raise-tool) has
+not been built.
 
 Supersedes the Git-only "Your turn" plan proposed in #207. The concept page with
 the same mockups is [`2026-11-26-attention.html`](2026-11-26-attention.html);
@@ -235,6 +241,8 @@ actions and keeps links; an older reader skips the kind and keeps other views.
 
 **Depends on:** none · **Size:** S
 
+**Landed:** https://github.com/zacheryph/pi/pull/220 (with step 2) · 949a603 · 2026-11-26
+
 ### 2. Derive attention rows once: `attentionRows(snapshot)`
 
 **Type:** contract
@@ -257,6 +265,12 @@ view, a settled snapshot and a non-https link.
 **Rollback:** revert.
 
 **Depends on:** 1 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/220 (with step 1) · 949a603 · 2026-11-26
+
+**Found:** `attentionRows` returns `{ rows, blocking, owed, more, failed }`:
+`failed` names form and attention views whose model failed to load, so
+consumers can say what they cannot show.
 
 ### 3. bb server: `attention()` RPC, counts and dismissal queue
 
@@ -284,6 +298,12 @@ gone.
 
 **Depends on:** 2 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/223 (with step 4) · 6ea0737 · 2026-11-26
+
+**Found:** live dismissal is a `dismiss()` RPC that checks the revision the
+user saw and runs only the item's own action. Queued dismissals expire after
+30 days and are forgotten when the thread is deleted.
+
 ### 4. bb UI: Attention page, context card section, thread dots
 
 **Type:** migration
@@ -309,6 +329,14 @@ screenshots in `docs/bb/ui-slots.md`.
 **Rollback:** revert the slots; restore the Pi sessions badge.
 
 **Depends on:** 3 · **Size:** M
+
+**Landed:** https://github.com/zacheryph/pi/pull/223 (with step 3) · 6ea0737 · 2026-11-26
+
+**Found:** the badge is critical while anything is Blocking and warning
+otherwise. Thread rows get a red dot while blocked and an amber one while they
+only owe something. The icons are bb's built-in `AlertCircle`, `Info` and
+`ListTodo`, since `CircleAlert` and `Hourglass` are not built in. The page has
+filter chips (All, Blocking, one per owed category).
 
 ### 5. Terminal: the `pi-attention` extension
 
@@ -338,6 +366,13 @@ for its README.
 
 **Depends on:** 2 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/222 · f13bd67 · 2026-11-26
+
+**Found:** the hint and the list show Owed rows only: in the terminal, pi-ask's
+window is already on screen for anything Blocking. The empty list has no
+`/dashboard` pointer (see Open questions). The panel is a small custom
+component, not pi-ui's `Explorer`, whose Enter and filter input would take `d`.
+
 ### 6. Dashboard: the "Needs you" panel
 
 **Type:** migration
@@ -359,6 +394,14 @@ answering still works.
 **Rollback:** revert the page.
 
 **Depends on:** 2 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/221 · b9ccfd1 · 2026-11-26
+
+**Found:** each session's page also gets its own Needs you panel, and failed
+views are named instead of hidden. A restarting session keeps its Owed rows as
+"last known" and drops its Blocking ones. The hub still offered no `open` or
+`dismiss` buttons, so an owed item without a link had none; the waiting-tasks
+roadmap later added Reply (#229).
 
 ### 7. pi-git: replay review handoffs with PR facts
 
@@ -383,6 +426,8 @@ dismissal, reload, `/tree`, and child facts without child intent.
 
 **Depends on:** none · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/224 (with step 8) · dee9655 · 2026-11-26
+
 ### 8. pi-git: publish `git.attention` and its dismiss action
 
 **Type:** contract
@@ -403,6 +448,8 @@ without actions; dismiss writes one entry and removes the row.
 **Rollback:** revert; readers ignore the absent view.
 
 **Depends on:** 1, 7 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/224 (with step 7) · dee9655 · 2026-11-26
 
 ### The change
 
@@ -433,6 +480,17 @@ link, resume and see the snapshot replace it.
 
 **Depends on:** 4, 5, 6, 8 · **Size:** S
 
+**Landed:** https://github.com/zacheryph/pi/pull/225 · ad00f38 · 2026-11-27
+
+**Later:**
+
+- `user_notify` was removed on 2026-11-27 (#226): a pull request handed to
+  you waits on you through this item alone, and `execute-roadmap` sends no
+  notification.
+- pi-git reads and writes GitHub through `gh` only since 2026-11-28 (#247), so
+  the GitHub MCP reasoning above no longer applies. The tool still starts no
+  watch.
+
 ### Follow-up
 
 ### 10. Second producer: unreviewed todo findings
@@ -458,8 +516,9 @@ bb or the dashboard.
 
 **Depends on:** 1 · **Size:** S
 
-**Start with step 1.** It is safe to start today; steps 1 and 7 can proceed in
-parallel.
+**Later:** [Tasks that wait on you](2026-11-27-waiting-tasks.md) made pi-todo
+the second producer (`todo.attention`, #237). It needed one additive contract
+field, `AttentionItem.reply` (#229), for answering an item in place.
 
 ## Later: a generic `attention_raise` tool
 
@@ -483,7 +542,10 @@ It would live in `pi-attention`, publish `attention.items` with category
 
 ## Open questions
 
-- The exact bb badge tone for Blocking depends on what `ExperimentalBadge`
-  offers beyond `warning`; check in step 4.
-- Whether the dashboard hub can tell `/attention` that other sessions have items
-  (for the empty-state pointer) without a new request; if not, drop the pointer.
+Both are answered:
+
+- **The bb badge tone for Blocking:** critical while anything is Blocking,
+  warning otherwise (step 4, #223).
+- **The empty-state pointer to `/dashboard`:** dropped. The hub cannot tell
+  `/attention` about other sessions' items without a new request, and
+  pi-attention's README says so (step 5, #222).
