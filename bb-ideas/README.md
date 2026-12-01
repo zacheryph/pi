@@ -7,7 +7,7 @@ provider.
 
 ![The capture form over a thread, with the thread's unfinished reply still in its composer](../docs/images/bb/ideas-capture.png)
 
-![The Ideas page: three ideas not yet started, each with its project and a Start thread or Choose project… button](../docs/images/bb/ideas-page.png)
+![The Ideas page: three ideas not yet started, each with its project and a Start Thread or Choose project… button](../docs/images/bb/ideas-page.png)
 
 ![Starting a thread from an idea: bb's composer seeded with the idea, edited, on the idea's project](../docs/images/bb/ideas-start.png)
 
@@ -24,7 +24,7 @@ the rest of the repository.
 | Type and press Enter  | The idea is saved; Shift+Enter adds a line. Cancel or Escape closes the form. Either way, an unfinished reply in the composer stays as it was.                   |
 | Press **Mod+Enter**   | **Start Thread** in the form: the idea is saved and its start view opens, as below.                                                                              |
 | Open **Ideas**        | **Not started** lists ideas newest first, each with its project's current name; **Started** lists ideas with a thread. The page has its own **New idea** button. |
-| **Start thread**      | bb's composer opens on the idea's project with the idea as its prompt. Edit the prompt, project, model or environment; nothing is sent until you submit.         |
+| **Start Thread**      | bb's composer opens on the idea's project with the idea as its prompt. Edit the prompt, project, model or environment; nothing is sent until you submit.         |
 | **Choose project…**   | For an idea with no project, or one bb no longer lists: pick a project (or No project) first, then the composer opens.                                           |
 | Submit                | The thread starts, bb opens it, and the idea moves to **Started** in every open client. A failed start keeps the idea and your edited prompt.                    |
 | **Open thread**       | On a started idea: opens its thread. A started idea cannot start a second thread.                                                                                |

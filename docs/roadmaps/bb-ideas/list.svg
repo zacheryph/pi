@@ -22,7 +22,7 @@
   <text x="244" y="172" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600" fill="#28312b">Keep a searchable log of review decisions</text>
   <text x="244" y="202" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#57675d">pi</text>
   <rect x="716" y="163" width="155" height="38" rx="7" fill="white" stroke="#cbd1cd"/>
-  <text x="729" y="188" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#333b36">Start thread</text>
+  <text x="729" y="188" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#333b36">Start Thread</text>
   <rect x="226" y="245" width="660" height="89" rx="9" fill="white" stroke="#d4d9d4"/>
   <text x="244" y="279" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="600" fill="#28312b">Compare local backup options</text>
   <text x="244" y="309" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="400" fill="#57675d">No project</text>
