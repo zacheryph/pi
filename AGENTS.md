@@ -3,14 +3,15 @@
 A bundle of Pi extensions. Pi loads the TypeScript source straight from this
 checkout: there is no build step and nothing is published.
 
-| Path                 | What lives there                                                                   |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `extensions/<name>/` | One Pi extension per npm workspace, registered in the root `pi.extensions`         |
-| `packages/<name>/`   | Shared libraries (pi-surface, pi-ui, pi-work, …); Pi never loads them on their own |
-| `skills/`            | Skills shipped in the bundle                                                       |
-| `bb-plugin/`         | The bb plugin for pi-bb: its own package and toolchain, not a workspace            |
-| `test/`              | Bundle scenario tests: behaviour that exists only when extensions run together     |
-| `.agents/skills/`    | Skills for working on this repository (also `.claude/skills/`); not in the bundle  |
+| Path                     | What lives there                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `extensions/<name>/`     | One Pi extension per npm workspace, registered in the root `pi.extensions`         |
+| `packages/<name>/`       | Shared libraries (pi-surface, pi-ui, pi-work, …); Pi never loads them on their own |
+| `skills/`                | Skills shipped in the bundle                                                       |
+| `bb-plugin/`             | The bb plugin for pi-bb: its own package and toolchain, not a workspace            |
+| `scripts/bb-plugins.mjs` | The list of bb plugins and the packages each may reach; tooling reads it           |
+| `test/`                  | Bundle scenario tests: behaviour that exists only when extensions run together     |
+| `.agents/skills/`        | Skills for working on this repository (also `.claude/skills/`); not in the bundle  |
 
 `CONTRIBUTING.md` has the layout, import aliases, tests and CI in full; the
 root `README.md` has the diagrams of how the extensions fit together.
@@ -25,8 +26,8 @@ It compares the branch, staged and unstaged edits and untracked files with
 `origin/main` and runs what CI would for them: `npm run check` and the script
 tests, the tests of each workspace you changed (or all of them, after a change
 to `packages/`, `scripts/` or root config), `npm run verify:bundle` whenever a
-workspace is selected, and `bb-plugin/`'s own `npm run typecheck` and `npm test`
-when it or `pi-surface` changed. It runs every step, then lists which failed.
+workspace is selected, and each bb plugin's own `npm run typecheck` and `npm test`
+when it or a package it reaches changed. It runs every step, then lists which failed.
 `--dry-run` lists the steps, `--base <ref>` compares with another ref, `--all`
 runs everything. The single commands still work: `npm run check`,
 `npm run test:workspace -- <name>`, `npm run verify:bundle`.
@@ -154,8 +155,8 @@ it.
 Packages never depend on or import extensions: no extension in a package's
 dependencies, `imports` or `exports`, and no relative import into `extensions/`.
 Extensions publish state for displays as `pi-surface` views and actions;
-`bb-plugin/` and the standalone dashboard hub reach the repository only through
-`pi-surface`. `npm run verify:bundle` enforces this
+bb plugins reach only the packages `scripts/bb-plugins.mjs` lists for them
+(`bb-plugin/`: `pi-surface`), and the standalone dashboard hub only `pi-surface`. `npm run verify:bundle` enforces this
 (`scripts/package-boundary.mjs`).
 
 ## Vendored extensions

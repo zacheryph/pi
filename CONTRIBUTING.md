@@ -4,7 +4,7 @@ Pi loads the TypeScript source directly: there is no build step and nothing is
 published. Install development dependencies only for checks and tests.
 
 ```bash
-npm run deps           # root workspaces and bb-plugin (npm install --ignore-scripts, npm ci)
+npm run deps           # root workspaces and bb plugins (npm install --ignore-scripts, npm ci)
 npm run precommit      # what CI runs for the files you changed
 npm run check          # formatting, lint, type checks
 npm test               # every workspace
@@ -86,8 +86,11 @@ oxfmt or oxlint command to use. `.claude/settings.json` runs it as a Claude Code
 PreToolUse hook and `.pi/extensions/tool-guard.ts` loads it into Pi once the
 project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
-The root `npm run check` formats `bb-plugin/` but neither lints nor type-checks
-it: run `npm run typecheck` and `npm test` inside `bb-plugin/`.
+The root `npm run check` formats the bb plugins but neither lints nor type-checks
+them: run `npm run typecheck` and `npm test` inside each plugin's directory.
+`scripts/bb-plugins.mjs` lists the bb plugins and the packages each may reach;
+precommit, `npm run deps`, `npm run setup:bb`, the stats and the package boundary
+read that list, so a new plugin needs one entry there.
 
 ## Tests
 
@@ -118,8 +121,8 @@ version from `.nvmrc`.
 
 `npm run precommit` (`scripts/precommit.mjs`) uses the same selection locally.
 It compares with the merge base of `origin/main`, and counts commits, staged and
-unstaged edits and untracked files. It adds `bb-plugin/`'s type check and tests
-when `bb-plugin/` or `packages/pi-surface/` changed. Every step runs even after
+unstaged edits and untracked files. It adds a bb plugin's type check and tests
+when the plugin or a package it reaches changed (`bb-plugin/`: `packages/pi-surface/`). Every step runs even after
 one fails, and a summary lists the results. `--dry-run` prints the plan,
 `--base <ref>` changes the comparison and `--all` runs everything.
 

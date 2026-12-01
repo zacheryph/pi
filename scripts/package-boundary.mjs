@@ -2,11 +2,12 @@
 // extensions. Extensions build on packages; a package that reached back into an
 // extension would tie every consumer of that package to the extension's
 // internals (the way pi-presentation once knew pi-todo, pi-stash, pi-git,
-// pi-subagent and pi-ask). The two clients outside Pi follow the same rule: the
-// bb plugin and the dashboard's standalone hub reach the repository only
-// through pi-surface's portable models.
+// pi-subagent and pi-ask). The clients outside Pi follow the same rule: each bb
+// plugin reaches only the packages scripts/bb-plugins.mjs lists for it (bb-plugin:
+// pi-surface's portable models), and the dashboard's standalone hub only pi-surface.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { BB_PLUGINS } from "./bb-plugins.mjs";
 
 const SOURCE = /\.(?:[cm]?[jt]s|tsx)$/;
 const MANIFEST_DEPENDENCIES = [
@@ -261,25 +262,26 @@ export function clientProblems(root, client) {
 }
 
 /**
- * This repository's two clients outside Pi. bb's plugin builds against pi-surface's
- * models only; the dashboard hub runs under plain Node, so it reaches only its own
- * hub and protocol modules, pi-surface and Node's built-ins.
+ * This repository's clients outside Pi. Each bb plugin builds only against the
+ * packages it declares it reaches (bb-plugin: pi-surface's models); the dashboard
+ * hub runs under plain Node, so it reaches only its own hub and protocol modules,
+ * pi-surface and Node's built-ins.
  * @param {string} root
+ * @param {readonly import("./bb-plugins.mjs").BbPlugin[]} [plugins]
  */
-export function repositoryClients(root) {
+export function repositoryClients(root, plugins = BB_PLUGINS) {
   const surface = join(root, "packages", "pi-surface", "src");
-  const plugin = join(root, "bb-plugin");
   const dashboard = join(root, "extensions", "pi-dashboard", "src");
-  const pluginSources = sourceFiles(plugin).filter(
-    (file) => !file.startsWith(join(plugin, "test") + sep),
-  );
   return [
-    {
-      name: "bb-plugin",
-      entries: pluginSources,
-      allowed: [plugin, surface],
-      aliases: { "@/": plugin },
-    },
+    ...plugins.map(({ dir, reaches }) => {
+      const plugin = join(root, dir);
+      return {
+        name: dir,
+        entries: sourceFiles(plugin).filter((file) => !file.startsWith(join(plugin, "test") + sep)),
+        allowed: [plugin, ...reaches.map((name) => join(root, "packages", name, "src"))],
+        aliases: { "@/": plugin },
+      };
+    }),
     {
       name: "dashboard hub",
       entries: [join(dashboard, "hub", "server.ts")],
@@ -292,20 +294,24 @@ export function repositoryClients(root) {
 /**
  * Every boundary problem in the repository at `root`, as messages.
  * @param {string} root
+ * @param {readonly import("./bb-plugins.mjs").BbPlugin[]} [plugins]
  * @returns {string[]}
  */
-export function boundaryProblems(root) {
-  const plugin = join(root, "bb-plugin", "package.json");
+export function boundaryProblems(root, plugins = BB_PLUGINS) {
   const workspaces = readWorkspaceMap(root);
-  const pluginManifest = existsSync(plugin) ? readJson(plugin) : {};
-  const pluginDependencies = MANIFEST_DEPENDENCIES.flatMap((field) =>
-    Object.keys(pluginManifest[field] ?? {}).map((name) => ({ field, name })),
-  )
-    .filter(({ name }) => workspaces.has(name) && name !== "pi-surface")
-    .map(({ field, name }) => `bb-plugin/package.json: ${field} names ${name}, not pi-surface`);
+  const pluginDependencies = plugins.flatMap(({ dir, reaches }) => {
+    const path = join(root, dir, "package.json");
+    const manifest = existsSync(path) ? readJson(path) : {};
+    const allowed = reaches.length ? reaches.join(" or ") : "no repository package";
+    return MANIFEST_DEPENDENCIES.flatMap((field) =>
+      Object.keys(manifest[field] ?? {}).map((name) => ({ field, name })),
+    )
+      .filter(({ name }) => workspaces.has(name) && !reaches.includes(name))
+      .map(({ field, name }) => `${dir}/package.json: ${field} names ${name}, not ${allowed}`);
+  });
   return [
     ...packageBoundaryProblems(root),
     ...pluginDependencies,
-    ...repositoryClients(root).flatMap((client) => clientProblems(root, client)),
+    ...repositoryClients(root, plugins).flatMap((client) => clientProblems(root, client)),
   ];
 }
