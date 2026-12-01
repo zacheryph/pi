@@ -63,6 +63,8 @@ export interface IdeaStore {
   release(id: string): void;
   /** Records the idea's thread; false when it already has one. */
   recordThread(id: string, threadId: string): boolean;
+  /** Moves the idea to a project, or to none. */
+  setProject(id: string, projectId: string | null): void;
   /** Ideas claimed without a thread: launches a reload or crash interrupted. */
   claimedWithoutThread(): Idea[];
   /** Archives an idea that is not being started; false when it is starting or already archived. */
@@ -161,6 +163,9 @@ export function ideaStore(
         at,
         id,
       );
+    },
+    setProject: (id, projectId) => {
+      changed("UPDATE ideas SET project_id = ? WHERE id = ?", projectId, id);
     },
     claimedWithoutThread: () =>
       select("WHERE thread_id IS NULL AND claimed_at IS NOT NULL", "ORDER BY claimed_at"),

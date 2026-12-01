@@ -245,7 +245,7 @@ describe("capture overlay", () => {
       {},
       {
         rpc: {
-          projects: async () => ({ projects: PROJECTS, personalProjectId: "proj_personal" }),
+          projects: async () => ({ projects: PROJECTS }),
           create: async ({ text }: { text: string }) => ({ idea: idea("idea_7", text, null) }),
         } as never,
       },
@@ -291,12 +291,12 @@ describe("ideas page", () => {
     );
     const rows = screen.getByRole("list", { name: "Not Started" }).querySelectorAll("li");
     expect(Array.from(rows, (row) => row.textContent)).toEqual([
-      "Compare local backup optionsNo ProjectArchiveChoose Project…",
+      "Compare local backup optionsNo ProjectArchiveStart Thread",
       "LogpiArchiveStart Thread",
     ]);
   });
 
-  it("offers Archive, and Start Thread for a live project or Choose Project… otherwise", () => {
+  it("offers Archive and Start Thread whatever the project", () => {
     const onStart = vi.fn();
     const onArchive = vi.fn();
     const ideas = [
@@ -318,12 +318,12 @@ describe("ideas page", () => {
       "Archive",
       "Start Thread",
       "Archive",
-      "Choose Project…",
+      "Start Thread",
       "Archive",
-      "Choose Project…",
+      "Start Thread",
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Start Thread" }));
-    expect(onStart).toHaveBeenCalledWith(ideas[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Start Thread" })[1]!);
+    expect(onStart).toHaveBeenCalledWith(ideas[1]);
     fireEvent.click(screen.getAllByRole("button", { name: "Archive" })[1]!);
     expect(onArchive).toHaveBeenCalledWith(ideas[1]);
   });
@@ -436,7 +436,6 @@ describe("start view", () => {
       idea: subject,
       loaded: true,
       projects: PROJECTS,
-      personalProjectId: "proj_personal",
       onBack,
       ...props,
     };
@@ -499,24 +498,18 @@ describe("start view", () => {
     expect(composer(slot)).toBeTruthy();
   });
 
-  it("an idea without a project asks where to go first, including No Project", () => {
-    const { slot } = start({ idea: idea("idea_2", "Untagged", null) });
-    expect(slot.queryByTestId("bb-new-thread-composer")).toBeNull();
-    const choices = within(slot.getByRole("list", { name: "Projects" }))
-      .getAllByRole("button")
-      .map((button) => button.textContent);
-    expect(choices).toEqual(["pi", "Homelab", "No Project"]);
-    fireEvent.click(slot.getByRole("button", { name: "No Project" }));
-    expect(composer(slot).dataset.defaultProjectId).toBe("proj_personal");
-    fireEvent.click(slot.getByRole("button", { name: "Choose Another Project" }));
-    fireEvent.click(slot.getByRole("button", { name: "Homelab" }));
-    expect(composer(slot).dataset.defaultProjectId).toBe("proj_homelab");
+  it("an idea without a project opens the composer, which picks the project", async () => {
+    const startRpc = vi.fn(async () => ({ threadId: "thr_2" }));
+    const { slot } = start({ idea: idea("idea_2", "Untagged", null) }, { start: startRpc });
+    expect(composer(slot).dataset.defaultProjectId).toBe(""); // the fake shows no seed as ""
+    expect(slot.queryByRole("button", { name: /Choose/ })).toBeNull();
+    await act(async () => fireEvent.click(slot.getByTestId("bb-new-thread-composer-submit")));
+    expect(startRpc).toHaveBeenCalledWith({ ideaId: "idea_2", request: expect.anything() });
   });
 
-  it("an idea whose project left bb asks where to go", () => {
+  it("an idea whose project left bb opens the composer on its default project", () => {
     const { slot } = start({ idea: idea("idea_3", "Vanished", "proj_gone") });
-    expect(slot.getByText(/no longer in bb/)).toBeTruthy();
-    expect(slot.queryByTestId("bb-new-thread-composer")).toBeNull();
+    expect(composer(slot).dataset.defaultProjectId).toBe(""); // the fake shows no seed as ""
   });
 
   it("a started idea offers its thread instead of a second launch", () => {
