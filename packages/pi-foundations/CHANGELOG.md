@@ -2,8 +2,12 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6ba5f77b02f5787c9c080d78f6a2b02da99b7ee4 -->
+<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
 
+- 2026-11-28: feat\(pi-foundations\): add the task-links contract ([e12e890](https://github.com/zacheryph/pi/commit/e12e890953ec334daab813cb113dd7cc7d9a3bc4))
+- 2026-11-27: feat\(pi-work,pi-subagent,pi-job\): show readable summaries instead of raw notifications for wake messages in bb ([32df7f6](https://github.com/zacheryph/pi/commit/32df7f62e3539a07640fbe9a6cb8211254177d7b))
+- 2026-11-27: feat\(pi-ask\)\!: remove the user\_notify tool ([5bd3851](https://github.com/zacheryph/pi/commit/5bd38517651146657d6eab07d49a5a69d7d00b67))
+- 2026-11-25: refactor\(pi-foundations\): show display sizes with pi-surface's formatBytes ([#211](https://github.com/zacheryph/pi/pull/211))
 - 2026-11-13: feat\(pi-foundations\): add userOutput, command text that reaches an RPC host ([#171](https://github.com/zacheryph/pi/pull/171))
 - 2026-11-12: feat\(pi-ask\): add user\_notify, a native alert that work waits on the user ([#165](https://github.com/zacheryph/pi/pull/165))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))

@@ -2,8 +2,10 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6ba5f77b02f5787c9c080d78f6a2b02da99b7ee4 -->
+<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
 
+- 2026-11-25: fix\(pi-scripted-model\): refresh the available models so extensions see the scripted provider on the first prompt ([#202](https://github.com/zacheryph/pi/pull/202))
+- 2026-11-25: tui-screenshot: draw Nerd Font icons, capture served pages, quiet startup ([#209](https://github.com/zacheryph/pi/pull/209))
 - 2026-11-14: feat\(pi-todo\): write todo changes into the transcript instead of a per-request card ([#174](https://github.com/zacheryph/pi/pull/174))
 - 2026-11-13: feat\(pi-subagent\): offer agents as models, agent/&lt;name\> ([#169](https://github.com/zacheryph/pi/pull/169))
 - 2026-11-13: feat\(pi-foundations\): add userOutput, command text that reaches an RPC host ([#171](https://github.com/zacheryph/pi/pull/171))

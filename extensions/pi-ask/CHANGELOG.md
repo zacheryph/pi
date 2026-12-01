@@ -2,8 +2,10 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
 
+- 2026-11-27: feat\(pi-ask\)\!: remove the user\_notify tool ([5bd3851](https://github.com/zacheryph/pi/commit/5bd38517651146657d6eab07d49a5a69d7d00b67))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-ask\): own open questionnaires and publish them as the ask.questions form ([#190](https://github.com/zacheryph/pi/pull/190))
 - 2026-11-13: feat\(pi-ask\): answer questionnaires through the ask.answer action ([#172](https://github.com/zacheryph/pi/pull/172))
 - 2026-11-12: feat\(pi-ask\): add user\_notify, a native alert that work waits on the user ([#165](https://github.com/zacheryph/pi/pull/165))
