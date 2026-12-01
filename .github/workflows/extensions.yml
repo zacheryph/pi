@@ -71,6 +71,24 @@ jobs:
       - run: npm run check
       - run: node --test scripts/*.test.mjs
 
+  commit-subjects:
+    name: Check commit subjects
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Every commit is type(scope) description
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/commit-subject.mjs --range "$BASE_SHA..$HEAD_SHA"
+
   verify-bundle:
     name: Verify bundle
     needs: select-extensions

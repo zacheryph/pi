@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { foreignToolProblem } from "./tool-guard.mjs";
+import { commitSubjectProblem, foreignToolProblem } from "./tool-guard.mjs";
 
 const blocked = (command) => foreignToolProblem(command) !== undefined;
 
@@ -67,6 +67,12 @@ void test("as a Claude Code hook it exits 2 with the reason, or 0", () => {
   assert.equal(denied.status, 2);
   assert.match(denied.stderr, /it uses oxfmt/);
 
+  const commit = run(
+    JSON.stringify({ tool_name: "Bash", tool_input: { command: 'git commit -m "Add x"' } }),
+  );
+  assert.equal(commit.status, 2);
+  assert.match(commit.stderr, /type\(scope\): description/);
+
   const allowed = run(
     JSON.stringify({ tool_name: "Bash", tool_input: { command: "npm run fix" } }),
   );
@@ -74,4 +80,34 @@ void test("as a Claude Code hook it exits 2 with the reason, or 0", () => {
   assert.equal(allowed.stderr, "");
 
   assert.equal(run("not json").status, 0);
+});
+
+void test("git commit -m with a subject that has no type is blocked", () => {
+  for (const command of [
+    'git commit -m "Add worktrees"',
+    "git -c commit.gpgsign=false commit -m 'Add worktrees'",
+    'git commit -am "Add worktrees"',
+    'git commit -m"Add worktrees"',
+    'git commit --message="Add worktrees"',
+    "git add . && git -c commit.gpgsign=false commit -m \"$(cat <<'EOF'\nAdd worktrees\n\nBody.\nEOF\n)\" && git push",
+  ]) {
+    assert.match(commitSubjectProblem(command) ?? "", /^Blocked: Start the subject/, command);
+  }
+  assert.match(commitSubjectProblem('git commit -m "wip: x"') ?? "", /type\(scope\): description/);
+});
+
+void test("typed subjects, unknown messages and other commands pass the commit check", () => {
+  for (const command of [
+    'git commit -m "feat(pi-git): add worktrees"',
+    "git -c commit.gpgsign=false commit -m 'docs: explain worktrees'",
+    "git -c commit.gpgsign=false commit -m \"$(cat <<'EOF'\nfix(pi-ui): stop flicker\n\nBody.\nEOF\n)\"",
+    'git commit -m "$MESSAGE"',
+    "git commit -F message.txt",
+    "git commit --amend --no-edit",
+    "git commit --fixup HEAD~1",
+    "echo \"git commit -m 'Add worktrees'\"",
+    "git log --grep commit",
+  ]) {
+    assert.equal(commitSubjectProblem(command), undefined, command);
+  }
 });

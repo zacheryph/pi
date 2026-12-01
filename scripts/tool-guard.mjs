@@ -3,12 +3,16 @@
 // not use. Oxfmt formats and Oxlint lints; Prettier, ESLint, Biome or dprint
 // rewrite files to a different style and leave unrelated diffs behind.
 //
+// Also stops `git commit -m` with a subject that is not `type(scope): description`
+// (scripts/commit-subject.mjs), so the agent rewords it before the commit exists.
+//
 // Shared by the Claude Code PreToolUse hook (.claude/settings.json runs this
 // file) and the project-local Pi extension (.pi/extensions/tool-guard.ts).
 
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { messageSubject, subjectHelp, subjectProblem } from "./commit-subject.mjs";
 
 /** Tools this repository does not use, and what to run instead. */
 const FOREIGN_TOOLS = {
@@ -117,6 +121,65 @@ function problemMessage(tool) {
   ].join("\n");
 }
 
+/** `git [-c key=value | --flag]… commit`, with `commit` as the subcommand rather than a config key. */
+const GIT_COMMIT = /\bgit(?:\s+-[cC]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit(?=\s|$)/;
+/** Where a message value starts: `-m`, `-am`, `-m"…"`, `--message …`, `--message=…`. */
+const MESSAGE_FLAG = /(?:^|\s)(?:-[a-zA-Z]*m|--message(?==|\s))[=\s]*/;
+/** `"$(cat <<'EOF' … EOF )"`, the usual way to pass a multi-line message. */
+const HEREDOC_VALUE = /^"\$\(\s*cat\s+<<-?\s*(["']?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2\s*\)"/;
+
+/**
+ * The literal value of the shell word at the start of `text`, or undefined when
+ * it is built from variables or command substitution and so is not known here.
+ */
+function shellWord(text) {
+  const heredoc = HEREDOC_VALUE.exec(text);
+  if (heredoc) return heredoc[3];
+  if (text.startsWith("'")) {
+    const end = text.indexOf("'", 1);
+    return end === -1 ? undefined : text.slice(1, end);
+  }
+  if (text.startsWith('"')) {
+    const match = /^"((?:\\.|[^"\\])*)"/.exec(text);
+    if (!match || /(?<!\\)[$`]/.test(match[1])) return undefined;
+    return match[1].replace(/\\([\\"$`])/g, "$1");
+  }
+  const bare = /^[^\s;&|()<>'"$`]+/.exec(text);
+  return bare?.[0];
+}
+
+/**
+ * Why a `git commit -m` command's subject does not follow `type(scope):
+ * description`, or undefined when it does, the command is not a commit, or its
+ * message is not written out literally (the commit-msg hook and CI catch those).
+ * @param {string} command
+ * @returns {string | undefined}
+ */
+export function commitSubjectProblem(command) {
+  if (!GIT_COMMIT.test(stripLiterals(command))) return undefined;
+  const commit = GIT_COMMIT.exec(command);
+  if (!commit) return undefined;
+  const rest = command.slice(commit.index + commit[0].length);
+  if (/(?:^|\s)--(?:fixup|squash)\b/.test(rest)) return undefined;
+  const flag = MESSAGE_FLAG.exec(rest);
+  if (!flag) return undefined;
+  const message = shellWord(rest.slice(flag.index + flag[0].length));
+  if (message === undefined) return undefined;
+  const problem = subjectProblem(messageSubject(message));
+  if (!problem) return undefined;
+  return `Blocked: ${problem}\n\n${subjectHelp()}`;
+}
+
+/**
+ * Why a shell command must not run here, or undefined when it may: a foreign
+ * formatter or linter, or a commit whose subject has no type.
+ * @param {string} command
+ * @returns {string | undefined}
+ */
+export function commandProblem(command) {
+  return foreignToolProblem(command) ?? commitSubjectProblem(command);
+}
+
 /** Claude Code PreToolUse hook: exit 2 blocks the call and shows stderr to the model. */
 function runHook() {
   let input;
@@ -127,7 +190,7 @@ function runHook() {
   }
   const command = input?.tool_input?.command;
   if (typeof command !== "string") return 0;
-  const problem = foreignToolProblem(command);
+  const problem = commandProblem(command);
   if (!problem) return 0;
   process.stderr.write(`${problem}\n`);
   return 2;
