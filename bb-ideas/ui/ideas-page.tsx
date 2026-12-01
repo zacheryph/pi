@@ -167,9 +167,15 @@ function IdeaActions({
     );
   if (!projects) return null;
   return (
-    <Button size="sm" variant="outline" onClick={() => onStart?.(idea)}>
-      {hasLiveProject(idea, projects) ? "Start Thread" : "Choose Project…"}
-    </Button>
+    <span className="flex gap-2">
+      <Button size="sm" variant="ghost" onClick={() => onArchive?.(idea)}>
+        <Icon name="Archive" aria-hidden />
+        Archive
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => onStart?.(idea)}>
+        {hasLiveProject(idea, projects) ? "Start Thread" : "Choose Project…"}
+      </Button>
+    </span>
   );
 }
 
@@ -215,7 +221,7 @@ export function ArchivedList({
   if (!ideas.length)
     return (
       <p className="text-sm text-muted-foreground">
-        No archived ideas. A started idea moves here when you archive it or bb archives its thread.
+        No archived ideas. An idea moves here when you archive it, or when bb archives its thread.
       </p>
     );
   return (
@@ -246,17 +252,22 @@ export function ArchivedList({
                 <Icon name="ArchiveRestore" aria-hidden />
               </Button>
             </span>
-            <span title="Open Thread" className="flex">
-              <Button
-                size="icon"
-                variant="ghost"
-                className="size-7"
-                aria-label="Open Thread"
-                onClick={() => onOpenThread?.(idea)}
-              >
-                <Icon name="ArrowUpRight" aria-hidden />
-              </Button>
-            </span>
+            {idea.threadId ? (
+              <span title="Open Thread" className="flex">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-7"
+                  aria-label="Open Thread"
+                  onClick={() => onOpenThread?.(idea)}
+                >
+                  <Icon name="ArrowUpRight" aria-hidden />
+                </Button>
+              </span>
+            ) : (
+              // Never started: no thread to open; keep the columns lined up.
+              <span className="size-7 shrink-0" aria-hidden />
+            )}
           </li>
         ))}
       </ul>
@@ -305,13 +316,13 @@ function Tabs({
   counts: { notStarted?: number; started?: number; archived?: number };
   onSelect: (tab: Tab) => void;
 }) {
-  const tab = (id: Tab, label: string, count: number | undefined) => (
+  const tab = (id: Tab, label: string, count: number | undefined, end = false) => (
     <button
       type="button"
       role="tab"
       aria-selected={current === id}
       onClick={() => onSelect(id)}
-      className="-mb-px border-b-2 border-transparent px-1 pb-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-selected:border-foreground aria-selected:text-foreground"
+      className={`${end ? "ml-auto " : ""}-mb-px border-b-2 border-transparent px-1 pb-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-selected:border-foreground aria-selected:text-foreground`}
     >
       {label}
       {count === undefined ? null : <span className="ml-1.5 text-muted-foreground">{count}</span>}
@@ -321,7 +332,7 @@ function Tabs({
     <div role="tablist" aria-label="Ideas" className="flex gap-4 border-b border-border">
       {tab("not-started", "Not Started", counts.notStarted)}
       {tab("started", "Started", counts.started)}
-      {tab("archived", "Archived", counts.archived)}
+      {tab("archived", "Archived", counts.archived, true)}
     </div>
   );
 }
