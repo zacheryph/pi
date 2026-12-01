@@ -6,6 +6,10 @@
 // navigates. Every thread carries `{ ideaId }` as this plugin's metadata, which
 // is how a launch interrupted after bb created the thread is recovered: from the
 // `thread.created` event, from a lookup when spawn fails, and at load.
+//
+// A started idea leaves Started when the user archives it or when bb archives or
+// deletes its thread: from the event, and at load for threads archived while
+// the plugin was not running.
 import { experimental_PluginRpcRefusal, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { IDEAS_TAG, rpcContract, STALE_LAUNCH_MS, type ProjectChoice } from "./contract.ts";
 import { ideaStore } from "./store.ts";
@@ -75,8 +79,19 @@ export function createPlugin(options: PluginOptions = {}) {
       if (ideaId && store.recordThread(ideaId, thread.id)) changed();
     });
 
+    const followThread = ({ thread }: { thread: { id: string } }) => {
+      if (store.archiveByThread(thread.id)) changed();
+    };
+    bb.events.on("thread.archived", followThread);
+    bb.events.on("thread.deleted", followThread);
+
     bb.rpc.register(rpcContract, {
-      ideas: () => ({ notStarted: store.notStarted(), started: store.started() }),
+      ideas: () => ({
+        notStarted: store.notStarted(),
+        started: store.started(),
+        archivedCount: store.archivedCount(),
+      }),
+      archived: ({ limit }) => ({ ideas: store.archived(limit) }),
       projects: async () => {
         const projects = await allProjects();
         return {
@@ -137,6 +152,18 @@ export function createPlugin(options: PluginOptions = {}) {
         changed();
         return { threadId };
       },
+      archive: ({ ideaId }) => {
+        const idea = store.get(ideaId);
+        if (!idea) throw refusal("not_found", "This idea no longer exists.");
+        if (!idea.threadId) throw refusal("conflict", "Only a started idea can be archived.");
+        if (store.archive(ideaId)) changed();
+        return {};
+      },
+      restore: ({ ideaId }) => {
+        if (!store.get(ideaId)) throw refusal("not_found", "This idea no longer exists.");
+        if (store.restore(ideaId)) changed();
+        return {};
+      },
     });
 
     // A reload or crash mid-launch leaves a claim with no thread: settle it now.
@@ -151,6 +178,24 @@ export function createPlugin(options: PluginOptions = {}) {
         }
       } catch (error) {
         bb.log.warn(`could not check interrupted idea launches: ${String(error)}`);
+      }
+    }
+
+    // Threads bb archived while the plugin was not running take their ideas along.
+    if (store.started().length) {
+      try {
+        const archived = await bb.sdk.threads.list({
+          originPluginId: bb.pluginId,
+          archived: true,
+          includeHidden: true,
+          limit: RECOVERY_WINDOW,
+        });
+        let any = false;
+        for (const thread of archived)
+          if (thread.archivedAt !== null) any = store.archiveByThread(thread.id) || any;
+        if (any) changed();
+      } catch (error) {
+        bb.log.warn(`could not check for archived idea threads: ${String(error)}`);
       }
     }
   };

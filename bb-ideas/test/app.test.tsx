@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { STALE_LAUNCH_MS, type Idea, type ProjectChoice } from "../contract.ts";
 import { CaptureForm, CaptureOverlay } from "../ui/capture.tsx";
 import { captureCommands, captureState } from "../ui/capture-state.ts";
-import { IdeaList, parseSubPath, projectLabel, startPath } from "../ui/ideas-page.tsx";
+import {
+  ArchivedList,
+  IdeaList,
+  parseSubPath,
+  projectLabel,
+  startPath,
+} from "../ui/ideas-page.tsx";
 import { draftKeyFor, StartIdea, type StartIdeaProps } from "../ui/start-idea.tsx";
 
 // bb's composer keeps its draft when onSubmit rejects and clears it when it
@@ -59,6 +65,7 @@ const idea = (
   startedAt: null,
   starting: false,
   claimedAt: null,
+  archivedAt: null,
   ...more,
 });
 
@@ -266,6 +273,7 @@ describe("ideas page", () => {
   it("reads its view from the panel's subPath", () => {
     expect(parseSubPath("")).toEqual({ view: "not-started" });
     expect(parseSubPath("started")).toEqual({ view: "started" });
+    expect(parseSubPath("archived")).toEqual({ view: "archived" });
     expect(parseSubPath(startPath("idea_1"))).toEqual({ view: "start", ideaId: "idea_1" });
     expect(parseSubPath("start/idea%201")).toEqual({ view: "start", ideaId: "idea 1" });
   });
@@ -329,15 +337,57 @@ describe("ideas page", () => {
     expect(onCheckAgain).toHaveBeenCalledWith(starting);
   });
 
-  it("Started lists ideas with Open Thread", () => {
+  it("Started lists ideas with Archive and Open Thread", () => {
     const onOpenThread = vi.fn();
+    const onArchive = vi.fn();
     const started = idea("idea_1", "Done", "proj_pi", { threadId: "thr_1", startedAt: 2 });
     render(
-      <IdeaList kind="started" ideas={[started]} projects={PROJECTS} onOpenThread={onOpenThread} />,
+      <IdeaList
+        kind="started"
+        ideas={[started]}
+        projects={PROJECTS}
+        onOpenThread={onOpenThread}
+        onArchive={onArchive}
+      />,
     );
     expect(screen.getByRole("list", { name: "Started" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open Thread" }));
     expect(onOpenThread).toHaveBeenCalledWith(started);
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(onArchive).toHaveBeenCalledWith(started);
+  });
+
+  it("Archived shows one line per idea, with Show More while there are more", () => {
+    const onShowMore = vi.fn();
+    const onRestore = vi.fn();
+    const archivedAt = new Date(2026, 10, 30).getTime();
+    const ideas = Array.from({ length: 10 }, (_, n) =>
+      idea(`idea_${n}`, `Idea ${n}`, "proj_pi", { threadId: `thr_${n}`, archivedAt }),
+    );
+    const { rerender } = render(
+      <ArchivedList
+        ideas={ideas}
+        total={12}
+        projects={PROJECTS}
+        onShowMore={onShowMore}
+        onRestore={onRestore}
+        now={archivedAt}
+      />,
+    );
+    const rows = screen.getByRole("list", { name: "Archived" }).querySelectorAll("li");
+    expect(rows).toHaveLength(10);
+    expect(rows[0]!.textContent).toContain("Idea 0");
+    expect(rows[0]!.textContent).toContain("Nov 30");
+    expect(screen.getByText("10 of 12")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show More" }));
+    expect(onShowMore).toHaveBeenCalled();
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: "Restore" }));
+    expect(onRestore).toHaveBeenCalledWith(ideas[1]);
+
+    rerender(<ArchivedList ideas={ideas} total={10} projects={PROJECTS} now={archivedAt} />);
+    expect(screen.queryByRole("button", { name: "Show More" })).toBeNull();
+    rerender(<ArchivedList ideas={[]} total={0} projects={PROJECTS} />);
+    expect(screen.getByText(/No archived ideas/)).toBeTruthy();
   });
 
   it("says how to capture when there are no ideas", () => {

@@ -19,7 +19,12 @@ export interface Idea {
   starting: boolean;
   /** When the launch in progress began, while `starting`. */
   claimedAt: number | null;
+  /** When it left Started, by hand or because bb archived its thread. */
+  archivedAt: number | null;
 }
+
+/** How many archived ideas the Archived tab shows at a time. */
+export const ARCHIVED_PAGE = 10;
 
 /** How long a launch may run before the page offers to check on it. */
 export const STALE_LAUNCH_MS = 2 * 60_000;
@@ -40,13 +45,23 @@ export const IDEAS_TAG = "ideas";
 export const PROJECTS_TAG = "projects";
 
 export const rpcContract = defineRpcContract({
-  /** Ideas not yet started, newest first, and started ideas, last started first. */
+  /**
+   * Ideas not yet started, newest first; started ideas not archived, last
+   * started first; and how many are archived.
+   */
   ideas: {
     input: z.null(),
     output: z.object({
       notStarted: z.array(z.custom<Idea>()),
       started: z.array(z.custom<Idea>()),
+      archivedCount: z.number(),
     }),
+    tags: () => [IDEAS_TAG],
+  },
+  /** The newest `limit` archived ideas, last archived first. */
+  archived: {
+    input: z.object({ limit: z.number().int().min(1).max(1000) }).strict(),
+    output: z.object({ ideas: z.array(z.custom<Idea>()) }),
     tags: () => [IDEAS_TAG],
   },
   /**
@@ -90,5 +105,15 @@ export const rpcContract = defineRpcContract({
   recover: {
     input: z.object({ ideaId: id }).strict(),
     output: z.object({ threadId: z.string().nullable() }),
+  },
+  /** Moves a started idea to Archived. Refused with `conflict` when it has no thread. */
+  archive: {
+    input: z.object({ ideaId: id }).strict(),
+    output: z.object({}),
+  },
+  /** Moves an archived idea back to Started. */
+  restore: {
+    input: z.object({ ideaId: id }).strict(),
+    output: z.object({}),
   },
 });
