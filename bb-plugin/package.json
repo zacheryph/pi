@@ -10,7 +10,7 @@
   },
   "bb": {
     "name": "Pi surface [Experimental]",
-    "description": "Shows Pi sessions running the pi-personal bundle (with its pi-bb extension) in bb: todos and subagents above the composer, stash, worktrees and pull requests in the thread context, a session tab, row badges and a page of every connected session.",
+    "description": "Shows Pi sessions running the pi-personal bundle (with its pi-bb extension) in bb: todos and subagents above the composer, stash, worktrees and pull requests in the thread context, session tabs, row badges and an Attention page.",
     "branding": {
       "icon": "Layers"
     },

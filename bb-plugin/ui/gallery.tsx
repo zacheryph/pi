@@ -1,4 +1,4 @@
-// /plugins/pi-surface/sessions/gallery: the slot components that bb shows only
+// /plugins/pi-surface/attention/gallery: the slot components that bb shows only
 // behind experiments or a pending interaction, drawn on the plugin's own page
 // from a fixture session, for docs/bb/ui-slots.md. Not linked from anywhere.
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { openQuestionnaires, sessionModel } from "../views.ts";
 import { QuestionnaireForm } from "./questionnaire.tsx";
 import { useSession, useSessions } from "./session.ts";
-import { RowBadge, useSessionsByThread } from "./sessions.tsx";
+import { RowBadge, useSessionsByThread } from "./row-badge.tsx";
 import { AttentionCardSection } from "./attention.tsx";
 import { GitCardSection, StashCardRow } from "./thread-context.tsx";
 

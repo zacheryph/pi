@@ -61,7 +61,7 @@ for a thread whose Pi session is connected. Remove the plugin with
 | Composer popup                      | `experimental_popups` + `app.composer.experimental_registerCommand` | Stash picker (Mod+Shift+S, or the + menu); agent profile switch, pi-subagent's `/subagent:switch` (the + menu or the palette)                                 |
 | Thread tabs                         | `app.slots.experimental_tab({ context: { kind: "thread" } })`       | **Pi**: the session, tasks, subagents, activity; **Pi Git**: pull requests, worktrees, stash. Details on demand, expand or collapse a section's items at once |
 | Thread row metadata                 | `app.slots.experimental_threadRowMetadata`                          | Attention dot, open-question and running-subagent badge                                                                                                       |
-| Sidebar navigation                  | `app.slots.navPanel` with `experimental_useBadge`                   | **Attention** page (badged) of what needs you; **Pi sessions** page                                                                                           |
+| Sidebar navigation                  | `app.slots.navPanel` with `experimental_useBadge`                   | **Attention** page (badged) of what needs you                                                                                                                 |
 | Pending interaction                 | `app.slots.pendingInteraction` + `bb.ui.requestInput`               | pi-ask's open questionnaire as one form                                                                                                                       |
 
 Every slot renders nothing for a thread without a session.
@@ -89,11 +89,11 @@ lists the items of the `git.worktrees` and `git.prs` explorers' first tabs
 
 Everything else is read from structured views (`views.ts`), never from display
 text: the header, activity and usage from `system.session` (pi-system-insights);
-the context row, row badge and sessions page from the `todo.summary`,
+the context row and row badge from the `todo.summary`,
 `subagent.summary` (with the main agent's profile) and `stash.summary` counts;
 open questions from the session's form views (`ask.questions`). Each reader
 tolerates a missing or failed view, a missing `system.session` included.
-`/plugins/pi-surface/sessions/gallery` (not linked) draws the components that
+`/plugins/pi-surface/attention/gallery` (not linked) draws the components that
 bb shows only behind experiments, for the docs.
 
 ## How it works

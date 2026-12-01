@@ -26,7 +26,7 @@ Pi sessions and takes these crops; images 1, 2 and 6 were last made with it.
 - **Live** images were captured from the bb web UI on loopback with headless
   Chromium, on a real thread page with the plugin installed.
 - **Gallery** images come from the plugin's unlinked page
-  `/plugins/pi-surface/sessions/gallery`, which bb renders with the same
+  `/plugins/pi-surface/attention/gallery`, which bb renders with the same
   components, bb's host components and theme. They stand in for slots that bb
   hides behind experiments or that only appear during a live interaction. The
   surrounding frame (card border, row title) is drawn by the gallery, not by bb.
@@ -276,11 +276,11 @@ Rows → Metadata; both are off by default and were off here. Keep items to an
 icon and a few characters; a click opens the thread. The thread title in the
 image is drawn by the gallery.
 
-## 8. Sidebar: the Attention and Pi sessions pages
+## 8. Sidebar: the Attention page
 
 `app.slots.navPanel({ id, title, icon, path, component, experimental_useBadge })`
 adds a destination to the sidebar navigation and owns its route under
-`/plugins/pi-surface/`. We add two.
+`/plugins/pi-surface/`. We add Attention.
 
 **Attention** (`/plugins/pi-surface/attention`) lists what needs the user in
 every session the plugin knows, live, saved and fixture, from one `attention`
@@ -306,13 +306,6 @@ every row and owed item: critical while anything blocks, warning otherwise.
 ![Attention page](../images/bb/attention-page.png)
 
 ![Attention navigation entry with its badge](../images/bb/attention-nav.png)
-
-**Pi sessions** (`/plugins/pi-surface/sessions`) lists every connected Pi session
-(name, profile, status, task counts, running subagents, waiting question, active
-task, all read from its views) and opens its thread on click. It has no badge:
-waiting sessions are counted on Attention.
-
-![Pi sessions page](../images/bb/sessions-page.png)
 
 Limits: `experimental_sidebarNavigation` would draw the whole navigation, but
 it is exclusive (it replaces bb's Rail or Top list), so a plugin that only adds
