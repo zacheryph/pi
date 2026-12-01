@@ -76,7 +76,7 @@ void test("--base checks every non-merge commit on the branch", (t) => {
 
   const good = run();
   assert.equal(good.status, 0, good.stderr);
-  assert.match(good.stdout, /1 commit subject follow/);
+  assert.match(good.stdout, /1 commit subject follows/);
 
   commit("Add worktrees");
   const bad = run();

@@ -138,7 +138,7 @@ function main(argv) {
     .filter((commit) => commit.problem);
   if (!failures.length) {
     console.log(
-      `${commits.length} commit subject${commits.length === 1 ? "" : "s"} follow type(scope): description.`,
+      `${commits.length} commit subject${commits.length === 1 ? " follows" : "s follow"} type(scope): description.`,
     );
     return 0;
   }
