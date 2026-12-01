@@ -4,7 +4,6 @@ Changes recorded automatically from Git history, newest first.
 
 <!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
 
-- 2026-11-17: docs\(pi-dashboard\): describe the views-only dashboard and protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-dashboard\): render session views on the page with one renderer per kind ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-dashboard\): report surface views to the hub over protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-15: refactor\(pi-dashboard\): leave view models out of the dashboard snapshot ([#182](https://github.com/zacheryph/pi/pull/182))
@@ -22,10 +21,6 @@ Changes recorded automatically from Git history, newest first.
 - 2026-11-10: Provide a managed work host for each child ([#121](https://github.com/zacheryph/pi/pull/121))
 - 2026-11-10: Replace steer and resume with subagent\_send ([#121](https://github.com/zacheryph/pi/pull/121))
 - 2026-11-10: Drop foreground and every blocking read ([#121](https://github.com/zacheryph/pi/pull/121))
-- 2026-11-08: test\(pi-dashboard\): share the session-list read ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add fakePi and build extension index harnesses on it ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add shared wait helpers and replace inline timer promises ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add pi-test-helpers with tempDir and use it for test temp directories ([#104](https://github.com/zacheryph/pi/pull/104))
 - 2026-11-05: feat\(pi-dashboard\): fold finished items, even columns, usage in a modal ([#89](https://github.com/zacheryph/pi/pull/89))
 - 2026-11-04: fix\(pi-dashboard\): count open and failing PRs over every PR, not the capped list ([#70](https://github.com/zacheryph/pi/pull/70))
 - 2026-11-04: feat\(pi-dashboard\): show pi-git's pull requests and worktrees ([#70](https://github.com/zacheryph/pi/pull/70))
