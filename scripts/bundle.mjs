@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { BB_PLUGINS } from "./bb-plugins.mjs";
 import { repositoryRoot } from "./workspaces.mjs";
 
 function piEntry(root) {
@@ -19,19 +20,24 @@ const rootDependencies = (root) => ({
 });
 
 // `ci` installs exactly what the lockfile says and never writes it; `install` re-tags
-// entries (dev to devOptional) and leaves bb-plugin/package-lock.json modified.
-const pluginDependencies = (root) => ({
+// entries (dev to devOptional) and leaves a plugin's package-lock.json modified.
+const pluginDependencies = (root, plugin) => ({
   file: "npm",
   args: ["ci", "--include=dev"],
-  cwd: join(root, "bb-plugin"),
+  cwd: join(root, plugin.dir),
 });
 
-/** Every dependency in the repository: the root workspaces and bb-plugin, which is not one. */
-export function dependencyCommands(root = repositoryRoot) {
-  return [rootDependencies(root), pluginDependencies(root)];
+/** Every dependency in the repository: the root workspaces and each bb plugin, which are not ones. */
+export function dependencyCommands(root = repositoryRoot, plugins = BB_PLUGINS) {
+  return [rootDependencies(root), ...plugins.map((plugin) => pluginDependencies(root, plugin))];
 }
 
-export function installCommands(target, root = repositoryRoot, node = process.execPath) {
+export function installCommands(
+  target,
+  root = repositoryRoot,
+  node = process.execPath,
+  plugins = BB_PLUGINS,
+) {
   if (!["pi", "bb"].includes(target)) throw new Error("Expected install target pi or bb");
   const commands = [
     rootDependencies(root),
@@ -39,11 +45,12 @@ export function installCommands(target, root = repositoryRoot, node = process.ex
     { file: node, args: () => [piEntry(root), "install", root], cwd: root },
   ];
   if (target === "bb")
-    commands.push(pluginDependencies(root), {
-      file: "bb",
-      args: ["plugin", "install", join(root, "bb-plugin"), "--yes"],
-      cwd: root,
-    });
+    for (const plugin of plugins)
+      commands.push(pluginDependencies(root, plugin), {
+        file: "bb",
+        args: ["plugin", "install", join(root, plugin.dir), "--yes"],
+        cwd: root,
+      });
   return commands;
 }
 
@@ -55,8 +62,8 @@ function run(command) {
   if (result.status !== 0) throw new Error(`${command.file} exited with status ${result.status}`);
 }
 
-export function installBundle(target, root = repositoryRoot) {
-  for (const command of installCommands(target, root)) run(command);
+export function installBundle(target, root = repositoryRoot, plugins = BB_PLUGINS) {
+  for (const command of installCommands(target, root, process.execPath, plugins)) run(command);
 }
 
 export function installDependencies(root = repositoryRoot) {
@@ -68,7 +75,7 @@ export function main(argv) {
   if (action === "deps") {
     if (args.length) throw new Error("deps takes no arguments");
     installDependencies();
-    console.log("Installed the dependencies of the root workspaces and bb-plugin.");
+    console.log("Installed the dependencies of the root workspaces and the bb plugins.");
     return;
   }
   if (action === "setup:pi" || action === "setup:bb") {

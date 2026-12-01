@@ -3,15 +3,18 @@ import { existsSync, readdirSync } from "node:fs";
 import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { BB_PLUGINS } from "./bb-plugins.mjs";
 import { selectExtensions } from "./select-test-extensions.mjs";
 import { testCommands } from "./test-workspaces.mjs";
 import { readWorkspaces, repositoryRoot } from "./workspaces.mjs";
 
 const usage = "Usage: npm run precommit -- [--base <ref>] [--all] [--dry-run]";
 
-/** bb-plugin builds against pi-surface through a file: dependency. */
-const BB_PLUGIN = "bb-plugin";
-const BB_PLUGIN_INPUTS = [`${BB_PLUGIN}/`, "packages/pi-surface/"];
+/** A bb plugin's own files and the packages it builds against through file: dependencies. */
+const pluginInputs = (plugin) => [
+  `${plugin.dir}/`,
+  ...plugin.reaches.map((name) => `packages/${name}/`),
+];
 
 /** @returns {{ base?: string, all: boolean, dryRun: boolean }} */
 export function parseArgs(argv) {
@@ -33,12 +36,18 @@ export function parseArgs(argv) {
  * The checks CI would run for these changed paths, as commands to run from the
  * repository root: `check` and the script tests always, then the selected
  * workspaces' tests, `verify:bundle` whenever any workspace is selected, and
- * bb-plugin's own type check and tests when it or pi-surface changed.
+ * each bb plugin's own type check and tests when it or a package it reaches changed.
  *
- * @param {{ workspaces: ReturnType<typeof readWorkspaces>, changed: string[], all?: boolean, root?: string }} input
- * @returns {Array<{ label: string, cwd: string, command: { npm: string[] } | { node: string[] } }>}
+ * @param {{ workspaces: ReturnType<typeof readWorkspaces>, changed: string[], all?: boolean, root?: string, plugins?: readonly import("./bb-plugins.mjs").BbPlugin[] }} input
+ * @returns {Array<{ label: string, cwd: string, command: { npm: string[] } | { node: string[] }, plugin?: string }>}
  */
-export function precommitPlan({ workspaces, changed, all = false, root = repositoryRoot }) {
+export function precommitPlan({
+  workspaces,
+  changed,
+  all = false,
+  root = repositoryRoot,
+  plugins = BB_PLUGINS,
+}) {
   const steps = [
     { label: "npm run check", cwd: root, command: { npm: ["run", "check"] } },
     {
@@ -70,11 +79,18 @@ export function precommitPlan({ workspaces, changed, all = false, root = reposit
       command: { npm: ["run", "verify:bundle"] },
     });
   }
-  if (all || changed.some((path) => BB_PLUGIN_INPUTS.some((prefix) => path.startsWith(prefix)))) {
-    const cwd = join(root, BB_PLUGIN);
+  for (const plugin of plugins) {
+    const inputs = pluginInputs(plugin);
+    if (!all && !changed.some((path) => inputs.some((prefix) => path.startsWith(prefix)))) continue;
+    const cwd = join(root, plugin.dir);
     steps.push(
-      { label: "bb-plugin: npm run typecheck", cwd, command: { npm: ["run", "typecheck"] } },
-      { label: "bb-plugin: npm test", cwd, command: { npm: ["test"] } },
+      {
+        label: `${plugin.dir}: npm run typecheck`,
+        cwd,
+        command: { npm: ["run", "typecheck"] },
+        plugin: plugin.dir,
+      },
+      { label: `${plugin.dir}: npm test`, cwd, command: { npm: ["test"] }, plugin: plugin.dir },
     );
   }
   return steps;
@@ -168,8 +184,8 @@ function main() {
   const results = [];
   for (const step of steps) {
     console.log(`\n▶ ${step.label}`);
-    if (step.cwd.endsWith(BB_PLUGIN) && !existsSync(join(step.cwd, "node_modules"))) {
-      console.error("bb-plugin/node_modules is missing: run `npm run deps` first.");
+    if (step.plugin && !existsSync(join(step.cwd, "node_modules"))) {
+      console.error(`${step.plugin}/node_modules is missing: run \`npm run deps\` first.`);
       results.push({ step, ok: false, ms: 0 });
       continue;
     }

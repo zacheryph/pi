@@ -226,3 +226,25 @@ void test("the dashboard hub loads only its own modules, pi-surface and Node bui
   });
   assert.deepEqual(dashboard(dependency), ["hub imports zod from outside the repository"]);
 });
+
+void test("each bb plugin reaches only the packages it lists", (t) => {
+  const plugins = [
+    { dir: "bb-plugin", reaches: ["pi-surface"] },
+    { dir: "bb-other", reaches: [] },
+  ];
+  const within = fixture(t, {
+    "bb-other/package.json": { name: "bb-other", dependencies: { zod: "^4.0.0" } },
+    "bb-other/app.tsx": 'import { z } from "zod";\nimport { cn } from "@/lib/utils";\n',
+    "bb-other/lib/utils.ts": "export const cn = 1;\n",
+    "bb-other/test/app.test.ts": 'import type { Tone } from "pi-surface/model";\n',
+  });
+  assert.deepEqual(boundaryProblems(within, plugins), []);
+  const reaching = fixture(t, {
+    "bb-other/package.json": { name: "bb-other", dependencies: { "pi-surface": "file:../x" } },
+    "bb-other/app.tsx": 'export type { Tone } from "pi-surface/model";\n',
+  });
+  assert.deepEqual(boundaryProblems(reaching, plugins), [
+    "bb-other/package.json: dependencies names pi-surface, not no repository package",
+    "bb-other reaches packages/pi-surface/src/model.ts",
+  ]);
+});
