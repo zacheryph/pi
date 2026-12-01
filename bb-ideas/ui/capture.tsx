@@ -87,7 +87,7 @@ export function CaptureForm({ initialProjectId, projects, onSave, onCancel }: Ca
           onChange={(event) => setProject(event.target.value)}
           className="h-9 min-w-0 flex-1 rounded-md border border-input bg-transparent px-2 text-sm font-normal focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 sm:max-w-64"
         >
-          <option value={NO_PROJECT}>No project</option>
+          <option value={NO_PROJECT}>No Project</option>
           {projects?.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
@@ -141,7 +141,7 @@ export function CaptureOverlay({ state }: { state: CaptureState }) {
   return (
     <Dialog open={request !== null} onOpenChange={(open) => (open ? undefined : state.close())}>
       <DialogContent className="sm:max-w-lg">
-        <DialogTitle>New idea</DialogTitle>
+        <DialogTitle>New Idea</DialogTitle>
         <DialogDescription className="sr-only">
           Save an idea to start a thread from later.
         </DialogDescription>
