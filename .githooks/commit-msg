@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rejects commit subjects that are not `type(scope): description`.
+# Enable once per clone with `npm run setup:hooks`.
+exec node "$(git rev-parse --show-toplevel)/scripts/commit-subject.mjs" "$1"

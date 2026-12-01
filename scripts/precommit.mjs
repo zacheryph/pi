@@ -34,17 +34,19 @@ export function parseArgs(argv) {
 
 /**
  * The checks CI would run for these changed paths, as commands to run from the
- * repository root: `check` and the script tests always, then the selected
+ * repository root: `check` and the script tests always, the subjects of the
+ * branch's commits since `base` when there is one, then the selected
  * workspaces' tests, `verify:bundle` whenever any workspace is selected, and
  * each bb plugin's own type check and tests when it or a package it reaches changed.
  *
- * @param {{ workspaces: ReturnType<typeof readWorkspaces>, changed: string[], all?: boolean, root?: string, plugins?: readonly import("./bb-plugins.mjs").BbPlugin[] }} input
+ * @param {{ workspaces: ReturnType<typeof readWorkspaces>, changed: string[], all?: boolean, base?: string, root?: string, plugins?: readonly import("./bb-plugins.mjs").BbPlugin[] }} input
  * @returns {Array<{ label: string, cwd: string, command: { npm: string[] } | { node: string[] }, plugin?: string }>}
  */
 export function precommitPlan({
   workspaces,
   changed,
   all = false,
+  base,
   root = repositoryRoot,
   plugins = BB_PLUGINS,
 }) {
@@ -56,6 +58,12 @@ export function precommitPlan({
       command: { node: ["--test", ...scriptTests(root)] },
     },
   ];
+  if (base)
+    steps.push({
+      label: "commit subjects",
+      cwd: root,
+      command: { node: [join("scripts", "commit-subject.mjs"), "--base", base] },
+    });
   const selectedPaths = new Set(
     selectExtensions(
       workspaces.map((ws) => ws.path),
@@ -161,7 +169,13 @@ function main() {
 
   let changed = [];
   let base;
-  if (!options.all) {
+  if (options.all) {
+    try {
+      base = options.base ?? defaultBase();
+    } catch {
+      // --all runs without a base; only the commit subject check needs one.
+    }
+  } else {
     try {
       base = options.base ?? defaultBase();
       changed = localChanges(base);
@@ -171,7 +185,7 @@ function main() {
       return;
     }
   }
-  const steps = precommitPlan({ workspaces: readWorkspaces(), changed, all: options.all });
+  const steps = precommitPlan({ workspaces: readWorkspaces(), changed, all: options.all, base });
 
   console.log(
     options.all

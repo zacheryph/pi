@@ -43,8 +43,31 @@ signing settings:
 git -c commit.gpgsign=false commit ...
 ```
 
-Keep commit subjects descriptive: each becomes a changelog entry for every
-workspace it touches.
+## Commit subjects
+
+Every commit subject is `type(scope): description`, and each becomes a
+changelog entry for every workspace it touches, so make the description say
+what changed:
+
+```text
+feat(pi-git): retire worktrees once their pull requests have merged
+fix(bb-plugin): keep the context row's inset when it wraps
+docs: explain the commit subject check in CONTRIBUTING.md
+```
+
+- **type**: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
+  `chore`, `style` or `revert`, in lowercase.
+- **scope**: the workspace or directory you changed, as its directory is named
+  (`pi-git`, `pi-surface`, `bb-plugin`, `bb-ideas`, `skills`, `scripts`);
+  several are comma-separated, and a change across the whole repository has
+  none. Add `!` before the colon for a breaking change.
+- **description**: lowercase, imperative, no trailing period.
+
+`scripts/commit-subject.mjs` checks this in `npm run precommit` (every commit
+since `origin/main`), in CI on pull requests, in the tool guard (it blocks
+`git commit -m` with a bad subject) and in an opt-in `commit-msg` hook
+(`npm run setup:hooks`). Reword a commit that fails with `git commit --amend`
+or `git rebase -i` before pushing.
 
 ## Pull requests
 

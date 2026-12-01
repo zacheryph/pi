@@ -104,6 +104,19 @@ void test("--all runs everything", () => {
   assert.ok(all.includes("tests: pi-job"));
 });
 
+void test("with a base, the branch's commit subjects are checked after the script tests", () => {
+  const steps = precommitPlan({ workspaces, changed: ["README.md"], base: "origin/main" });
+  assert.deepEqual(
+    steps.map((step) => step.label),
+    ["npm run check", "script tests", "commit subjects"],
+  );
+  assert.deepEqual(steps[2].command.node, [
+    join("scripts", "commit-subject.mjs"),
+    "--base",
+    "origin/main",
+  ]);
+});
+
 void test("script tests are listed explicitly, so no shell expands the glob", () => {
   const [, scripts] = precommitPlan({ workspaces, changed: [] });
   assert.equal(scripts.command.node[0], "--test");

@@ -33,6 +33,7 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── test/                 # bundle scenario tests (development only)
 ├── docs/                 # images, bb notes, plans and roadmaps
 ├── scripts/              # bundle, CI, changelog and check scripts
+├── .githooks/            # opt-in Git hooks (`npm run setup:hooks`): commit-msg
 └── .agents/skills/       # skills for working on this repository (not in the bundle)
 ```
 
@@ -120,9 +121,14 @@ Pushes to `main` test everything. Matrix selection is tested by
 `node --test scripts/select-test-extensions.test.mjs`. CI reads its Node.js
 version from `.nvmrc`.
 
+A `Check commit subjects` job runs on pull requests and fails when any commit
+in the pull request has a subject that is not `type(scope): description` (see
+[Commit subjects](#commit-subjects)).
+
 `npm run precommit` (`scripts/precommit.mjs`) uses the same selection locally.
 It compares with the merge base of `origin/main`, and counts commits, staged and
-unstaged edits and untracked files. It adds a bb plugin's type check and tests
+unstaged edits and untracked files. It also checks the subject of every commit
+on the branch since that merge base. It adds a bb plugin's type check and tests
 when the plugin or a package it reaches changed (`bb-plugin/`: `packages/pi-surface/`). Every step runs even after
 one fails, and a summary lists the results. `--dry-run` prints the plan,
 `--base <ref>` changes the comparison and `--all` runs everything.
@@ -153,6 +159,31 @@ a row to the root README's extension table and write the extension's README the
 way the others are written (see [AGENTS.md](AGENTS.md#readmes)). To show an
 extension's state in the dashboard and bb, use the
 [`surface-view`](.agents/skills/surface-view/SKILL.md) skill.
+
+## Commit subjects
+
+Commit subjects are `type(scope): description`, as in
+`feat(pi-git): retire worktrees once their pull requests have merged`. The
+types are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
+`chore`, `style` and `revert`; the optional scope names the workspace or
+directory changed (`pi-git`, `bb-plugin`, `skills`), several comma-separated,
+and `!` before the colon marks a breaking change. Subjects Git writes itself
+(`Merge …`, `Revert "…"`, `fixup! …`) pass as they are.
+
+[`scripts/commit-subject.mjs`](scripts/commit-subject.mjs) holds the rule, and
+four places run it:
+
+| Where                 | What it checks                                                     |
+| --------------------- | ------------------------------------------------------------------ |
+| `npm run precommit`   | every commit on the branch since the merge base with `origin/main` |
+| CI, on pull requests  | every commit in the pull request                                   |
+| the tool guard        | `git commit -m …` from Claude Code or Pi, before the commit exists |
+| the `commit-msg` hook | each commit, once enabled with `npm run setup:hooks` in a clone    |
+
+The tool guard checks only messages written out literally (a quoted string or a
+`$(cat <<'EOF' … EOF)` heredoc); `-F`, variables and editors go through the hook
+and CI. Run the check on its own with
+`node scripts/commit-subject.mjs --base origin/main`.
 
 ## Changelogs
 

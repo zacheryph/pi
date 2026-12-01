@@ -28,6 +28,7 @@
     "deps": "node scripts/bundle.mjs deps",
     "setup:pi": "node scripts/bundle.mjs setup:pi",
     "setup:bb": "node scripts/bundle.mjs setup:bb",
+    "setup:hooks": "git config core.hooksPath .githooks",
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "precommit": "node scripts/precommit.mjs",
     "fix": "npm run format && npm run lint:fix && npm run format",
