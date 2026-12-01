@@ -1,11 +1,12 @@
 /**
  * A task the agent sets waiting on the user is an attention item that takes a
- * reply (pi-todo's `todo.attention` through pi-surface to `/attention`), and
+ * reply (pi-todo's `todo.attention` through pi-surface to `/attention`), carries
+ * its whole message and loads the task's history through `todo.inspect`, and
  * the reply wakes the session once through pi-work's root host, even after a
  * resume in between. A reply to a wait that has changed is refused.
  */
 import { expect, it } from "vitest";
-import { dispatchAction, readView, type AttentionModel } from "#surface";
+import { dispatchAction, isAttentionItem, readView, type AttentionModel } from "#surface";
 import {
   customMessages,
   defineScenario,
@@ -15,6 +16,8 @@ import {
 } from "#test/support/session";
 
 const ASK = "Set QUEUE_MAX_ATTEMPTS in .env.staging: 5 or 8?";
+const WHY = "Payments uses 8.\nThe default is 5.";
+const MESSAGE = `${ASK}\n\n${WHY}`;
 
 it("lists a waiting task, takes the user's reply, and wakes the agent with it once", async () => {
   // The scenario is an extension too: it hands the test the session's bus.
@@ -25,7 +28,13 @@ it("lists a waiting task, takes the user's reply, and wakes the agent with it on
         [
           tool("todo_upsert", {
             tasks: [
-              { key: "limit", subject: "Pick the attempt limit", status: "waiting", message: ASK },
+              {
+                key: "limit",
+                subject: "Pick the attempt limit",
+                description: "How often a failed job is retried",
+                status: "waiting",
+                message: MESSAGE,
+              },
               { key: "dlq", subject: "Dead-letter jobs", dependsOn: ["limit"] },
             ],
           }),
@@ -65,7 +74,22 @@ it("lists a waiting task, takes the user's reply, and wakes the agent with it on
   await pi.resume();
   const model = readView(bus!, "todo.attention") as AttentionModel;
   expect(model.items).toHaveLength(1);
-  const reply = model.items[0]!.reply!;
+  const item = model.items[0]!;
+  expect(isAttentionItem(item)).toBe(true);
+  // The card's summary is one line; the detail is the whole message, line breaks kept.
+  expect(item.reason).toBe(`${ASK} Payments uses 8. The default is 5.`);
+  expect(item.detail).toEqual([{ text: MESSAGE }]);
+  // Opened, it loads the task's description and activity as blocks.
+  const loaded = await dispatchAction(bus!, item.loadDetail!.action, item.loadDetail!.args);
+  expect(loaded).toEqual(
+    expect.arrayContaining([
+      { heading: "Description" },
+      { text: "How often a failed job is retried" },
+      { heading: "Activity (newest first)" },
+      { lines: [`    ${ASK}`, "    ", "    Payments uses 8.", "    The default is 5."] },
+    ]),
+  );
+  const reply = item.reply!;
   expect(openItems()).toEqual([{ key: "limit", rev: (reply.args as { rev: string }).rev }]);
 
   await expect(
@@ -75,7 +99,7 @@ it("lists a waiting task, takes the user's reply, and wakes the agent with it on
   await untilMessages(pi, "todo:reply");
 
   expect(customMessages(pi, "todo:reply")).toEqual([
-    `Task limit (Pick the attempt limit) was waiting on you: ${ASK}\nThe user replied: 8, like payments`,
+    `Task limit (Pick the attempt limit) was waiting on you: ${MESSAGE}\nThe user replied: 8, like payments`,
   ]);
   // The model was asked once more, on a context that ends with the reply.
   const woken = pi

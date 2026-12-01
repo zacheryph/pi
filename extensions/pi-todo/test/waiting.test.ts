@@ -2,7 +2,16 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyTodoState, writeTodoSnapshot, type TodoState } from "#src/state";
 import { orderedTodoTasks, renderTodoText, todoWidgetModel } from "#src/ui/render";
-import { dispatchAction, isViewModel, readView, type AttentionModel } from "#surface";
+import {
+  dispatchAction,
+  isAttentionItem,
+  isViewModel,
+  MAX_ATTENTION_DETAIL,
+  readView,
+  type AttentionModel,
+  type DetailContent,
+} from "#surface";
+import { MAX_TASK_MESSAGE_LENGTH } from "#src/activity";
 import { started, T0 } from "#test/harness";
 
 const WAIT = "Choose staging or prod in the deploy settings";
@@ -181,9 +190,11 @@ describe("a waiting task as an attention item you answer", () => {
           category: "task",
           title: "Pick a host",
           reason: WAIT,
+          detail: [{ text: WAIT }],
           state: "ready",
           since: T0 + 60_000,
           reply: { action: "todo.unblock", args: { key: "host", rev } },
+          loadDetail: { action: "todo.inspect", args: { id: "host" } },
         },
       ],
       total: 1,
@@ -194,8 +205,58 @@ describe("a waiting task as an attention item you answer", () => {
       tasks: [{ key: "host", message: "Or tell me in chat" }],
     });
     const again = readView(env.pi.events, "todo.attention") as AttentionModel;
-    expect(again.items[0]).toMatchObject({ rev, reason: "Or tell me in chat" });
+    expect(again.items[0]).toMatchObject({
+      rev,
+      reason: "Or tell me in chat",
+      detail: [{ text: "Or tell me in chat" }],
+    });
     expect(openItems(env)).toEqual([{ key: "host", rev }]);
+  });
+
+  it("carries the whole message with its line breaks, and loads the task's history", async () => {
+    const env = await started();
+    await env.execute({
+      action: "upsert",
+      tasks: [{ key: "host", subject: "Pick a host", description: "Where the API runs" }],
+    });
+    const message = "Pick one:\r\n- staging\n- prod\u001b[31m\n\nThen say why.  ";
+    await env.execute({ action: "upsert", tasks: [{ key: "host", status: "waiting", message }] });
+    const [item] = (readView(env.pi.events, "todo.attention") as AttentionModel).items;
+    expect(isAttentionItem(item)).toBe(true);
+    // The summary stays one line; the detail keeps the breaks, sanitised.
+    expect(item!.reason).toBe("Pick one: - staging - prod Then say why.");
+    expect(item!.detail).toEqual([{ text: "Pick one:\n- staging\n- prod\n\nThen say why." }]);
+    expect(item!.loadDetail).toEqual({ action: "todo.inspect", args: { id: "host" } });
+
+    // The reference resolves to the task's blocks: its description and activity.
+    const ref = item!.loadDetail!;
+    const blocks = (await dispatchAction(env.pi.events, ref.action, ref.args)) as Exclude<
+      DetailContent,
+      string
+    >;
+    expect(blocks).toContainEqual({ heading: "Description" });
+    expect(blocks).toContainEqual({ text: "Where the API runs" });
+    expect(blocks).toContainEqual({ heading: "Activity (newest first)" });
+    expect(blocks).toContainEqual({
+      lines: ["    Pick one:", "    - staging", "    - prod", "    ", "    Then say why."],
+    });
+  });
+
+  it("stays within the item's bounds with the longest message a task takes", async () => {
+    const env = await started();
+    const line = `${"x".repeat(99)}\n`;
+    const message = line.repeat(MAX_TASK_MESSAGE_LENGTH / line.length);
+    expect(message).toHaveLength(MAX_TASK_MESSAGE_LENGTH);
+    await env.execute({
+      action: "upsert",
+      tasks: [{ key: "host", subject: "Pick a host", status: "waiting", message }],
+    });
+    const [item] = (readView(env.pi.events, "todo.attention") as AttentionModel).items;
+    expect(isAttentionItem(item)).toBe(true);
+    expect(item!.detail).toEqual([{ text: message.trim() }]);
+    expect(MAX_TASK_MESSAGE_LENGTH).toBeLessThanOrEqual(MAX_ATTENTION_DETAIL);
+    expect(item!.reason!.length).toBeLessThanOrEqual(500);
+    expect(item!.reason).not.toContain("\n");
   });
 
   it("takes the user's reply: recorded as theirs, the task pending, the agent woken once", async () => {
