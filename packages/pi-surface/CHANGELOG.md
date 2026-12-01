@@ -5,7 +5,6 @@ Changes recorded automatically from Git history, newest first.
 <!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
 
 - 2026-11-17: fix\(pi-surface\): answer a bus's views with one listener per library copy ([#192](https://github.com/zacheryph/pi/pull/192))
-- 2026-11-17: docs\(pi-surface\): document collection, lifecycle, form consumers and settling ([#188](https://github.com/zacheryph/pi/pull/188))
 - 2026-11-17: feat\(pi-surface\): settle saved snapshots for display without a live session ([#188](https://github.com/zacheryph/pi/pull/188))
 - 2026-11-17: feat\(pi-surface\): discover live form consumers on the session bus ([#188](https://github.com/zacheryph/pi/pull/188))
 - 2026-11-17: feat\(pi-surface\): announce view removal and batch announcements for adapters ([#188](https://github.com/zacheryph/pi/pull/188))

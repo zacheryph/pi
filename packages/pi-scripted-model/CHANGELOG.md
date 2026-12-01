@@ -10,6 +10,5 @@ Changes recorded automatically from Git history, newest first.
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))
 - 2026-11-12: refactor: standardize workspace aliases and shared test helpers ([#149](https://github.com/zacheryph/pi/pull/149))
 - 2026-11-11: feat\(pi-scripted-model\): record model requests, compact and resume sessions ([#140](https://github.com/zacheryph/pi/pull/140))
-- 2026-11-11: test: align harness fixtures with implement and parent acceptance ([#124](https://github.com/zacheryph/pi/pull/124))
 - 2026-11-10: Drop foreground and every blocking read ([#121](https://github.com/zacheryph/pi/pull/121))
 - 2026-11-05: feat\(pi-scripted-model\): run the bundle end to end against a scripted model ([#99](https://github.com/zacheryph/pi/pull/99))

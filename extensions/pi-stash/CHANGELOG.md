@@ -4,7 +4,6 @@ Changes recorded automatically from Git history, newest first.
 
 <!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
 
-- 2026-11-17: docs\(pi-dashboard\): describe the views-only dashboard and protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-stash\): publish entry counts and store size as stash.summary ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-14: fix\(cards\): write restore cards into the transcript once after compaction ([#173](https://github.com/zacheryph/pi/pull/173))
 - 2026-11-13: feat\(pi-stash\): offer the stash.explorer view and the stash.preview action ([#172](https://github.com/zacheryph/pi/pull/172))
@@ -17,13 +16,6 @@ Changes recorded automatically from Git history, newest first.
 - 2026-11-12: refactor: declare stash, git, todo, dashboard and tldr settings with defineSettings ([#144](https://github.com/zacheryph/pi/pull/144))
 - 2026-11-12: refactor: let contextCard own whether the card is shown ([#142](https://github.com/zacheryph/pi/pull/142))
 - 2026-11-12: refactor: extract shared session-state plumbing into pi-session-state ([#142](https://github.com/zacheryph/pi/pull/142))
-- 2026-11-08: test: add fauxSession and build SDK tests on it ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add fakePi and build extension index harnesses on it ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add helpers for Symbol-keyed globals and the session tree ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add padding and width assertions for terminal rendering ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add plain and ANSI test themes and replace inline theme stubs ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add shared wait helpers and replace inline timer promises ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add pi-test-helpers with tempDir and use it for test temp directories ([#104](https://github.com/zacheryph/pi/pull/104))
 - 2026-11-02: fix\(pi-stash\): use draft 2020-12 compatible array schemas ([20bd863](https://github.com/zacheryph/pi/commit/20bd863a4782d2c2522bbc2ea1eb29bb42123de4))
 - 2026-11-01: refactor\(pi-subagent\): rename pi-subagents and pi-subagents-worktrees, and scope their identifiers ([#59](https://github.com/zacheryph/pi/pull/59))
 - 2026-11-01: refactor\(pi-stash\): scope identifiers to the stash resource ([#53](https://github.com/zacheryph/pi/pull/53))

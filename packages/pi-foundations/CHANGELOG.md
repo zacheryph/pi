@@ -11,6 +11,5 @@ Changes recorded automatically from Git history, newest first.
 - 2026-11-12: feat\(pi-foundations\): add list and record settings fields ([#148](https://github.com/zacheryph/pi/pull/148))
 - 2026-11-12: refactor\(pi-foundations\): consolidate plain-data helpers ([#147](https://github.com/zacheryph/pi/pull/147))
 - 2026-11-12: feat\(pi-foundations\): add defineSettings for declarative settings ([#144](https://github.com/zacheryph/pi/pull/144))
-- 2026-11-08: test: add pi-test-helpers with tempDir and use it for test temp directories ([#104](https://github.com/zacheryph/pi/pull/104))
 - 2026-11-01: refactor\(pi-subagent\): rename pi-subagents and pi-subagents-worktrees, and scope their identifiers ([#59](https://github.com/zacheryph/pi/pull/59))
 - 2026-11-01: refactor: share settings and model lookup in pi-foundations ([#44](https://github.com/zacheryph/pi/pull/44))

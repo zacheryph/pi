@@ -4,7 +4,6 @@ Changes recorded automatically from Git history, newest first.
 
 <!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
 
-- 2026-11-17: docs\(pi-dashboard\): describe the views-only dashboard and protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-todo\): publish task counts as a todo.summary view ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-15: feat\(pi-todo\): bold the task key and count active and pending tasks ([#183](https://github.com/zacheryph/pi/pull/183))
 - 2026-11-15: feat\(pi-todo\): mark the widget's status glyphs with their state ([#182](https://github.com/zacheryph/pi/pull/182))
@@ -23,17 +22,8 @@ Changes recorded automatically from Git history, newest first.
 - 2026-11-11: refactor\(pi-todo\): replay only the todo journal ([#141](https://github.com/zacheryph/pi/pull/141))
 - 2026-11-11: fix\(pi-todo\): reserve delegated task acceptance for the parent ([#124](https://github.com/zacheryph/pi/pull/124))
 - 2026-11-10: Replace steer and resume with subagent\_send ([#121](https://github.com/zacheryph/pi/pull/121))
-- 2026-11-08: test: add fauxSession and build SDK tests on it ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add fakeCustomUi and mount ui.custom components with it ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test\(pi-todo\): share one harness between index and delegation tests ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test\(pi-todo\): render the inline widget with plainTheme ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add helpers for Symbol-keyed globals and the session tree ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add plain and ANSI test themes and replace inline theme stubs ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add settingsDirs for layered config fixtures ([#104](https://github.com/zacheryph/pi/pull/104))
-- 2026-11-08: test: add pi-test-helpers with tempDir and use it for test temp directories ([#104](https://github.com/zacheryph/pi/pull/104))
 - 2026-11-06: fix\(pi-todo\): supply tools for restricted-agent handoffs ([#102](https://github.com/zacheryph/pi/pull/102))
 - 2026-11-04: fix\(pi-todo\): stop expanded tool results from repeating the widget ([#76](https://github.com/zacheryph/pi/pull/76))
-- 2026-11-02: docs\(vendor\): keep UPSTREAM.md to vendoring details and log local changes in CHANGELOG.md ([#65](https://github.com/zacheryph/pi/pull/65))
 - 2026-11-01: fix\(pi-ui\): stop the inline window flickering on short scrolls and collapse docked widgets while it is open ([#64](https://github.com/zacheryph/pi/pull/64))
 - 2026-11-01: refactor\(pi-subagent\): rename pi-subagents and pi-subagents-worktrees, and scope their identifiers ([#59](https://github.com/zacheryph/pi/pull/59))
 - 2026-11-01: refactor\(pi-todo\): one tool per action and resource-scoped identifiers ([#57](https://github.com/zacheryph/pi/pull/57))
