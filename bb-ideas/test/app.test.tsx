@@ -129,7 +129,7 @@ describe("capture form", () => {
       onCancel,
       text: screen.getByRole("textbox", { name: "Idea" }) as HTMLTextAreaElement,
       project: screen.getByRole("combobox", { name: "Project" }) as HTMLSelectElement,
-      save: screen.getByRole("button", { name: "Save idea" }) as HTMLButtonElement,
+      save: screen.getByRole("button", { name: "Save Idea" }) as HTMLButtonElement,
     };
   };
 
@@ -221,7 +221,7 @@ describe("capture overlay", () => {
       "proj_homelab",
     );
     fireEvent.change(text, { target: { value: "Retry budget per tenant" } });
-    await act(async () => fireEvent.click(slot.getByRole("button", { name: "Save idea" })));
+    await act(async () => fireEvent.click(slot.getByRole("button", { name: "Save Idea" })));
 
     expect(create).toHaveBeenCalledWith({
       text: "Retry budget per tenant",
@@ -284,11 +284,11 @@ describe("ideas page", () => {
     const rows = screen.getByRole("list", { name: "Not started" }).querySelectorAll("li");
     expect(Array.from(rows, (row) => row.textContent)).toEqual([
       "Compare local backup optionsNo projectChoose project…",
-      "LogpiStart thread",
+      "LogpiStart Thread",
     ]);
   });
 
-  it("offers Start thread for a live project and Choose project… otherwise", () => {
+  it("offers Start Thread for a live project and Choose project… otherwise", () => {
     const onStart = vi.fn();
     const ideas = [
       idea("idea_1", "Tagged", "proj_pi"),
@@ -297,8 +297,8 @@ describe("ideas page", () => {
     ];
     render(<IdeaList kind="not-started" ideas={ideas} projects={PROJECTS} onStart={onStart} />);
     const buttons = screen.getAllByRole("button").map((button) => button.textContent);
-    expect(buttons).toEqual(["Start thread", "Choose project…", "Choose project…"]);
-    fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
+    expect(buttons).toEqual(["Start Thread", "Choose project…", "Choose project…"]);
+    fireEvent.click(screen.getByRole("button", { name: "Start Thread" }));
     expect(onStart).toHaveBeenCalledWith(ideas[0]);
   });
 

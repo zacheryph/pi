@@ -146,7 +146,7 @@ function IdeaActions({
   if (!projects) return null;
   return (
     <Button size="sm" variant="outline" onClick={() => onStart?.(idea)}>
-      {hasLiveProject(idea, projects) ? "Start thread" : "Choose project…"}
+      {hasLiveProject(idea, projects) ? "Start Thread" : "Choose project…"}
     </Button>
   );
 }
