@@ -19,6 +19,8 @@ interface FakeThread {
   originPluginId: string | null;
   metadata: Record<string, unknown>;
   archivedAt: number | null;
+  /** The project it was started in; pi when a test leaves it out. */
+  projectId?: string;
 }
 
 /**
@@ -36,7 +38,7 @@ function fakeThreads() {
     gate: null as Promise<void> | null,
   };
   const api = {
-    spawn: async (args: { pluginMetadata?: Record<string, unknown> }) => {
+    spawn: async (args: { projectId: string; pluginMetadata?: Record<string, unknown> }) => {
       state.spawns++;
       if (state.gate) await state.gate;
       const failure = state.spawnFails;
@@ -47,10 +49,11 @@ function fakeThreads() {
         originPluginId: "ideas",
         metadata: args.pluginMetadata ?? {},
         archivedAt: null,
+        projectId: args.projectId,
       };
       threads.push(thread);
       if (failure === "after") throw new Error("connection reset");
-      return { id: thread.id, originPluginId: "ideas" };
+      return { id: thread.id, originPluginId: "ideas", projectId: args.projectId };
     },
     // Like bb: archived threads are listed only when asked for, and only then.
     list: async (args: { originPluginId?: string; archived?: boolean }) => {
@@ -58,7 +61,12 @@ function fakeThreads() {
       return threads
         .filter(({ originPluginId }) => originPluginId === args.originPluginId)
         .filter(({ archivedAt }) => (archivedAt !== null) === Boolean(args.archived))
-        .map(({ id, originPluginId, archivedAt }) => ({ id, originPluginId, archivedAt }))
+        .map(({ id, originPluginId, archivedAt, projectId = "proj_pi" }) => ({
+          id,
+          originPluginId,
+          archivedAt,
+          projectId,
+        }))
         .reverse();
     },
     experimental_listPluginMetadata: async ({ threadIds }: { threadIds: string[] }) => ({
@@ -105,19 +113,23 @@ async function setup() {
       behavior.callRpc("archived", { limit }) as Promise<{ ideas: Idea[] }>,
     archive: (ideaId: string) => behavior.callRpc("archive", { ideaId }),
     restore: (ideaId: string) => behavior.callRpc("restore", { ideaId }),
-    projects: () =>
-      behavior.callRpc("projects", null) as Promise<{
-        projects: ProjectChoice[];
-        personalProjectId: string | null;
-      }>,
+    projects: () => behavior.callRpc("projects", null) as Promise<{ projects: ProjectChoice[] }>,
     create: (text: string, projectId: string | null = null) =>
       behavior.callRpc("create", { text, projectId }) as Promise<{ idea: Idea }>,
-    start: (ideaId: string) =>
-      behavior.callRpc("start", { ideaId, request: REQUEST }) as Promise<{ threadId: string }>,
+    start: (ideaId: string, projectId = REQUEST.projectId) =>
+      behavior.callRpc("start", { ideaId, request: { ...REQUEST, projectId } }) as Promise<{
+        threadId: string;
+      }>,
     recover: (ideaId: string) =>
       behavior.callRpc("recover", { ideaId }) as Promise<{ threadId: string | null }>,
     emitCreated: (thread: { id: string; originPluginId: string | null }) =>
-      behavior.emitThreadEvent("thread.created", { thread } as never),
+      behavior.emitThreadEvent("thread.created", {
+        thread: {
+          ...thread,
+          projectId:
+            threads.state.threads.find(({ id }) => id === thread.id)?.projectId ?? "proj_pi",
+        },
+      } as never),
     emitThread: (event: "thread.archived" | "thread.deleted", id: string) =>
       behavior.emitThreadEvent(event, { thread: { id, originPluginId: "ideas" } } as never),
   });
@@ -171,7 +183,6 @@ describe("ideas server", () => {
         { id: "proj_pi", name: "pi" },
         { id: "proj_homelab", name: "Homelab" },
       ],
-      personalProjectId: "proj_personal",
     });
   });
 
@@ -274,6 +285,43 @@ describe("starting an idea", () => {
     });
     await rpc.emitCreated({ id: "thr_9", originPluginId: "ideas" });
     expect((await rpc.ideas()).started).toMatchObject([{ id: idea.id, threadId: "thr_9" }]);
+  });
+
+  it("an idea takes the project its thread was started in", async () => {
+    const rpc = await setup();
+    const untagged = (await rpc.create("Untagged")).idea;
+    const moved = (await rpc.create("Changed in the composer", "proj_pi")).idea;
+    const personal = (await rpc.create("Started with no project", "proj_pi")).idea;
+    await rpc.start(untagged.id, "proj_homelab");
+    await rpc.start(moved.id, "proj_homelab");
+    await rpc.start(personal.id, "proj_personal");
+    const { started } = await rpc.ideas();
+    expect(started.map(({ id, projectId }) => ({ id, projectId }))).toEqual([
+      { id: personal.id, projectId: null },
+      { id: moved.id, projectId: "proj_homelab" },
+      { id: untagged.id, projectId: "proj_homelab" },
+    ]);
+  });
+
+  it("a thread found by recovery also sets the idea's project", async () => {
+    const rpc = await setup();
+    const { idea } = await rpc.create("Lost on the way");
+    rpc.threads.spawnFails = "after";
+    await rpc.start(idea.id, "proj_homelab");
+    expect((await rpc.ideas()).started).toMatchObject([{ id: idea.id, projectId: "proj_homelab" }]);
+    const viaEvent = (await rpc.create("From the event")).idea;
+    rpc.threads.threads.push({
+      id: "thr_9",
+      originPluginId: "ideas",
+      metadata: { ideaId: viaEvent.id },
+      archivedAt: null,
+      projectId: "proj_homelab",
+    });
+    await rpc.emitCreated({ id: "thr_9", originPluginId: "ideas" });
+    expect((await rpc.ideas()).started).toMatchObject([
+      { id: viaEvent.id, projectId: "proj_homelab" },
+      { id: idea.id },
+    ]);
   });
 
   it("thread.created ignores other plugins' threads and keeps the first thread", async () => {

@@ -66,13 +66,12 @@ export const rpcContract = defineRpcContract({
   },
   /**
    * bb's projects without the personal one, for the capture form, row labels and
-   * the start picker; `personalProjectId` is where "No project" threads go.
+   * the project the start composer opens on.
    */
   projects: {
     input: z.null(),
     output: z.object({
       projects: z.array(z.custom<ProjectChoice>()),
-      personalProjectId: z.string().nullable(),
     }),
     tags: () => [PROJECTS_TAG],
   },

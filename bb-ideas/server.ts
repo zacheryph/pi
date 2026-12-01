@@ -5,7 +5,8 @@
 // before the thread is created and the thread id is recorded before the page
 // navigates. Every thread carries `{ ideaId }` as this plugin's metadata, which
 // is how a launch interrupted after bb created the thread is recovered: from the
-// `thread.created` event, from a lookup when spawn fails, and at load.
+// `thread.created` event, from a lookup when spawn fails, and at load. The idea
+// takes the thread's project, so a project chosen in the composer sticks.
 //
 // An idea leaves its list when the user archives it. A started one also leaves
 // when bb archives or deletes its thread: from the event, and at load for
@@ -19,6 +20,12 @@ export { rpcContract };
 export interface PluginOptions {
   now?: () => number;
   newId?: () => string;
+}
+
+/** What a recorded thread tells about its idea. */
+interface LaunchedThread {
+  id: string;
+  projectId: string;
 }
 
 /** How many of this plugin's newest threads a recovery lookup reads. */
@@ -43,23 +50,47 @@ export function createPlugin(options: PluginOptions = {}) {
         personal: project.kind === "personal",
       }));
 
-    /** The ideas this plugin's recent threads were started from, by idea id. */
-    const launchedThreads = async (): Promise<Map<string, string>> => {
+    /** The threads this plugin recently started for ideas, by idea id. */
+    const launchedThreads = async (): Promise<Map<string, LaunchedThread>> => {
       const threads = await bb.sdk.threads.list({
         originPluginId: bb.pluginId,
         includeHidden: true,
         limit: RECOVERY_WINDOW,
       });
-      const launched = new Map<string, string>();
+      const launched = new Map<string, LaunchedThread>();
       if (!threads.length) return launched;
+      const byId = new Map(threads.map((thread) => [thread.id, thread]));
       const { threads: rows } = await bb.sdk.threads.experimental_listPluginMetadata({
         threadIds: threads.map(({ id }) => id),
       });
       for (const { threadId, metadata } of rows) {
         const ideaId = ideaIdOf(metadata);
-        if (ideaId && !launched.has(ideaId)) launched.set(ideaId, threadId);
+        const thread = byId.get(threadId);
+        if (ideaId && thread && !launched.has(ideaId)) launched.set(ideaId, thread);
       }
       return launched;
+    };
+
+    /** The project an idea belongs to: bb's personal project means none. */
+    const ideaProject = async (projectId: string | null) => {
+      if (!projectId) return null;
+      const project = (await allProjects()).find((candidate) => candidate.id === projectId);
+      return project?.personal ? null : projectId;
+    };
+
+    /**
+     * Records the idea's thread and moves the idea to the project the thread
+     * was started in, which the composer may have changed. False when the idea
+     * already had a thread.
+     */
+    const recordThread = async (ideaId: string, thread: LaunchedThread) => {
+      if (!store.recordThread(ideaId, thread.id)) return false;
+      try {
+        store.setProject(ideaId, await ideaProject(thread.projectId));
+      } catch (error) {
+        bb.log.warn(`could not record the project of idea ${ideaId}: ${String(error)}`);
+      }
+      return true;
     };
 
     /**
@@ -67,16 +98,16 @@ export function createPlugin(options: PluginOptions = {}) {
      * when there is none. Throws when bb cannot say, leaving the claim.
      */
     const settle = async (ideaId: string): Promise<string | null> => {
-      const threadId = (await launchedThreads()).get(ideaId) ?? null;
-      if (threadId) store.recordThread(ideaId, threadId);
+      const thread = (await launchedThreads()).get(ideaId);
+      if (thread) await recordThread(ideaId, thread);
       else store.release(ideaId);
-      return threadId;
+      return thread?.id ?? null;
     };
 
     bb.events.on("thread.created", async ({ thread }) => {
       if (thread.originPluginId !== bb.pluginId) return;
       const ideaId = ideaIdOf(await bb.sdk.threads.getPluginMetadata({ threadId: thread.id }));
-      if (ideaId && store.recordThread(ideaId, thread.id)) changed();
+      if (ideaId && (await recordThread(ideaId, thread))) changed();
     });
 
     const followThread = ({ thread }: { thread: { id: string } }) => {
@@ -98,17 +129,11 @@ export function createPlugin(options: PluginOptions = {}) {
           projects: projects
             .filter((project) => !project.personal)
             .map(({ id, name }): ProjectChoice => ({ id, name })),
-          personalProjectId: projects.find((project) => project.personal)?.id ?? null,
         };
       },
       create: async ({ text, projectId }) => {
         // Mod+I on a thread in bb's personal project captures with no project.
-        let stored = projectId;
-        if (projectId) {
-          const project = (await allProjects()).find((candidate) => candidate.id === projectId);
-          if (project?.personal) stored = null;
-        }
-        const idea = store.create({ text, projectId: stored });
+        const idea = store.create({ text, projectId: await ideaProject(projectId) });
         changed();
         return { idea };
       },
@@ -121,7 +146,7 @@ export function createPlugin(options: PluginOptions = {}) {
         changed();
         try {
           const thread = await bb.sdk.threads.spawn({ ...request, pluginMetadata: { ideaId } });
-          store.recordThread(ideaId, thread.id);
+          await recordThread(ideaId, thread);
           return { threadId: thread.id };
         } catch (error) {
           // bb may have made the thread before the call failed: look before
@@ -173,8 +198,8 @@ export function createPlugin(options: PluginOptions = {}) {
       try {
         const launched = await launchedThreads();
         for (const { id } of interrupted) {
-          const threadId = launched.get(id);
-          if (threadId) store.recordThread(id, threadId);
+          const thread = launched.get(id);
+          if (thread) await recordThread(id, thread);
           else store.release(id);
         }
       } catch (error) {
