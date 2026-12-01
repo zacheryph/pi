@@ -26,7 +26,8 @@ npm run precommit                     # what CI runs for your changes
 It compares the branch, staged and unstaged edits and untracked files with
 `origin/main` and runs what CI would for them: `npm run check` and the script
 tests, the tests of each workspace you changed (or all of them, after a change
-to `packages/`, `scripts/` or root config), `npm run verify:bundle` whenever a
+to `packages/`, `scripts/` or root config; a workspace's Markdown docs alone
+select none), `npm run verify:bundle` whenever a
 workspace is selected, and each bb plugin's own `npm run typecheck` and `npm test`
 when it or a package it reaches changed. It runs every step, then lists which failed.
 `--dry-run` lists the steps, `--base <ref>` compares with another ref, `--all`

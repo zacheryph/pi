@@ -4,7 +4,7 @@ import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BB_PLUGINS } from "./bb-plugins.mjs";
-import { selectExtensions } from "./select-test-extensions.mjs";
+import { isDocumentation, selectExtensions } from "./select-test-extensions.mjs";
 import { testCommands } from "./test-workspaces.mjs";
 import { readWorkspaces, repositoryRoot } from "./workspaces.mjs";
 
@@ -89,7 +89,10 @@ export function precommitPlan({
   }
   for (const plugin of plugins) {
     const inputs = pluginInputs(plugin);
-    if (!all && !changed.some((path) => inputs.some((prefix) => path.startsWith(prefix)))) continue;
+    const touched = changed.some(
+      (path) => !isDocumentation(path) && inputs.some((prefix) => path.startsWith(prefix)),
+    );
+    if (!all && !touched) continue;
     const cwd = join(root, plugin.dir);
     steps.push(
       {

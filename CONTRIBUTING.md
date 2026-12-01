@@ -117,7 +117,10 @@ job per selected workspace, plus `verify:bundle` and the bundle scenarios
 whenever any workspace is selected. Pull requests select the workspaces with
 changes under their directory; changes to root manifests, lockfiles, `.nvmrc`,
 shared TypeScript or Oxc settings, workflows or scripts select all of them.
-Pushes to `main` test everything. Matrix selection is tested by
+Markdown inside a workspace (READMEs, changelogs, `docs/`) selects nothing, so
+a documentation-only change runs just the repository-wide job; pi-subagent's
+`agents/` profiles and any `skills/` an extension ships still count, since the
+bundle loads them. Pushes to `main` test everything. Matrix selection is tested by
 `node --test scripts/select-test-extensions.test.mjs`. CI reads its Node.js
 version from `.nvmrc`.
 

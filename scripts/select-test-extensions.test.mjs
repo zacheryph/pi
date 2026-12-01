@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { changedFiles, selectExtensions } from "./select-test-extensions.mjs";
+import { changedFiles, isDocumentation, selectExtensions } from "./select-test-extensions.mjs";
 
 const workspaces = [
   "extensions/pi-todo",
@@ -23,7 +23,7 @@ void test("PRs select only changed extensions, once per extension", () => {
     selectExtensions(workspaces, [
       "extensions/pi-todo/src/index.ts",
       "extensions/pi-todo/test/example.test.ts",
-      "extensions/pi-subagent/README.md",
+      "extensions/pi-subagent/src/index.ts",
     ]),
     ["extensions/pi-subagent", "extensions/pi-todo"],
   );
@@ -84,6 +84,51 @@ void test("a shared package change selects every workspace, including the packag
 
 void test("packages/ files outside a workspace directory do not select everything", () => {
   assert.deepEqual(selectExtensions(workspaces, ["packages/README.md"]), []);
+});
+
+void test("workspace markdown alone selects nothing, even in a shared package", () => {
+  assert.deepEqual(
+    selectExtensions(workspaces, [
+      "extensions/pi-todo/README.md",
+      "extensions/pi-subagent/docs/configuration.md",
+      "extensions/pi-system-insights/CHANGELOG.md",
+      "packages/pi-session-tree/README.md",
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    selectExtensions(workspaces, ["extensions/pi-todo/README.md", "extensions/pi-todo/src/a.ts"]),
+    ["extensions/pi-todo"],
+  );
+});
+
+void test("agent profiles and shipped skills are markdown the bundle loads, so they still select", () => {
+  assert.deepEqual(selectExtensions(workspaces, ["extensions/pi-subagent/agents/assist.md"]), [
+    "extensions/pi-subagent",
+  ]);
+  assert.deepEqual(
+    selectExtensions(workspaces, ["extensions/pi-subagent/skills/creating-agents/SKILL.md"]),
+    ["extensions/pi-subagent"],
+  );
+});
+
+void test("isDocumentation covers workspace markdown only", () => {
+  for (const path of [
+    "extensions/pi-todo/README.md",
+    "extensions/pi-job/e2e/README.md",
+    "packages/pi-ui/CHANGELOG.md",
+  ])
+    assert.ok(isDocumentation(path), path);
+  for (const path of [
+    "README.md",
+    "AGENTS.md",
+    "docs/roadmaps/x.md",
+    "skills/make-it-easy/SKILL.md",
+    "extensions/pi-subagent/agents/assist.md",
+    "extensions/pi-subagent/skills/creating-agents/SKILL.md",
+    "extensions/pi-todo/src/index.ts",
+  ])
+    assert.ok(!isDocumentation(path), path);
 });
 
 void test("git diff excludes base-only changes and selects both sides of cross-extension moves", () => {

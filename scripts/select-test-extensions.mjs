@@ -23,9 +23,20 @@ const BUNDLE_TESTS = "test";
 // changes because events also expose types from state, roster and PR modules.
 const dashboardProducers = ["pi-todo", "pi-stash", "pi-git", "pi-subagent"];
 
+// Markdown inside a workspace is documentation (READMEs, changelogs, docs/) and
+// no test reads it, except where the bundle loads it at runtime: pi-subagent's
+// agent profiles and the skills an extension ships.
+const RUNTIME_MARKDOWN = /\/(?:agents|skills)\//;
+
+/** Whether a changed path is workspace documentation that selects no tests. */
+export function isDocumentation(path) {
+  return /^(?:extensions|packages)\/[^/]+\/.+\.md$/i.test(path) && !RUNTIME_MARKDOWN.test(path);
+}
+
 // Extensions import shared libraries from packages/ through aliases, so a change
 // there re-tests every workspace.
-export function selectExtensions(workspaces, changedFiles, all = false) {
+export function selectExtensions(workspaces, allChangedFiles, all = false) {
+  const changedFiles = allChangedFiles.filter((path) => !isDocumentation(path));
   const runAll =
     all ||
     changedFiles.some(
