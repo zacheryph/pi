@@ -35,6 +35,10 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 └── .agents/skills/       # skills for working on this repository (not in the bundle)
 ```
 
+`.agents/skills/make-it-easy` and `.agents/skills/execute-roadmap` are symbolic
+links into `skills/`, so the roadmap skills are there for work on this
+repository too. `.claude/skills` links to `.agents/skills`.
+
 The root `pi.extensions` lists each extension's entry point explicitly; Pi loads
 each as its own extension, and helper files and tests are never loaded.
 `pi.skills` loads `skills/` and any `skills/` directory an extension ships
