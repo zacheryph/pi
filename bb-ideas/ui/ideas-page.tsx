@@ -1,7 +1,8 @@
-// The Ideas page: **Not Started** (newest first) and **Started** (last started
-// first) as two tabs, each idea with its project as bb names it now, and the
-// start view that opens bb's composer for one idea. The panel's subPath picks
-// the view, so browser back walks between them.
+// The Ideas page: **Not Started** (newest first), **Started** (last started
+// first) and **Archived** (last archived first, a page at a time) as tabs, each
+// idea with its project as bb names it now, and the start view that opens bb's
+// composer for one idea. The panel's subPath picks the view, so browser back
+// walks between them.
 import {
   experimental_useRpcQuery,
   useBbNavigate,
@@ -11,13 +12,22 @@ import {
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { rpcContract, STALE_LAUNCH_MS, type Idea, type ProjectChoice } from "../contract.ts";
+import {
+  ARCHIVED_PAGE,
+  rpcContract,
+  STALE_LAUNCH_MS,
+  type Idea,
+  type ProjectChoice,
+} from "../contract.ts";
 import { modKey } from "./keys.ts";
 import { StartIdea } from "./start-idea.tsx";
 
 /** The Ideas page's path under the plugin's navigation. */
 export const IDEAS_PATH = "ideas";
 const STARTED = "started";
+const ARCHIVED = "archived";
+
+type Tab = "not-started" | "started" | "archived";
 
 /** The subPath of the start view for one idea. */
 export const startPath = (ideaId: string) => `start/${ideaId}`;
@@ -25,12 +35,14 @@ export const startPath = (ideaId: string) => `start/${ideaId}`;
 export type IdeasView =
   | { view: "not-started" }
   | { view: "started" }
+  | { view: "archived" }
   | { view: "start"; ideaId: string };
 
 /** Reads the panel's subPath, whose segments arrive percent-encoded. */
 export function parseSubPath(subPath: string): IdeasView {
   const [first, second] = subPath.split("/").filter(Boolean).map(decodeURIComponent);
   if (first === STARTED) return { view: "started" };
+  if (first === ARCHIVED) return { view: "archived" };
   if (first === "start" && second) return { view: "start", ideaId: second };
   return { view: "not-started" };
 }
@@ -58,6 +70,7 @@ export interface IdeaListProps {
   onStart?: (idea: Idea) => void;
   onOpenThread?: (idea: Idea) => void;
   onCheckAgain?: (idea: Idea) => void;
+  onArchive?: (idea: Idea) => void;
   /** The current time, for offering Check again on a launch that ran long. */
   now?: number;
 }
@@ -70,6 +83,7 @@ export function IdeaList({
   onStart,
   onOpenThread,
   onCheckAgain,
+  onArchive,
   now = Date.now(),
 }: IdeaListProps) {
   if (!ideas)
@@ -108,6 +122,7 @@ export function IdeaList({
             onStart={onStart}
             onOpenThread={onOpenThread}
             onCheckAgain={onCheckAgain}
+            onArchive={onArchive}
             now={now}
           />
         </li>
@@ -123,14 +138,21 @@ function IdeaActions({
   onStart,
   onOpenThread,
   onCheckAgain,
+  onArchive,
   now,
 }: Omit<IdeaListProps, "ideas" | "failed"> & { idea: Idea; now: number }) {
   if (kind === "started")
     return (
-      <Button size="sm" variant="outline" onClick={() => onOpenThread?.(idea)}>
-        <Icon name="ArrowUpRight" aria-hidden />
-        Open Thread
-      </Button>
+      <span className="flex gap-2">
+        <Button size="sm" variant="ghost" onClick={() => onArchive?.(idea)}>
+          <Icon name="Archive" aria-hidden />
+          Archive
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => onOpenThread?.(idea)}>
+          <Icon name="ArrowUpRight" aria-hidden />
+          Open Thread
+        </Button>
+      </span>
     );
   if (idea.starting)
     return (
@@ -151,16 +173,139 @@ function IdeaActions({
   );
 }
 
+const shortDate = (at: number, now: number) => {
+  const date = new Date(at);
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+};
+
+export interface ArchivedListProps {
+  ideas: readonly Idea[] | undefined;
+  /** How many ideas are archived in all. */
+  total: number | undefined;
+  projects: readonly ProjectChoice[] | undefined;
+  failed?: boolean;
+  onShowMore?: () => void;
+  onOpenThread?: (idea: Idea) => void;
+  onRestore?: (idea: Idea) => void;
+  now?: number;
+}
+
+/** Archived ideas, one line each, with a page more on request. */
+export function ArchivedList({
+  ideas,
+  total,
+  projects,
+  failed,
+  onShowMore,
+  onOpenThread,
+  onRestore,
+  now = Date.now(),
+}: ArchivedListProps) {
+  if (!ideas)
+    return (
+      <p className="text-sm text-muted-foreground">
+        {failed ? "Could not load archived ideas." : "Loading…"}
+      </p>
+    );
+  if (!ideas.length)
+    return (
+      <p className="text-sm text-muted-foreground">
+        No archived ideas. A started idea moves here when you archive it or bb archives its thread.
+      </p>
+    );
+  return (
+    <div className="flex flex-col gap-2">
+      <ul
+        className="flex flex-col divide-y divide-border rounded-lg border border-border"
+        aria-label="Archived"
+      >
+        {ideas.map((idea) => (
+          <li key={idea.id} className="flex items-center gap-2 py-1 pl-3 pr-1" data-idea={idea.id}>
+            <span className="min-w-0 flex-1 truncate text-sm" title={idea.text}>
+              {idea.text}
+            </span>
+            <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+              {projectLabel(idea.projectId, projects)}
+            </span>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+              {idea.archivedAt ? shortDate(idea.archivedAt, now) : ""}
+            </span>
+            <span title="Restore" className="flex">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7"
+                aria-label="Restore"
+                onClick={() => onRestore?.(idea)}
+              >
+                <Icon name="ArchiveRestore" aria-hidden />
+              </Button>
+            </span>
+            <span title="Open Thread" className="flex">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7"
+                aria-label="Open Thread"
+                onClick={() => onOpenThread?.(idea)}
+              >
+                <Icon name="ArrowUpRight" aria-hidden />
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {total !== undefined && total > ideas.length ? (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-muted-foreground">
+            {ideas.length} of {total}
+          </span>
+          <Button size="sm" variant="ghost" onClick={onShowMore}>
+            Show More
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The Archived tab: its own query, so archived ideas load only when it is open. */
+function ArchivedTab({
+  total,
+  ...props
+}: Omit<ArchivedListProps, "ideas" | "failed" | "onShowMore">) {
+  const [limit, setLimit] = useState(ARCHIVED_PAGE);
+  const archived = experimental_useRpcQuery({
+    contract: rpcContract,
+    method: "archived",
+    input: { limit },
+  });
+  return (
+    <ArchivedList
+      {...props}
+      total={total}
+      ideas={archived.data?.ideas}
+      failed={Boolean(archived.error)}
+      onShowMore={() => setLimit((current) => current + ARCHIVED_PAGE)}
+    />
+  );
+}
+
 function Tabs({
   current,
   counts,
   onSelect,
 }: {
-  current: "not-started" | "started";
-  counts: { notStarted?: number; started?: number };
-  onSelect: (tab: "not-started" | "started") => void;
+  current: Tab;
+  counts: { notStarted?: number; started?: number; archived?: number };
+  onSelect: (tab: Tab) => void;
 }) {
-  const tab = (id: "not-started" | "started", label: string, count: number | undefined) => (
+  const tab = (id: Tab, label: string, count: number | undefined) => (
     <button
       type="button"
       role="tab"
@@ -176,6 +321,7 @@ function Tabs({
     <div role="tablist" aria-label="Ideas" className="flex gap-4 border-b border-border">
       {tab("not-started", "Not Started", counts.notStarted)}
       {tab("started", "Started", counts.started)}
+      {tab("archived", "Archived", counts.archived)}
     </div>
   );
 }
@@ -199,8 +345,10 @@ export function IdeasPage({ subPath, onNewIdea }: PluginNavPanelProps & { onNewI
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, [anyStarting]);
-  const toList = (tab: "not-started" | "started") =>
-    navigate.toPluginPanel(IDEAS_PATH, { subPath: tab === "started" ? STARTED : "" });
+  const toList = (tab: Tab) =>
+    navigate.toPluginPanel(IDEAS_PATH, {
+      subPath: tab === "started" ? STARTED : tab === "archived" ? ARCHIVED : "",
+    });
 
   if (route.view === "start") {
     const all = ideas.data && [...ideas.data.notStarted, ...ideas.data.started];
@@ -231,6 +379,17 @@ export function IdeasPage({ subPath, onNewIdea }: PluginNavPanelProps & { onNewI
     }
   };
 
+  /** Archives or restores an idea; the lists update from the server's change. */
+  const move = async (method: "archive" | "restore", idea: Idea) => {
+    setNotice(null);
+    try {
+      await rpc.call(method, { ideaId: idea.id });
+    } catch (failure) {
+      setNotice(failure instanceof Error ? failure.message : String(failure));
+    }
+  };
+  const openThread = (idea: Idea) => idea.threadId && navigate.toThread(idea.threadId);
+
   const tab = route.view;
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto">
@@ -249,6 +408,7 @@ export function IdeasPage({ subPath, onNewIdea }: PluginNavPanelProps & { onNewI
           counts={{
             notStarted: ideas.data?.notStarted.length,
             started: ideas.data?.started.length,
+            archived: ideas.data?.archivedCount,
           }}
           onSelect={toList}
         />
@@ -258,16 +418,28 @@ export function IdeasPage({ subPath, onNewIdea }: PluginNavPanelProps & { onNewI
           </p>
         ) : null}
         <div role="tabpanel">
-          <IdeaList
-            kind={tab}
-            ideas={tab === "started" ? ideas.data?.started : ideas.data?.notStarted}
-            projects={projects.data?.projects}
-            failed={Boolean(ideas.error)}
-            now={now}
-            onStart={(idea) => navigate.toPluginPanel(IDEAS_PATH, { subPath: startPath(idea.id) })}
-            onOpenThread={(idea) => idea.threadId && navigate.toThread(idea.threadId)}
-            onCheckAgain={(idea) => void checkAgain(idea)}
-          />
+          {tab === "archived" ? (
+            <ArchivedTab
+              total={ideas.data?.archivedCount}
+              projects={projects.data?.projects}
+              onOpenThread={openThread}
+              onRestore={(idea) => void move("restore", idea)}
+            />
+          ) : (
+            <IdeaList
+              kind={tab}
+              ideas={tab === "started" ? ideas.data?.started : ideas.data?.notStarted}
+              projects={projects.data?.projects}
+              failed={Boolean(ideas.error)}
+              now={now}
+              onStart={(idea) =>
+                navigate.toPluginPanel(IDEAS_PATH, { subPath: startPath(idea.id) })
+              }
+              onOpenThread={openThread}
+              onCheckAgain={(idea) => void checkAgain(idea)}
+              onArchive={(idea) => void move("archive", idea)}
+            />
+          )}
         </div>
       </div>
     </div>

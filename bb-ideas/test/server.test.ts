@@ -18,6 +18,7 @@ interface FakeThread {
   id: string;
   originPluginId: string | null;
   metadata: Record<string, unknown>;
+  archivedAt: number | null;
 }
 
 /**
@@ -45,16 +46,19 @@ function fakeThreads() {
         id: `thr_${threads.length + 1}`,
         originPluginId: "ideas",
         metadata: args.pluginMetadata ?? {},
+        archivedAt: null,
       };
       threads.push(thread);
       if (failure === "after") throw new Error("connection reset");
       return { id: thread.id, originPluginId: "ideas" };
     },
-    list: async (args: { originPluginId?: string }) => {
+    // Like bb: archived threads are listed only when asked for, and only then.
+    list: async (args: { originPluginId?: string; archived?: boolean }) => {
       if (state.listFails) throw new Error("bb is unreachable");
       return threads
         .filter(({ originPluginId }) => originPluginId === args.originPluginId)
-        .map(({ id, originPluginId }) => ({ id, originPluginId }))
+        .filter(({ archivedAt }) => (archivedAt !== null) === Boolean(args.archived))
+        .map(({ id, originPluginId, archivedAt }) => ({ id, originPluginId, archivedAt }))
         .reverse();
     },
     experimental_listPluginMetadata: async ({ threadIds }: { threadIds: string[] }) => ({
@@ -92,7 +96,15 @@ async function setup() {
   hosts.push({ dispose: () => harness.lifecycle.dispose() });
   const call = (behavior: typeof harness.behavior) => ({
     ideas: () =>
-      behavior.callRpc("ideas", null) as Promise<{ notStarted: Idea[]; started: Idea[] }>,
+      behavior.callRpc("ideas", null) as Promise<{
+        notStarted: Idea[];
+        started: Idea[];
+        archivedCount: number;
+      }>,
+    archived: (limit: number) =>
+      behavior.callRpc("archived", { limit }) as Promise<{ ideas: Idea[] }>,
+    archive: (ideaId: string) => behavior.callRpc("archive", { ideaId }),
+    restore: (ideaId: string) => behavior.callRpc("restore", { ideaId }),
     projects: () =>
       behavior.callRpc("projects", null) as Promise<{
         projects: ProjectChoice[];
@@ -106,6 +118,8 @@ async function setup() {
       behavior.callRpc("recover", { ideaId }) as Promise<{ threadId: string | null }>,
     emitCreated: (thread: { id: string; originPluginId: string | null }) =>
       behavior.emitThreadEvent("thread.created", { thread } as never),
+    emitThread: (event: "thread.archived" | "thread.deleted", id: string) =>
+      behavior.emitThreadEvent(event, { thread: { id, originPluginId: "ideas" } } as never),
   });
   /** A bb restart or plugin reload: a new generation over the same storage. */
   const reload = async () => {
@@ -256,6 +270,7 @@ describe("starting an idea", () => {
       id: "thr_9",
       originPluginId: "ideas",
       metadata: { ideaId: idea.id },
+      archivedAt: null,
     });
     await rpc.emitCreated({ id: "thr_9", originPluginId: "ideas" });
     expect((await rpc.ideas()).started).toMatchObject([{ id: idea.id, threadId: "thr_9" }]);
@@ -266,8 +281,8 @@ describe("starting an idea", () => {
     const { idea } = await rpc.create("Keep the first");
     await rpc.start(idea.id);
     rpc.threads.threads.push(
-      { id: "thr_other", originPluginId: "other", metadata: { ideaId: idea.id } },
-      { id: "thr_late", originPluginId: "ideas", metadata: { ideaId: idea.id } },
+      { id: "thr_other", originPluginId: "other", metadata: { ideaId: idea.id }, archivedAt: null },
+      { id: "thr_late", originPluginId: "ideas", metadata: { ideaId: idea.id }, archivedAt: null },
     );
     await rpc.emitCreated({ id: "thr_other", originPluginId: "other" });
     await rpc.emitCreated({ id: "thr_late", originPluginId: "ideas" });
@@ -294,5 +309,79 @@ describe("starting an idea", () => {
   it("refuses to start an idea that does not exist", async () => {
     const rpc = await setup();
     await expect(rpc.start("idea_missing")).rejects.toThrow("no longer exists");
+  });
+});
+
+describe("archiving an idea", () => {
+  /** Saves and starts `count` ideas, returning them oldest first. */
+  const started = async (rpc: Awaited<ReturnType<typeof setup>>, count: number) => {
+    const ideas: Idea[] = [];
+    for (let n = 1; n <= count; n++) {
+      const { idea } = await rpc.create(`Idea ${n}`, "proj_pi");
+      const { threadId } = await rpc.start(idea.id);
+      ideas.push({ ...idea, threadId });
+    }
+    return ideas;
+  };
+
+  it("Archive moves a started idea out of Started and keeps it", async () => {
+    const rpc = await setup();
+    const [kept, archived] = await started(rpc, 2);
+    await rpc.archive(archived!.id);
+    const lists = await rpc.ideas();
+    expect(lists.started.map(({ id }) => id)).toEqual([kept!.id]);
+    expect(lists.archivedCount).toBe(1);
+    const [stored] = (await rpc.archived(10)).ideas;
+    expect(stored).toMatchObject({ id: archived!.id, threadId: archived!.threadId });
+    expect(stored!.archivedAt).toEqual(expect.any(Number));
+  });
+
+  it("refuses to archive an idea with no thread", async () => {
+    const rpc = await setup();
+    const { idea } = await rpc.create("Not yet");
+    await expect(rpc.archive(idea.id)).rejects.toThrow("Only a started idea");
+    await expect(rpc.archive("idea_missing")).rejects.toThrow("no longer exists");
+  });
+
+  it("Restore brings an archived idea back to Started", async () => {
+    const rpc = await setup();
+    const [idea] = await started(rpc, 1);
+    await rpc.archive(idea!.id);
+    await rpc.restore(idea!.id);
+    const lists = await rpc.ideas();
+    expect(lists.started.map(({ id }) => id)).toEqual([idea!.id]);
+    expect(lists.archivedCount).toBe(0);
+  });
+
+  it("archiving or deleting the thread in bb archives its idea", async () => {
+    const rpc = await setup();
+    const [archived, deleted, untouched] = await started(rpc, 3);
+    await rpc.emitThread("thread.archived", archived!.threadId!);
+    await rpc.emitThread("thread.deleted", deleted!.threadId!);
+    await rpc.emitThread("thread.archived", "thr_unrelated");
+    const lists = await rpc.ideas();
+    expect(lists.started.map(({ id }) => id)).toEqual([untouched!.id]);
+    expect(lists.archivedCount).toBe(2);
+  });
+
+  it("a reload archives ideas whose threads bb archived while it was not running", async () => {
+    const rpc = await setup();
+    const [archived, kept] = await started(rpc, 2);
+    rpc.threads.threads.find(({ id }) => id === archived!.threadId)!.archivedAt = 5;
+    const after = await rpc.reload();
+    const lists = await after.ideas();
+    expect(lists.started.map(({ id }) => id)).toEqual([kept!.id]);
+    expect((await after.archived(10)).ideas.map(({ id }) => id)).toEqual([archived!.id]);
+  });
+
+  it("lists archived ideas last archived first, a page at a time", async () => {
+    const rpc = await setup();
+    const ideas = await started(rpc, 12);
+    for (const idea of ideas) await rpc.archive(idea.id);
+    const page = (await rpc.archived(10)).ideas.map(({ text }) => text);
+    expect(page).toHaveLength(10);
+    expect(page[0]).toBe("Idea 12");
+    expect((await rpc.archived(20)).ideas.at(-1)!.text).toBe("Idea 1");
+    expect((await rpc.ideas()).archivedCount).toBe(12);
   });
 });
