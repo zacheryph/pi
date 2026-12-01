@@ -1,6 +1,6 @@
 // What an Attention row offers and how it reads: pure rules over `ThreadAttentionRow`,
 // shared by every part of the Attention UI that shows a row.
-import type { ThreadAttentionRow } from "../contract.ts";
+import type { SurfaceRequest, ThreadAttentionRow } from "../contract.ts";
 import { ago } from "./format.ts";
 
 /** What the Attention UI asks its host to do with a row. */
@@ -12,6 +12,8 @@ export interface AttentionActions {
   onDismiss(row: ThreadAttentionRow): Promise<boolean>;
   /** Sends the user's reply to the row's `reply` action; rejects with why it was refused. */
   onReply(row: ThreadAttentionRow, text: string): Promise<void>;
+  /** Runs an action on the row's session (a questionnaire's `submit` or `cancel`); rejects with why it was refused. */
+  onRequest(row: ThreadAttentionRow, request: SurfaceRequest): Promise<unknown>;
 }
 
 /** A category's icon; one the plugin does not know gets a generic one. */
@@ -62,6 +64,13 @@ export const canReply = (row: ThreadAttentionRow): boolean =>
   !!row.reply &&
   row.connected &&
   (row.source === "live" || row.source === "fixture");
+
+/**
+ * Whether the user can answer a blocking row's questions from the page: its Pi
+ * runs and is connected. A saved or reconnecting row shows them read-only.
+ */
+export const canAnswer = (row: ThreadAttentionRow): boolean =>
+  row.kind === "blocking" && row.connected && (row.source === "live" || row.source === "fixture");
 
 /**
  * Whether the user can dismiss the row: an owed row with a `dismiss` action, or
