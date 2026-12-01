@@ -161,6 +161,8 @@ export function AttentionPage(_props: PluginNavPanelProps) {
           text,
         });
       },
+      onRequest: async (row, request) =>
+        (await rpc.call("request", { threadId: row.threadId, request })).value,
     }),
     [navigate, rpc],
   );

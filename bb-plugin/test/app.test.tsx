@@ -987,14 +987,15 @@ describe("attention", () => {
     expect(stale.textContent).toContain("Review acme/webhooks#214");
     expect(stale.querySelector<HTMLElement>("li button")?.dataset.state).toBe("stale");
 
-    // The first row is selected and read in the pane; a blocking row is answered in its thread.
+    // The first row is selected and read in the pane; a blocking row's questions are in it.
     const first = await rowFor(page, "Retry policy");
     expect(first.getAttribute("aria-current")).toBe("true");
     let pane = await paneOf(page);
     expect(pane.dataset.kind).toBe("blocking");
     expect(pane.textContent).toContain("Blocking");
     expect(pane.querySelector("textarea")).toBeNull();
-    fireEvent.click(within(pane).getByRole("button", { name: "Answer in thread" }));
+    expect(await within(pane).findByRole("form", { name: "Pi's questions" })).toBeTruthy();
+    fireEvent.click(within(pane).getByRole("button", { name: "Open thread" }));
 
     // Another row: its link, its thread and its dismissal.
     fireEvent.click(await rowFor(page, "Review acme/webhooks#212"));
@@ -1169,6 +1170,227 @@ describe("attention", () => {
       expect(shown.className).toContain("whitespace-pre-wrap");
       expect(shown.className).not.toMatch(/truncate|line-clamp/);
       expect(within(pane).getByRole("textbox")).toBeTruthy();
+    });
+  });
+
+  describe("a blocking questionnaire", () => {
+    const requestCalls = (slot: {
+      inspection: { rpcCalls: readonly { method: string; input: unknown }[] };
+    }) => slot.inspection.rpcCalls.filter((call) => call.method === "request").map((c) => c.input);
+    /** The live fixture, where Pi takes the questionnaire's answer. */
+    const answering = (): PluginRpcTestHandlers<PluginRpcContract> => ({
+      ...rpcFor(fixture, "live"),
+      request: () => ({ value: null }),
+    });
+    /** The fixture's rows and snapshot as a Pi in `source` and `connected` hands them over. */
+    const offline = (source: Source, connected: boolean) => ({
+      ...rpcFor(fixture, source),
+      snapshot: () => ({ snapshot: fixture, source, connected }),
+      attention: () => threadAttention({ threadId: THREAD, snapshot: fixture, source, connected }),
+    });
+    const formOf = async (page: ReturnType<typeof renderSlot>) =>
+      within(await paneOf(page)).findByRole("form", { name: "Pi's questions" });
+    /** Answers both of the fixture's questions: 8 attempts; timeouts and 429s, also 408. */
+    const answer = (form: HTMLElement) => {
+      fireEvent.click(within(form).getByRole("button", { name: /^8/ }));
+      fireEvent.click(within(form).getByRole("button", { name: /^Timeouts/ }));
+      fireEvent.click(within(form).getByRole("button", { name: /^429/ }));
+      fireEvent.change(within(form).getByRole("textbox", { name: /Which failures/ }), {
+        target: { value: "also 408" },
+      });
+    };
+
+    it("sends every answer through the questionnaire's submit action", async () => {
+      const page = attentionPage(answering());
+      const form = await formOf(page);
+      // Every question with its options and a free-text answer.
+      expect(form.textContent).toContain("How many delivery attempts");
+      expect(form.textContent).toContain("Which failures should be retried?");
+      expect(form.textContent).toContain("Honor Retry-After when present");
+      const send = within(form).getByRole("button", { name: "Send answers" }) as HTMLButtonElement;
+      expect(send.disabled).toBe(true);
+      answer(form);
+      fireEvent.click(send);
+      await vi.waitFor(() =>
+        expect(requestCalls(page)).toEqual([
+          {
+            threadId: THREAD,
+            request: {
+              action: "ask.submit",
+              args: {
+                id: "fixture-ask-1",
+                answers: [
+                  { questionIndex: 0, optionIndexes: [1] },
+                  { questionIndex: 1, optionIndexes: [1, 2], text: "also 408" },
+                ],
+              },
+            },
+          },
+        ]),
+      );
+      const pane = await paneOf(page);
+      expect((await within(pane).findByRole("status")).textContent).toBe(
+        "Answers sent; Pi carries on.",
+      );
+      expect(within(pane).queryByRole("form")).toBeNull();
+    });
+
+    it("declines through the questionnaire's cancel action", async () => {
+      const page = attentionPage(answering());
+      fireEvent.click(within(await formOf(page)).getByRole("button", { name: "Decline" }));
+      await vi.waitFor(() =>
+        expect(requestCalls(page)).toEqual([
+          { threadId: THREAD, request: { action: "ask.cancel", args: { id: "fixture-ask-1" } } },
+        ]),
+      );
+      expect((await within(await paneOf(page)).findByRole("status")).textContent).toContain(
+        "Declined",
+      );
+    });
+
+    it("keeps the answers and says why when Pi refuses them", async () => {
+      // The fixture session refuses every answer.
+      const page = attentionPage(rpcFor(fixture, "fixture"));
+      const form = await formOf(page);
+      answer(form);
+      fireEvent.click(within(form).getByRole("button", { name: "Send answers" }));
+      const pane = await paneOf(page);
+      expect((await within(pane).findByRole("alert")).textContent).toBe(
+        "This is a fixture session; answers go nowhere.",
+      );
+      expect(within(form).getByRole("button", { name: /^8/ }).getAttribute("aria-pressed")).toBe(
+        "true",
+      );
+      const text = within(form).getByRole("textbox", { name: /Which failures/ });
+      expect((text as HTMLInputElement).value).toBe("also 408");
+      await vi.waitFor(() =>
+        expect(
+          (within(form).getByRole("button", { name: "Send answers" }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false),
+      );
+    });
+
+    it("sends nothing more while a Decline waits for Pi", async () => {
+      let release!: () => void;
+      const waiting = new Promise<void>((resolve) => (release = resolve));
+      const page = attentionPage({
+        ...answering(),
+        request: async () => {
+          await waiting;
+          return { value: null };
+        },
+      });
+      const form = await formOf(page);
+      answer(form);
+      const decline = within(form).getByRole("button", { name: "Decline" }) as HTMLButtonElement;
+      const send = within(form).getByRole("button", { name: "Send answers" }) as HTMLButtonElement;
+      fireEvent.click(decline);
+      await vi.waitFor(() => expect(requestCalls(page)).toHaveLength(1));
+      expect(decline.disabled).toBe(true);
+      expect(send.disabled).toBe(true);
+      // A second Decline, and Send, even past the disabled buttons.
+      fireEvent.click(decline);
+      fireEvent.submit(form);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(requestCalls(page)).toEqual([
+        { threadId: THREAD, request: { action: "ask.cancel", args: { id: "fixture-ask-1" } } },
+      ]);
+      release();
+      expect((await within(await paneOf(page)).findByRole("status")).textContent).toContain(
+        "Declined",
+      );
+      expect(requestCalls(page)).toHaveLength(1);
+    });
+
+    it("lets the user try again after Pi refuses a Decline", async () => {
+      let refuse = true;
+      const page = attentionPage({
+        ...answering(),
+        request: () => {
+          if (refuse) throw new Error("Pi is busy; try again.");
+          return { value: null };
+        },
+      });
+      const form = await formOf(page);
+      fireEvent.click(within(form).getByRole("button", { name: "Decline" }));
+      const pane = await paneOf(page);
+      expect((await within(pane).findByRole("alert")).textContent).toBe("Pi is busy; try again.");
+      const decline = within(form).getByRole("button", { name: "Decline" }) as HTMLButtonElement;
+      await vi.waitFor(() => expect(decline.disabled).toBe(false));
+      refuse = false;
+      fireEvent.click(decline);
+      expect((await within(pane).findByRole("status")).textContent).toContain("Declined");
+      expect(requestCalls(page)).toHaveLength(2);
+    });
+
+    it("starts every row's answers afresh", async () => {
+      const page = attentionPage(answering());
+      fireEvent.click(within(await formOf(page)).getByRole("button", { name: /^8/ }));
+      fireEvent.click(await rowFor(page, "Review acme/webhooks#212"));
+      fireEvent.click(await rowFor(page, "Retry policy"));
+      const form = await formOf(page);
+      expect(within(form).getByRole("button", { name: /^8/ }).getAttribute("aria-pressed")).toBe(
+        "false",
+      );
+    });
+
+    it("shows the questions read-only while Pi reconnects or once it stopped", async () => {
+      for (const [source, connected, says] of [
+        ["live", false, "reconnecting"],
+        ["saved", false, "Pi stopped"],
+      ] as const) {
+        const page = attentionPage(offline(source, connected));
+        const form = await formOf(page);
+        const pane = await paneOf(page);
+        expect(pane.textContent).toContain(says);
+        expect(form.textContent).toContain("How many delivery attempts");
+        expect(within(form).queryByRole("button", { name: "Send answers" })).toBeNull();
+        expect(within(form).queryByRole("button", { name: "Decline" })).toBeNull();
+        expect(within(form).queryByRole("textbox")).toBeNull();
+        const option = within(form).getByRole("button", { name: /^8/ }) as HTMLButtonElement;
+        expect(option.disabled).toBe(true);
+        expect(buttons(pane)).toContain("Open thread");
+        expect(requestCalls(page)).toEqual([]);
+        cleanup();
+      }
+    });
+
+    it("keeps Open thread for a session waiting on a dialog with no questionnaire", async () => {
+      const session = fixture.views.find((view) => view.id === "system.session")!;
+      const waiting = withViews(
+        ["ask.questions", "system.session"],
+        [
+          {
+            ...session,
+            model: {
+              ...(session.model as object),
+              status: { kind: "waiting", title: "Approve the deploy", since: NOW - 60_000 },
+            },
+          } as ViewEntry,
+        ],
+      );
+      const page = attentionPage(rpcFor(waiting, "live"));
+      expect(await paneTitle(page)).toBe("Approve the deploy");
+      const pane = await paneOf(page);
+      await vi.waitFor(() => expect(pane.textContent).not.toContain("Loading the questions"));
+      expect(within(pane).queryByRole("form")).toBeNull();
+      fireEvent.click(within(pane).getByRole("button", { name: "Open thread" }));
+      expect(page.inspection.navigateCalls).toEqual([{ method: "toThread", threadId: THREAD }]);
+    });
+
+    it("says why the questions could not be read", async () => {
+      const page = attentionPage({
+        ...rpcFor(fixture, "live"),
+        snapshot: () => {
+          throw new Error("The session went away.");
+        },
+      });
+      const pane = await paneOf(page);
+      expect((await within(pane).findByRole("alert")).textContent).toContain(
+        "The session went away.",
+      );
+      expect(buttons(pane)).toContain("Open thread");
     });
   });
 

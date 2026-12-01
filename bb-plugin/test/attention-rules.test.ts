@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadAttentionRow } from "../contract.ts";
 import {
+  canAnswer,
   canDismiss,
   canReply,
   categoryIcon,
@@ -42,8 +43,33 @@ describe("canReply", () => {
     expect(canReply(row({ source: "saved" }))).toBe(false);
   });
 
-  it("offers none on a blocking row, which is answered in its thread", () => {
+  it("offers none on a blocking row, whose questions are answered in their form", () => {
     expect(canReply(row({ kind: "blocking", category: "question" }))).toBe(false);
+  });
+});
+
+describe("canAnswer", () => {
+  const blocking = (overrides: Partial<ThreadAttentionRow> = {}) =>
+    row({
+      kind: "blocking",
+      category: "question",
+      reply: undefined,
+      dismiss: undefined,
+      ...overrides,
+    });
+
+  it("answers a blocking row whose Pi runs", () => {
+    expect(canAnswer(blocking())).toBe(true);
+    expect(canAnswer(blocking({ source: "fixture" }))).toBe(true);
+  });
+
+  it("shows the questions read-only while reconnecting or once Pi stopped", () => {
+    expect(canAnswer(blocking({ connected: false }))).toBe(false);
+    expect(canAnswer(blocking({ source: "saved", connected: false }))).toBe(false);
+  });
+
+  it("answers no owed row", () => {
+    expect(canAnswer(row())).toBe(false);
   });
 });
 

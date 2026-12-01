@@ -1,9 +1,11 @@
 // The Attention page's reading pane: the selected row in full, its actions, and
 // the reply box docked at the bottom so the ask stays in view while you answer.
+// A blocking row's questionnaire is answered in the pane (attention-questions.tsx).
 import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import type { ThreadAttentionRow } from "../contract.ts";
+import { AttentionQuestions } from "./attention-questions.tsx";
 import { ReplyBox } from "./attention-reply.tsx";
 import {
   canDismiss,
@@ -42,8 +44,8 @@ function StatePills({ row }: { row: ThreadAttentionRow }) {
 
 /**
  * One row in full: category, session and state; the title; the whole reason with
- * its line breaks; then what the row offers. Keyed by the row, so a note or a
- * draft never carries over to the next one.
+ * its line breaks; a blocking row's questions; then what the row offers. Keyed
+ * by the row, so a note, a draft or an answer never carries over to the next one.
  */
 export function AttentionPane({
   row,
@@ -114,22 +116,16 @@ export function AttentionPane({
             {row.reason}
           </p>
         ) : null}
+        {blocking ? <AttentionQuestions row={row} actions={actions} /> : null}
         <div className="flex flex-wrap items-center gap-2">
-          {blocking ? (
-            <Button size="sm" onClick={() => actions.onThread(row)}>
-              Answer in thread
-            </Button>
-          ) : null}
           {row.link ? (
             <Button size="sm" onClick={() => actions.onOpenUrl(row.link!.url)}>
               Open {row.link.label}
             </Button>
           ) : null}
-          {!blocking ? (
-            <Button size="sm" variant="outline" onClick={() => actions.onThread(row)}>
-              Open thread
-            </Button>
-          ) : null}
+          <Button size="sm" variant="outline" onClick={() => actions.onThread(row)}>
+            Open thread
+          </Button>
           {canDismiss(row) ? (
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void dismiss()}>
               Dismiss
