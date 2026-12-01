@@ -580,7 +580,10 @@ nothing:
 Requesting the same head again while ready changes nothing; a request at a
 new head, or after the item resolved, opens it again. Each item is
 `category: "review"`, `rev` the requested head, linked to the PR's https URL,
-with `reason` such as `Checkout cleanup · draft at a13c90e`. Its `dismiss` runs
+with `reason` such as `Checkout cleanup · draft at a13c90e`, and a `detail` that
+bb's Attention page shows in full: the PR's title, branch, head and status as
+last observed, then the agent's whole note, line breaks kept, under "What to
+look at". Its `dismiss` runs
 `git.attention.dismiss` with `{ id, rev }`, which refuses a revision other than
 the one the item was raised at and otherwise appends one dismissal entry.
 Settled, an item keeps its link and loses the action, as bb shows a stopped
