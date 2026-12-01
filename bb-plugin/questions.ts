@@ -1,17 +1,15 @@
 // Live form views as bb pending interactions: each open questionnaire of a
 // live session is one form in place of the thread's composer, answered through
 // the questionnaire's own `submit` and `cancel` action references.
-import { isFormAnswer } from "pi-surface/form";
-import type { ActionRequest, FormAnswer, FormQuestionnaire, JsonObject } from "./contract.ts";
+import type { ActionRequest, FormQuestionnaire } from "./contract.ts";
+import { requestFor, type FormOutcome } from "./form-request.ts";
 import type { LiveSession, SessionConnection } from "./sessions.ts";
 import { openQuestionnaires } from "./views.ts";
 
 /** The pendingInteraction renderer the app registers for form questionnaires. */
 export const QUESTIONNAIRE_RENDERER = "questionnaire";
 
-export type FormOutcome =
-  | { outcome: "submitted"; value: unknown }
-  | { outcome: "cancelled"; reason?: string };
+export type { FormOutcome } from "./form-request.ts";
 
 export interface QuestionBridgeOptions {
   /** The thread's live session, or undefined while it has none (never a fixture or saved one). */
@@ -26,9 +24,6 @@ export interface QuestionBridgeOptions {
   run(threadId: string, connection: SessionConnection, request: ActionRequest): Promise<unknown>;
   onError(message: string): void;
 }
-
-/** Cancellations that mean the user declined; any other (bb stopping, a restart) answers nothing. */
-const DECLINED: ReadonlySet<string | undefined> = new Set(["user", "timeout"]);
 
 interface Raised {
   controller: AbortController;
@@ -123,51 +118,4 @@ export class QuestionBridge {
     // Pi refused the answer and the questionnaire is still open: ask again.
     if (failed && this.threads.get(threadId) === forms) this.sync(threadId);
   }
-}
-
-/** The action a form's outcome runs: its `submit` with the answer, or its `cancel`. */
-function requestFor(
-  questionnaire: FormQuestionnaire,
-  result: FormOutcome,
-): ActionRequest | undefined {
-  if (result.outcome === "cancelled") {
-    if (!DECLINED.has(result.reason)) return undefined;
-    const { action, args } = questionnaire.cancel;
-    return args ? { action, args } : { action };
-  }
-  const answer = readAnswer(result.value);
-  if (!isFormAnswer(answer)) throw new Error("The form's answer is not a well-formed answer.");
-  const { action, args } = questionnaire.submit;
-  return { action, args: { ...args, ...answer } as JsonObject };
-}
-
-/** The form's value, narrowed to a `FormAnswer`; the questionnaire's owner checks the rest. */
-export function readAnswer(value: unknown): FormAnswer {
-  const raw = (value ?? {}) as { answers?: unknown; globalNote?: unknown };
-  const answers = Array.isArray(raw.answers)
-    ? raw.answers.flatMap((item) => {
-        const entry = (item ?? {}) as {
-          questionIndex?: unknown;
-          optionIndexes?: unknown;
-          text?: unknown;
-          notes?: unknown;
-        };
-        if (!Number.isSafeInteger(entry.questionIndex)) return [];
-        const optionIndexes = Array.isArray(entry.optionIndexes)
-          ? entry.optionIndexes.filter((index): index is number => Number.isSafeInteger(index))
-          : [];
-        const text = typeof entry.text === "string" ? entry.text.trim() : "";
-        const notes = typeof entry.notes === "string" ? entry.notes.trim() : "";
-        return [
-          {
-            questionIndex: entry.questionIndex as number,
-            ...(optionIndexes.length ? { optionIndexes } : {}),
-            ...(text ? { text } : {}),
-            ...(notes ? { notes } : {}),
-          },
-        ];
-      })
-    : [];
-  const globalNote = typeof raw.globalNote === "string" ? raw.globalNote.trim() : "";
-  return { answers, ...(globalNote ? { globalNote } : {}) };
 }
