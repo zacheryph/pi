@@ -45,9 +45,9 @@ git -c commit.gpgsign=false commit ...
 
 ## Commit subjects
 
-Every commit subject is `type(scope): description`, and each becomes a
-changelog entry for every workspace it touches, so make the description say
-what changed:
+Every commit subject is `type(scope): description`. Each one becomes a
+changelog entry for every workspace it touches, except `docs`, `test` and `ci`
+commits, so pick the type honestly and make the description say what changed:
 
 ```text
 feat(pi-git): retire worktrees once their pull requests have merged

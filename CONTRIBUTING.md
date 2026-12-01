@@ -196,7 +196,9 @@ changelogs alone; write descriptive commit subjects instead.
 Each entry is one bullet: the UTC commit date, the commit subject, and a link to
 the merged PR that introduced it (a commit link for direct commits). Any change
 inside a workspace counts, except its `CHANGELOG.md`; root-only changes are not
-attributed to workspaces. Merge wrapper commits are left out.
+attributed to workspaces. Merge wrapper commits are left out, and so are commits
+of type `docs`, `test` and `ci` (`SKIPPED_TYPES` in
+`scripts/update-changelogs.mjs`): they do not change what a workspace does.
 
 Each changelog carries a hidden `changelog:through` checkpoint, so a run covers
 everything since that commit, even after missed weeks or a manual edit. Keep the

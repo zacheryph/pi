@@ -5,6 +5,15 @@ import { pathToFileURL } from "node:url";
 
 const checkpoint = /<!-- changelog:through ([0-9a-f]{40}) -->/;
 
+/** Commit types that never reach a changelog: they do not change what a workspace does. */
+export const SKIPPED_TYPES = ["docs", "test", "ci"];
+const skippedSubject = new RegExp(`^(?:${SKIPPED_TYPES.join("|")})(?:\\([^)]*\\))?!?:`);
+
+/** Whether a commit with this subject is left out of changelogs. */
+export function isSkippedSubject(subject) {
+  return skippedSubject.test(subject);
+}
+
 function git(cwd, ...args) {
   return execFileSync("git", args, {
     cwd,
@@ -112,14 +121,18 @@ export function generateChangelogs({
       "--full-history",
       "--no-merges",
       "--no-renames",
-      "--format=%H",
+      "--format=%H%x00%s",
       base ? `${base}..${head}` : head,
       "--",
       ...paths.map((path) => `${path}/`),
       ...paths.map((path) => `:(exclude)${path}/CHANGELOG.md`),
     )
       .split("\n")
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((line) => line.split("\0"))
+      .filter(([, subject]) => !isSkippedSubject(subject))
+      .map(([sha]) => sha);
+    // Only skipped commits since the checkpoint: leave the log and its checkpoint as they are.
     if (commits.length === 0) continue;
 
     const lines = commits.map((sha) => {
