@@ -372,14 +372,38 @@ views.define({
 ```
 
 An item lives in the session file, so it outlasts the process: settling keeps
-it as last known, link included, and drops its `open`, `dismiss` and `reply`
-actions. An item marked `live` exists only while the process runs and is
+it as last known, link and `detail` included, and drops its `open`, `dismiss`,
+`reply` and `loadDetail` actions. An item marked `live` exists only while the process runs and is
 removed. A consumer dispatches `open` and `dismiss` with the reference's
 arguments as given. An item the user answers in words, such as a task waiting
 on them, also carries `reply`: a consumer that can collect text shows a reply
 box and dispatches the action with its arguments plus `{ text }`, the reply
-trimmed to 1–`MAX_ATTENTION_REPLY` characters. One that cannot leaves it out. `isAttentionModel` enforces the exported bounds, and refuses two items
-with one id:
+trimmed to 1–`MAX_ATTENTION_REPLY` characters. One that cannot leaves it out.
+
+`reason` is one line; what the item asks of the user in full goes in its
+optional `detail`, a `DetailContent` like an explorer item's: untrusted plain
+text whose styling the renderer owns, at most `MAX_ATTENTION_DETAIL`
+characters across every block (headings, field labels and values, text,
+bullets, lines). Detail too costly to send with every snapshot comes from
+`loadDetail` instead: a consumer that opens the item dispatches it with its
+arguments as given and shows the `DetailContent` it resolves to after the
+inline `detail`. A consumer that shows neither shows `reason`, as before.
+
+```ts
+{
+  id: "task:a",
+  category: "question",
+  title: "Answer: which queue?",
+  reason: "Blocked on your choice",
+  detail: [{ heading: "Question" }, { text: "SQS or Redis for the job queue?" }],
+  loadDetail: { action: "todo.attention-detail", args: { key: "a" } },
+  state: "ready",
+  since: raisedAt,
+}
+```
+
+`isAttentionModel` enforces the exported bounds, refuses a malformed `detail`
+or `loadDetail` as it does any bad field, and refuses two items with one id:
 
 | Constant                 | Bound                                 |
 | ------------------------ | ------------------------------------- |
@@ -388,6 +412,7 @@ with one id:
 | `MAX_ATTENTION_CATEGORY` | 40, lowercase words joined by hyphens |
 | `MAX_ATTENTION_TITLE`    | 200, every span's text together       |
 | `MAX_ATTENTION_REASON`   | 500                                   |
+| `MAX_ATTENTION_DETAIL`   | 4,000, every block's text together    |
 | `MAX_ATTENTION_URL`      | 2,000                                 |
 | `MAX_ATTENTION_LABEL`    | 100, for the link's label             |
 | `MAX_ATTENTION_REPLY`    | 2,000, for the text sent to `reply`   |
@@ -420,6 +445,8 @@ blocking rows; `owed` is the producers' total and `more` the owed items they
 count beyond their lists. `failed` names the form and attention views whose
 model failed, since what they hold is unknown. A settled snapshot has no forms
 and no waiting status, so it yields only owed rows, without their actions.
+An owed row carries its item's `detail` and `loadDetail` as the item gives
+them.
 
 The function is self-contained, like the count formatters: a page that cannot
 import modules embeds its source with `Function.prototype.toString`.
@@ -563,7 +590,8 @@ producer's objects.
 - Actions are disabled by removing their references: an explorer's `onOpen`
   and `loadDetail`, and its marker's `onClear` with its `clearAction` hint.
   The marker's label and marks stay; an item with included `detail` still
-  opens into it. An attention item loses its `open`, `dismiss` and `reply`.
+  opens into it. An attention item loses its `open`, `dismiss`, `reply` and
+  `loadDetail`, and keeps its included `detail`.
 - The snapshot's `host` is removed: its pid and terminal belong to the process
   that has gone.
 - An entry of a kind this copy does not know is removed.

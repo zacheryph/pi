@@ -10,7 +10,15 @@ import {
   optional,
   uniqueBy,
 } from "#src/guards";
-import { isActionReference, isLine, type ActionRef, type Line, type Span } from "#src/model";
+import {
+  isActionReference,
+  isDetailContent,
+  isLine,
+  type ActionRef,
+  type DetailContent,
+  type Line,
+  type Span,
+} from "#src/model";
 
 /**
  * The suffix of an attention view's id, by convention: each producer defines
@@ -32,6 +40,11 @@ export const MAX_ATTENTION_REASON = 500;
 export const MAX_ATTENTION_URL = 2_000;
 /** Longest link label. */
 export const MAX_ATTENTION_LABEL = 100;
+/**
+ * Most text in an item's `detail`, every block together: headings, field
+ * labels and values, text, bullets and lines.
+ */
+export const MAX_ATTENTION_DETAIL = 4_000;
 /** Longest reply the user may send to an item's `reply` action, in UTF-16 units. */
 export const MAX_ATTENTION_REPLY = 2_000;
 
@@ -57,6 +70,12 @@ export type AttentionItem = {
   title: Line;
   /** Why it needs the user, e.g. "Checkout cleanup · draft at a13c90e". */
   reason?: string;
+  /**
+   * What the item asks of the user, in full, for a consumer that shows more
+   * than `reason`. Untrusted plain text; the renderer owns styling. At most
+   * `MAX_ATTENTION_DETAIL` characters across all blocks. Kept by settling.
+   */
+  detail?: DetailContent;
   /** `stale`: still owed, but what was handed off has since changed, such as new commits. */
   state: "ready" | "stale";
   /** When it was raised, epoch milliseconds. */
@@ -74,6 +93,11 @@ export type AttentionItem = {
    * characters. A consumer that cannot collect text leaves it out.
    */
   reply?: ActionRef;
+  /**
+   * Loads the item's detail when it opens. Dispatched with its arguments as
+   * given; resolves to `DetailContent`, shown after the inline `detail`.
+   */
+  loadDetail?: ActionRef;
   /** Process-bound (see `#src/model`): settled, the item is removed. */
   live?: true;
 };
@@ -105,6 +129,25 @@ export function isAttentionUrl(value: unknown): value is string {
   }
 }
 
+/** The characters a detail shows, every block together; call it on valid content only. */
+function detailLength(content: DetailContent): number {
+  if (typeof content === "string") return content.length;
+  const sum = (texts: readonly string[]) => texts.reduce((total, text) => total + text.length, 0);
+  return content.reduce((total, block) => {
+    if ("heading" in block) return total + block.heading.length;
+    if ("fields" in block)
+      return (
+        total + block.fields.reduce((n, [label, value]) => n + label.length + lineLength(value), 0)
+      );
+    if ("text" in block) return total + block.text.length;
+    if ("bullets" in block) return total + sum(block.bullets);
+    return total + sum(block.lines);
+  }, 0);
+}
+
+const isDetail = (value: unknown) =>
+  isDetailContent(value) && detailLength(value) <= MAX_ATTENTION_DETAIL;
+
 const isLink = (value: unknown) =>
   isRecord(value) && isAttentionUrl(value.url) && isText(MAX_ATTENTION_LABEL)(value.label);
 
@@ -121,6 +164,7 @@ export function isAttentionItem(value: unknown): value is AttentionItem {
     ATTENTION_CATEGORY.test(value.category) &&
     isTitle(value.title) &&
     optional(value.reason, isBoundedString(MAX_ATTENTION_REASON)) &&
+    optional(value.detail, isDetail) &&
     (value.state === "ready" || value.state === "stale") &&
     isFiniteNumber(value.since) &&
     optional(value.observedAt, isFiniteNumber) &&
@@ -128,6 +172,7 @@ export function isAttentionItem(value: unknown): value is AttentionItem {
     optional(value.open, (ref) => isActionReference(ref)) &&
     optional(value.dismiss, (ref) => isActionReference(ref)) &&
     optional(value.reply, (ref) => isActionReference(ref)) &&
+    optional(value.loadDetail, (ref) => isActionReference(ref)) &&
     optional(value.live, isTrue)
   );
 }

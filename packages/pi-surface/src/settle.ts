@@ -123,9 +123,18 @@ function settleSummary(model: SummaryModel): SummaryModel {
 }
 
 function settleAttention(model: AttentionModel): AttentionModel {
-  // Nobody can run an item's actions with no session; its link still opens.
-  const items = model.items.flatMap(({ open: _open, dismiss: _dismiss, reply: _reply, ...item }) =>
-    item.live ? [] : [{ ...item, title: settleLine(item.title) }],
+  // Nobody can run an item's actions with no session; its link and included detail stay.
+  const items = model.items.flatMap(
+    ({ open: _open, dismiss: _dismiss, reply: _reply, loadDetail: _loadDetail, ...item }) =>
+      item.live
+        ? []
+        : [
+            {
+              ...item,
+              title: settleLine(item.title),
+              ...(item.detail !== undefined ? { detail: settleContent(item.detail) } : {}),
+            },
+          ],
   );
   return {
     items,
@@ -170,9 +179,9 @@ function settleEntry(entry: ViewEntry, settledAt: number): ViewEntry | undefined
  *   kept as it is.
  * - Actions are disabled by removing their references: an explorer's
  *   `onOpen` and `loadDetail`, and its marker's `onClear` with the
- *   `clearAction` hint, and each attention item's `open` and `dismiss`. An
- *   item with included `detail` still opens into it; an attention item keeps
- *   its link.
+ *   `clearAction` hint, and each attention item's `open`, `dismiss`, `reply`
+ *   and `loadDetail`. An item with included `detail` still opens into it; an
+ *   attention item keeps its link and its included `detail`.
  * - An entry of a kind this copy does not know is removed.
  *
  * `settledAt` is when the session stopped being live, in epoch milliseconds,

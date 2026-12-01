@@ -9,7 +9,7 @@
 
 import type { AttentionLink } from "#src/attention";
 import type { DeliverySnapshot } from "#src/delivery";
-import type { ActionRef, Line } from "#src/model";
+import type { ActionRef, DetailContent, Line } from "#src/model";
 
 /**
  * One thing that needs the user. **Blocking** rows hold the session up: an
@@ -28,6 +28,8 @@ export type AttentionRow = {
   category: string;
   title: Line;
   reason?: string;
+  /** An attention item's full detail, as the item gives it. */
+  detail?: DetailContent;
   /** Blocking rows are always ready. */
   state: "ready" | "stale";
   /** Since when it has needed the user, epoch milliseconds, when known. */
@@ -40,6 +42,8 @@ export type AttentionRow = {
   dismiss?: ActionRef;
   /** Answers the item: dispatched with its arguments plus `{ text }`. */
   reply?: ActionRef;
+  /** Loads an attention item's detail: dispatched with its arguments as given. */
+  loadDetail?: ActionRef;
 };
 
 export type AttentionList = {
@@ -129,11 +133,13 @@ export function attentionRows(snapshot: Pick<DeliverySnapshot, "views">): Attent
         };
         const link = httpsLink(item.link);
         if (item.reason) row.reason = item.reason;
+        if (item.detail !== undefined) row.detail = item.detail;
         if (item.rev !== undefined) row.rev = item.rev;
         if (link) row.link = { url: link.url, label: link.label };
         if (item.open) row.open = item.open;
         if (item.dismiss) row.dismiss = item.dismiss;
         if (item.reply) row.reply = item.reply;
+        if (item.loadDetail) row.loadDetail = item.loadDetail;
         owed.push(row);
       }
     }
