@@ -21,7 +21,8 @@ slot below is `experimental_` unless noted; recheck after a bb upgrade.
 All images show fixture data from `bb pi-surface fixture --thread <id>`, cropped
 to the plugin's own element, light theme, 2x. The `bb-screenshot` skill
 (`.agents/skills/bb-screenshot/`) runs a private bb with the plugin and scripted
-Pi sessions and takes these crops; images 1, 2 and 6 were last made with it.
+Pi sessions and takes these crops; images 1, 2 and 6 and the
+Attention page in 8 were last made with it.
 
 - **Live** images were captured from the bb web UI on loopback with headless
   Chromium, on a real thread page with the plugin installed.
@@ -282,28 +283,54 @@ image is drawn by the gallery.
 adds a destination to the sidebar navigation and owns its route under
 `/plugins/pi-surface/`. We add Attention.
 
-**Attention** (`/plugins/pi-surface/attention`) lists what needs the user in
-every session the plugin knows, live, saved and fixture, from one `attention`
-RPC that runs pi-surface's `attentionRows` over each thread's snapshot.
-**Blocking** rows (an open questionnaire, or a session waiting on a dialog)
-come first with **Answer**, which opens the thread; **Waiting on you** lists the
-owed items with **Open** for their `https:` link, **Thread** and **Dismiss**;
-**Stale** items, changed since the handoff, are folded below. Chips filter by
-blocking rows or an owed category. A saved session's rows read **last known**.
-Dismiss runs the item's `dismiss` action through the server, which checks the
-revision the user saw; while no Pi runs for the thread, the server keeps the
-dismissal in `bb.storage.kv`, hides the row, and runs it once when the
-thread's Pi reconnects (dropping it if the item is gone or has changed). An
-item that asks for your words, such as a task waiting on you, also has
-**Reply** while its Pi runs: a text box opens in the row, and **Send reply**
-(or Ctrl/⌘+Enter) calls the `reply` RPC. The server checks the revision again
-and runs the item's `reply` action with `{ text }`; a refusal shows in the row
-and keeps the text. A saved session's item has no reply, since settling drops
-it, so it offers only **Thread**: you answer in the thread. In the thread
-context card, a row with no link opens this page. The entry's badge counts
-every row and owed item: critical while anything blocks, warning otherwise.
+**Attention** (`/plugins/pi-surface/attention`) is an inbox of what needs the
+user in every session the plugin knows, live, saved and fixture, beside a
+reading pane for the selected item. One `attention` RPC runs pi-surface's
+`attentionRows` over each thread's snapshot.
 
-![Attention page](../images/bb/attention-page.png)
+The list starts with chips that filter by blocking rows or an owed category.
+**Blocking** rows (an open questionnaire, or a session waiting on a dialog)
+come first, then **Waiting on you**; **Stale** items, changed since the
+handoff, are folded below. Each row has a state dot, the title and age, two
+lines of its reason and the session; a saved session's rows read **last
+known**. Selecting a row shows it in the pane:
+
+- **What it asks, in full.** The item's inline `detail` blocks, drawn like an
+  explorer's detail with their line breaks, or its `reason` when it has none.
+  While its Pi runs, an item's `loadDetail` action is sent through the
+  `request` RPC when it is selected (and again when its revision changes) and
+  its blocks appear below a rule, with loading and error states. A saved
+  session's item shows only what it carries, since settling keeps `detail` and
+  drops `loadDetail`.
+- **Questions answered in place.** For a blocking row the pane reads the
+  thread's snapshot, finds the questionnaire whose id is the row's item, and
+  shows every question with its options. **Send answers** and **Decline** run
+  the questionnaire's `submit` or `cancel` through the `request` RPC, as the
+  composer form would; once Pi drops the questionnaire, the server withdraws
+  the composer form too. While Pi reconnects the questions are read-only. A
+  blocking row with no questionnaire offers **Open thread**.
+- **Reply.** An item that asks for your words, such as a task waiting on you,
+  docks a reply box at the bottom of the pane while its Pi runs, so the ask
+  stays in view. **Send reply** (or Ctrl/⌘+Enter) calls the `reply` RPC; the
+  server checks the revision the user saw and runs the item's `reply` action
+  with `{ text }`. A refusal shows under the box and keeps the text. A saved
+  session's item has no reply, since settling drops it: you answer in the
+  thread.
+- **Open, Open thread, Dismiss.** **Open** follows the item's `https:` link in
+  bb. Dismiss runs the item's `dismiss` action through the server, which checks
+  the revision; while no Pi runs for the thread, the server keeps the dismissal
+  in `bb.storage.kv`, hides the row, and runs it once the thread's Pi
+  reconnects (dropping it if the item is gone or has changed).
+
+When the selected row goes (a reply sent, a dismissal), the next one in the
+list is selected. The page measures its own width: at 720px and wider list and
+pane sit side by side; narrower, the list shows alone and a row opens the pane
+in its place with **Back**. In bb 0.49.0 a 1024px window leaves the page 704px
+wide (narrow) and a 1280px one 960px (side by side). In the thread context
+card, a row with no link opens this page. The entry's badge counts every row
+and owed item: critical while anything blocks, warning otherwise.
+
+![Attention page: the inbox list beside a waiting task read in full, its history loaded and the reply box docked below](../images/bb/attention-page.png)
 
 ![Attention navigation entry with its badge](../images/bb/attention-nav.png)
 
