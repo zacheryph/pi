@@ -97,6 +97,13 @@ void test("each bb plugin runs its own checks for its files and the packages it 
   );
 });
 
+void test("workspace documentation runs only the repository checks", () => {
+  assert.deepEqual(labels(["packages/pi-surface/README.md", "extensions/pi-todo/CHANGELOG.md"]), [
+    "npm run check",
+    "script tests",
+  ]);
+});
+
 void test("--all runs everything", () => {
   const all = labels([], true);
   assert.ok(all.includes("npm run verify:bundle"));
