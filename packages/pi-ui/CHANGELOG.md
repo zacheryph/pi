@@ -5,7 +5,6 @@ Changes recorded automatically from Git history, newest first.
 <!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
 
 - 2026-11-27: feat\(pi-todo\)\!: remove todo review tracking ([e280de6](https://github.com/zacheryph/pi/commit/e280de6ff7ce9adced9ecf902b81b5ea48c83d04))
-- 2026-11-25: Describe the views-only architecture in the docs ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-15: feat\(pi-ui\): draw a widget row's lead, and count active and pending work ([#183](https://github.com/zacheryph/pi/pull/183))
 - 2026-11-13: feat\(pi-surface\): add a JSON view model and per-session action registry ([#167](https://github.com/zacheryph/pi/pull/167))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))

@@ -8,7 +8,6 @@ Changes recorded automatically from Git history, newest first.
 - 2026-11-27: feat\(pi-surface,pi-dashboard\): let an attention item take a reply, and reply from the dashboard ([591c75c](https://github.com/zacheryph/pi/commit/591c75ca58fd7a81787af3c078c8ff260a6c9b8a))
 - 2026-11-26: feat\(pi-dashboard\): show a "Needs you" panel across sessions from attentionRows ([#221](https://github.com/zacheryph/pi/pull/221))
 - 2026-11-25: fix\(pi-dashboard\): show summary counts with pi-surface's formatSummaryCount ([#211](https://github.com/zacheryph/pi/pull/211))
-- 2026-11-25: Describe the views-only architecture in the docs ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-dashboard\): render session views on the page with one renderer per kind ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-17: feat\(pi-dashboard\): report surface views to the hub over protocol 7 ([#195](https://github.com/zacheryph/pi/pull/195))
 - 2026-11-15: refactor\(pi-dashboard\): leave view models out of the dashboard snapshot ([#182](https://github.com/zacheryph/pi/pull/182))

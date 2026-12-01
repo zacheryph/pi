@@ -20,7 +20,7 @@ Changes recorded automatically from Git history, newest first.
 - 2026-11-27: feat\(pi-subagent\): add assist and dig main-agent profiles ([dd839e9](https://github.com/zacheryph/pi/commit/dd839e9224b4c3c1f5d0d4b92e41999374c07f5f))
 - 2026-11-27: feat\(pi-ask\)\!: remove the user\_notify tool ([5bd3851](https://github.com/zacheryph/pi/commit/5bd38517651146657d6eab07d49a5a69d7d00b67))
 - 2026-11-25: fix\(pi-subagent\): label the summary's total in agreement with its value ([#211](https://github.com/zacheryph/pi/pull/211))
-- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
+- 2026-11-25: refactor\!: remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-subagent\): publish agent counts and the main profile as subagent.summary ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-15: feat\(pi-subagent\): lead each row with its clock and count active and pending agents ([#183](https://github.com/zacheryph/pi/pull/183))
 - 2026-11-15: feat\(pi-subagent\): offer the widget and the branch's subagents as views ([#182](https://github.com/zacheryph/pi/pull/182))
