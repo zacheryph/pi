@@ -283,12 +283,12 @@ describe("ideas page", () => {
     );
     const rows = screen.getByRole("list", { name: "Not started" }).querySelectorAll("li");
     expect(Array.from(rows, (row) => row.textContent)).toEqual([
-      "Compare local backup optionsNo projectChoose project…",
+      "Compare local backup optionsNo projectChoose Project…",
       "LogpiStart Thread",
     ]);
   });
 
-  it("offers Start Thread for a live project and Choose project… otherwise", () => {
+  it("offers Start Thread for a live project and Choose Project… otherwise", () => {
     const onStart = vi.fn();
     const ideas = [
       idea("idea_1", "Tagged", "proj_pi"),
@@ -297,12 +297,12 @@ describe("ideas page", () => {
     ];
     render(<IdeaList kind="not-started" ideas={ideas} projects={PROJECTS} onStart={onStart} />);
     const buttons = screen.getAllByRole("button").map((button) => button.textContent);
-    expect(buttons).toEqual(["Start Thread", "Choose project…", "Choose project…"]);
+    expect(buttons).toEqual(["Start Thread", "Choose Project…", "Choose Project…"]);
     fireEvent.click(screen.getByRole("button", { name: "Start Thread" }));
     expect(onStart).toHaveBeenCalledWith(ideas[0]);
   });
 
-  it("a starting idea offers no launch, and Check again once it ran long", () => {
+  it("a starting idea offers no launch, and Check Again once it ran long", () => {
     const onCheckAgain = vi.fn();
     const starting = idea("idea_1", "In flight", "proj_pi", { starting: true, claimedAt: 1_000 });
     const { rerender } = render(
@@ -325,18 +325,18 @@ describe("ideas page", () => {
         onCheckAgain={onCheckAgain}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check Again" }));
     expect(onCheckAgain).toHaveBeenCalledWith(starting);
   });
 
-  it("Started lists ideas with Open thread", () => {
+  it("Started lists ideas with Open Thread", () => {
     const onOpenThread = vi.fn();
     const started = idea("idea_1", "Done", "proj_pi", { threadId: "thr_1", startedAt: 2 });
     render(
       <IdeaList kind="started" ideas={[started]} projects={PROJECTS} onOpenThread={onOpenThread} />,
     );
     expect(screen.getByRole("list", { name: "Started" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open thread" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Thread" }));
     expect(onOpenThread).toHaveBeenCalledWith(started);
   });
 
@@ -427,10 +427,10 @@ describe("start view", () => {
     const choices = within(slot.getByRole("list", { name: "Projects" }))
       .getAllByRole("button")
       .map((button) => button.textContent);
-    expect(choices).toEqual(["pi", "Homelab", "No project"]);
-    fireEvent.click(slot.getByRole("button", { name: "No project" }));
+    expect(choices).toEqual(["pi", "Homelab", "No Project"]);
+    fireEvent.click(slot.getByRole("button", { name: "No Project" }));
     expect(composer(slot).dataset.defaultProjectId).toBe("proj_personal");
-    fireEvent.click(slot.getByRole("button", { name: "Choose another project" }));
+    fireEvent.click(slot.getByRole("button", { name: "Choose Another Project" }));
     fireEvent.click(slot.getByRole("button", { name: "Homelab" }));
     expect(composer(slot).dataset.defaultProjectId).toBe("proj_homelab");
   });
@@ -446,7 +446,7 @@ describe("start view", () => {
       idea: idea("idea_1", "Done", "proj_pi", { threadId: "thr_4", startedAt: 2 }),
     });
     expect(slot.queryByTestId("bb-new-thread-composer")).toBeNull();
-    fireEvent.click(slot.getByRole("button", { name: "Open thread" }));
+    fireEvent.click(slot.getByRole("button", { name: "Open Thread" }));
     expect(slot.inspection.navigateCalls).toEqual([{ method: "toThread", threadId: "thr_4" }]);
   });
 

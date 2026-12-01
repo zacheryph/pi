@@ -129,7 +129,7 @@ function IdeaActions({
     return (
       <Button size="sm" variant="outline" onClick={() => onOpenThread?.(idea)}>
         <Icon name="ArrowUpRight" aria-hidden />
-        Open thread
+        Open Thread
       </Button>
     );
   if (idea.starting)
@@ -138,7 +138,7 @@ function IdeaActions({
         Starting…
         {now - (idea.claimedAt ?? now) >= STALE_LAUNCH_MS ? (
           <Button size="sm" variant="outline" onClick={() => onCheckAgain?.(idea)}>
-            Check again
+            Check Again
           </Button>
         ) : null}
       </span>
@@ -146,7 +146,7 @@ function IdeaActions({
   if (!projects) return null;
   return (
     <Button size="sm" variant="outline" onClick={() => onStart?.(idea)}>
-      {hasLiveProject(idea, projects) ? "Start Thread" : "Choose project…"}
+      {hasLiveProject(idea, projects) ? "Start Thread" : "Choose Project…"}
     </Button>
   );
 }
@@ -241,7 +241,7 @@ export function IdeasPage({ subPath, onNewIdea }: PluginNavPanelProps & { onNewI
           </p>
           <Button size="sm" onClick={onNewIdea}>
             <Icon name="Plus" aria-hidden />
-            New idea
+            New Idea
           </Button>
         </div>
         <Tabs

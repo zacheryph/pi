@@ -236,7 +236,7 @@ describe("starting an idea", () => {
     await expect(rpc.start(idea.id)).rejects.toThrow("already being started");
   });
 
-  it("Check again waits for a long launch, then settles it", async () => {
+  it("Check Again waits for a long launch, then settles it", async () => {
     const rpc = await setup();
     const { idea } = await rpc.create("Stuck");
     rpc.threads.spawnFails = "before";
