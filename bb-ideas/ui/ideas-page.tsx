@@ -57,10 +57,6 @@ export function projectLabel(
   return projects.find(({ id }) => id === projectId)?.name ?? "Project No Longer in bb";
 }
 
-/** Whether the idea's project is one bb lists, so the composer can open on it. */
-export const hasLiveProject = (idea: Idea, projects: readonly ProjectChoice[] | undefined) =>
-  Boolean(idea.projectId && projects?.some(({ id }) => id === idea.projectId));
-
 export interface IdeaListProps {
   ideas: readonly Idea[] | undefined;
   projects: readonly ProjectChoice[] | undefined;
@@ -133,7 +129,6 @@ export function IdeaList({
 
 function IdeaActions({
   idea,
-  projects,
   kind,
   onStart,
   onOpenThread,
@@ -165,7 +160,6 @@ function IdeaActions({
         ) : null}
       </span>
     );
-  if (!projects) return null;
   return (
     <span className="flex gap-2">
       <Button size="sm" variant="ghost" onClick={() => onArchive?.(idea)}>
@@ -173,7 +167,7 @@ function IdeaActions({
         Archive
       </Button>
       <Button size="sm" variant="outline" onClick={() => onStart?.(idea)}>
-        {hasLiveProject(idea, projects) ? "Start Thread" : "Choose Project…"}
+        Start Thread
       </Button>
     </span>
   );
@@ -369,7 +363,6 @@ export function IdeasPage({ subPath, onNewIdea }: PluginNavPanelProps & { onNewI
         idea={all?.find(({ id }) => id === route.ideaId)}
         loaded={Boolean(all)}
         projects={projects.data?.projects}
-        personalProjectId={projects.data?.personalProjectId ?? null}
         onBack={() => toList("not-started")}
       />
     );

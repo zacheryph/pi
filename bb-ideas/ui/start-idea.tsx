@@ -1,7 +1,8 @@
 // The start view: bb's own new-thread composer, seeded with the idea's text
 // under a draft key of its own, so edits survive leaving and coming back and
-// two ideas never share a draft. An idea without a live project first asks
-// where the thread should go. Nothing is sent until the composer's own submit.
+// two ideas never share a draft. The composer opens on the idea's project when
+// bb still lists it; its own picker chooses or changes where the thread goes.
+// Nothing is sent until the composer's own submit.
 import {
   experimental_NewThreadComposer as NewThreadComposer,
   useBbNavigate,
@@ -22,19 +23,10 @@ export interface StartIdeaProps {
   /** False until the ideas query answered, so a missing idea is not reported early. */
   loaded: boolean;
   projects: readonly ProjectChoice[] | undefined;
-  /** bb's personal project, where a "No Project" thread goes. */
-  personalProjectId: string | null;
   onBack: () => void;
 }
 
-export function StartIdea({
-  ideaId,
-  idea,
-  loaded,
-  projects,
-  personalProjectId,
-  onBack,
-}: StartIdeaProps) {
+export function StartIdea({ ideaId, idea, loaded, projects, onBack }: StartIdeaProps) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="mx-auto box-border flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 md:p-5">
@@ -44,30 +36,15 @@ export function StartIdea({
             Ideas
           </Button>
         </div>
-        <StartBody
-          key={ideaId}
-          idea={idea}
-          loaded={loaded}
-          projects={projects}
-          personalProjectId={personalProjectId}
-          onBack={onBack}
-        />
+        <StartBody key={ideaId} idea={idea} loaded={loaded} projects={projects} onBack={onBack} />
       </div>
     </div>
   );
 }
 
-function StartBody({
-  idea,
-  loaded,
-  projects,
-  personalProjectId,
-  onBack,
-}: Omit<StartIdeaProps, "ideaId">) {
+function StartBody({ idea, loaded, projects, onBack }: Omit<StartIdeaProps, "ideaId">) {
   const navigate = useBbNavigate();
   const rpc = useRpc<typeof rpcContract>();
-  // The destination chosen here for an idea without a live project.
-  const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // While this composer submits, the claim shows the idea as starting; keep the
   // composer mounted so it can keep or clear its draft when the call settles.
@@ -92,18 +69,8 @@ function StartBody({
       </p>
     );
 
-  const tagged = idea.projectId && projects.some(({ id }) => id === idea.projectId);
-  const destination = tagged ? idea.projectId : chosen;
-
-  if (!destination)
-    return (
-      <ProjectPicker
-        idea={idea}
-        projects={projects}
-        personalProjectId={personalProjectId}
-        onPick={setChosen}
-      />
-    );
+  // A project bb no longer lists is left out: the composer picks its default.
+  const project = projects.find(({ id }) => id === idea.projectId)?.id;
 
   const submit = async (request: NewThreadRequest) => {
     setError(null);
@@ -124,16 +91,9 @@ function StartBody({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium">Start a thread from this idea</h2>
-        <div className="flex gap-2">
-          {!tagged ? (
-            <Button size="sm" variant="ghost" onClick={() => setChosen(null)}>
-              Choose Another Project
-            </Button>
-          ) : null}
-          <Button size="sm" variant="outline" onClick={onBack}>
-            Cancel
-          </Button>
-        </div>
+        <Button size="sm" variant="outline" onClick={onBack}>
+          Cancel
+        </Button>
       </div>
       <p className="text-xs text-muted-foreground">
         Edit the prompt, project and model below; nothing is sent until you submit. Your edits are
@@ -147,58 +107,11 @@ function StartBody({
       <NewThreadComposer
         draftKey={draftKeyFor(idea.id)}
         initialPrompt={idea.text}
-        defaultProjectId={destination}
+        defaultProjectId={project}
         layout="document"
         focusRequest={1}
         onSubmit={submit}
       />
-    </div>
-  );
-}
-
-function ProjectPicker({
-  idea,
-  projects,
-  personalProjectId,
-  onPick,
-}: {
-  idea: Idea;
-  projects: readonly ProjectChoice[];
-  personalProjectId: string | null;
-  onPick: (projectId: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      <h2 className="text-sm font-medium">Where should this thread go?</h2>
-      <blockquote className="whitespace-pre-wrap break-words border-l-2 border-border pl-3 text-sm">
-        {idea.text}
-      </blockquote>
-      <p className="text-xs text-muted-foreground">
-        {idea.projectId
-          ? "This idea's project is no longer in bb. Choose where to start its thread."
-          : "This idea has no project. Choose where to start its thread."}
-      </p>
-      <ul className="flex flex-col gap-1.5" aria-label="Projects">
-        {projects.map(({ id, name }) => (
-          <li key={id}>
-            <Button variant="outline" className="w-full justify-start" onClick={() => onPick(id)}>
-              <Icon name="Folder" aria-hidden />
-              {name}
-            </Button>
-          </li>
-        ))}
-        {personalProjectId ? (
-          <li>
-            <Button
-              variant="outline"
-              className="w-full justify-start"
-              onClick={() => onPick(personalProjectId)}
-            >
-              No Project
-            </Button>
-          </li>
-        ) : null}
-      </ul>
     </div>
   );
 }

@@ -7,7 +7,7 @@ provider.
 
 ![The capture form over a thread, with the thread's unfinished reply still in its composer](../docs/images/bb/ideas-capture.png)
 
-![The Ideas page: three ideas not yet started, each with its project and a Start Thread or Choose Project… button](../docs/images/bb/ideas-page.png)
+![The Ideas page: three ideas not yet started, each with its project, Archive and Start Thread](../docs/images/bb/ideas-page.png)
 
 ![Starting a thread from an idea: bb's composer seeded with the idea, edited, on the idea's project](../docs/images/bb/ideas-start.png)
 
@@ -26,9 +26,8 @@ the rest of the repository.
 | Type and press Enter  | The idea is saved; Shift+Enter adds a line. Cancel or Escape closes the form. Either way, an unfinished reply in the composer stays as it was.                                                                         |
 | Press **Mod+Enter**   | **Start Thread** in the form: the idea is saved and its start view opens, as below.                                                                                                                                    |
 | Open **Ideas**        | **Not Started** lists ideas newest first, each with its project's current name; **Started** lists ideas with a thread; **Archived**, at the right, lists ideas you put away. The page has its own **New Idea** button. |
-| **Start Thread**      | bb's composer opens on the idea's project with the idea as its prompt. Edit the prompt, project, model or environment; nothing is sent until you submit.                                                               |
-| **Choose Project…**   | For an idea with no project, or one bb no longer lists: pick a project (or **No Project**) first, then the composer opens.                                                                                             |
-| Submit                | The thread starts, bb opens it, and the idea moves to **Started** in every open client. A failed start keeps the idea and your edited prompt.                                                                          |
+| **Start Thread**      | bb's composer opens with the idea as its prompt, on the idea's project when it has one bb still lists. Pick or change the project in the composer, and the model or environment; nothing is sent until you submit.     |
+| Submit                | The thread starts, bb opens it, and the idea moves to **Started** in every open client, under the project the thread started in. A failed start keeps the idea and your edited prompt.                                 |
 | **Open Thread**       | On a started idea: opens its thread. A started idea cannot start a second thread.                                                                                                                                      |
 | **Archive**           | On any idea, started or not: moves it to **Archived** in every open client. A started idea's thread is left alone; archiving or deleting that thread in bb archives the idea too.                                      |
 | Open **Archived**     | One line per idea, last archived first, ten at a time; **Show More** adds ten. **Restore** moves an idea back to **Not Started** or **Started**; **Open Thread** opens the thread of an idea that had one.             |
@@ -60,7 +59,9 @@ the plugin was built from.
 - **Projects.** An idea keeps bb's project id; the page shows the project's
   current name. An idea captured on a thread in bb's personal project is saved
   with no project. A project bb no longer lists shows as "Project No Longer in
-  bb".
+  bb", and the composer opens on bb's default project instead. When a thread
+  starts, the idea takes the thread's project (none for bb's personal project),
+  whether it came from `start`, the `thread.created` event or a recovery lookup.
 - **Archiving.** `archive` and `restore` set and clear the archive time.
   `archive` is refused while an idea is being started, and `start` refuses an
   archived idea. The
@@ -69,8 +70,7 @@ the plugin was built from.
   was not running (from this plugin's 100 newest archived threads).
 - **RPC** (`contract.ts`): `ideas` (tag `ideas`: not started, started, and the
   archived count), `archived` (tag `ideas`: the newest `limit` archived ideas),
-  `projects` (bb's projects without the personal one, plus the personal
-  project's id for No Project), `create` (refuses blank text; text is trimmed
+  `projects` (bb's projects without the personal one), `create` (refuses blank text; text is trimmed
   and at most 4,000 characters), `start` (the composer's request, forwarded to
   `threads.spawn`), `recover` (Check Again), `archive` and `restore`. Every change invalidates
   `ideas`, so every open client updates.
