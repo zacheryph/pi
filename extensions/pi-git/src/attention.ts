@@ -18,14 +18,17 @@ import {
   ATTENTION_VIEW_SUFFIX,
   isAttentionUrl,
   MAX_ATTENTION_ID,
+  MAX_ATTENTION_DETAIL,
   MAX_ATTENTION_ITEMS,
   MAX_ATTENTION_REASON,
   type AttentionItem,
   type AttentionModel,
+  type Block,
 } from "#surface";
 import { customEntries, type EntriesSource } from "#session-state";
 import { LEDGER_TYPE } from "#src/ledger";
 import {
+  describePr,
   isPrRecord,
   prKey,
   prLabel,
@@ -52,7 +55,10 @@ export interface ReviewRequest extends PrRef {
   head: string;
   /** The PR was a draft when it was requested: marking it ready for review resolves it. */
   draft?: boolean;
-  /** Why it needs the user, in a few words. */
+  /**
+   * What the user should look at, with its line breaks; shown in full in the
+   * item's detail. Entries written before the limit rose hold at most 200.
+   */
   reason?: string;
   at: number;
 }
@@ -82,8 +88,16 @@ export type ReviewEvent = AttentionEntry | PrRecord;
 
 /** A head SHA is evidence of a new head only in full: an abbreviated one could match either. */
 export const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
-/** Longest reason a request keeps. */
-export const MAX_REQUEST_REASON = 200;
+/** Longest reason a request keeps: the reviewer reads it in full in the item's detail. */
+export const MAX_REQUEST_REASON = 2_000;
+/**
+ * Most of the reason the item's one-line `reason` carries, before the head it
+ * was handed off at: the old request limit, so a short note reads as before.
+ */
+const MAX_REASON_SUMMARY = 200;
+/** Longest PR title or branch name the item's detail shows. */
+const MAX_DETAIL_FIELD = 300;
+const NOTE_HEADING = "What to look at";
 
 const HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
@@ -228,12 +242,59 @@ function lastObserved(record: PrRecord | undefined): number | undefined {
   return times.length ? Math.max(...times) : undefined;
 }
 
+/** `2026-12-01 14:03 UTC`: a settled item keeps its detail, so no relative time. */
+function when(at: number): string | undefined {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime())
+    ? undefined
+    : `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+/** Cut a note to `max` characters, keeping its line breaks. */
+function clipNote(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * The PR as last observed (title, branch, head, status and when it was seen)
+ * and, when the agent gave one, its whole note with its line breaks. Stays
+ * within `MAX_ATTENTION_DETAIL`: the fields are bounded, the note takes the rest.
+ */
+export function reviewDetail(row: ReviewRow, record: PrRecord | undefined): Block[] {
+  const { request, state } = row;
+  const status = record?.status;
+  const field = (text: string) => clip(text, MAX_DETAIL_FIELD);
+  const observedHead = status?.headSha;
+  const moved =
+    state === "stale" && observedHead && FULL_SHA.test(observedHead)
+      ? ` · now ${observedHead.slice(0, 12)}`
+      : "";
+  const fields: [label: string, value: string][] = [];
+  if (record?.title) fields.push(["Title", field(record.title)]);
+  if (status?.headRef) fields.push(["Branch", field(status.headRef)]);
+  fields.push(
+    ["Head", `${request.head.slice(0, 12)}${request.draft ? " (draft)" : ""}${moved}`],
+    ["Status", describePr(status)],
+  );
+  const seen = status && when(status.observedAt);
+  if (seen) fields.push(["Observed", `${seen} via ${field(status.source)}`]);
+  const blocks: Block[] = [{ fields }];
+  const note = request.reason?.trim();
+  if (note) {
+    const used = fields.reduce((n, [label, value]) => n + label.length + value.length, 0);
+    const room = MAX_ATTENTION_DETAIL - used - NOTE_HEADING.length;
+    if (room > 0) blocks.push({ heading: NOTE_HEADING }, { text: clipNote(note, room) });
+  }
+  return blocks;
+}
+
 /** One review row as an attention item: linked to the PR, dismissed at the head it was handed off at. */
 export function reviewItem(row: ReviewRow, record: PrRecord | undefined): AttentionItem {
   const { request, state } = row;
   const id = itemId(request.key);
   const label = prLabel(request);
-  const what = request.reason || record?.title;
+  // Only the agent's note is cut short; the title fallback is kept whole, as before.
+  const what = request.reason ? clip(request.reason, MAX_REASON_SUMMARY) : record?.title;
   const where =
     state === "stale"
       ? `new commits since ${short(request.head)}`
@@ -250,6 +311,7 @@ export function reviewItem(row: ReviewRow, record: PrRecord | undefined): Attent
     state,
     since: request.at,
     ...(observedAt !== undefined ? { observedAt } : {}),
+    detail: reviewDetail(row, record),
     ...(isAttentionUrl(url) ? { link: { url, label: clip(label, 100) } } : {}),
     dismiss: { action: GIT_ATTENTION_DISMISS, args: { id, rev: request.head } },
   };

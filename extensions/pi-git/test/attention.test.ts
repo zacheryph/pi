@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { isViewModel, settleSnapshot, type AttentionModel } from "#surface";
+import {
+  isAttentionItem,
+  isViewModel,
+  MAX_ATTENTION_DETAIL,
+  settleSnapshot,
+  type AttentionModel,
+  type Block,
+} from "#surface";
 import {
   ATTENTION_TYPE,
   attentionModel,
   foldReviews,
   GIT_ATTENTION_DISMISS,
   isAttentionEntry,
+  MAX_REQUEST_REASON,
   reduceReviews,
   reviewItem,
   rowForItem,
@@ -200,6 +208,24 @@ describe("attention entries", () => {
     expect(isAttentionEntry(dismissal(1))).toBe(true);
   });
 
+  it("keeps a reason of up to 2,000 characters, line breaks and all", () => {
+    expect(MAX_REQUEST_REASON).toBe(2_000);
+    expect(isAttentionEntry(request(1, A, { reason: "r".repeat(2_000) }))).toBe(true);
+    expect(isAttentionEntry(request(1, A, { reason: "r".repeat(2_001) }))).toBe(false);
+    expect(isAttentionEntry(request(1, A, { reason: "Look at:\n- the retry\n- the cap" }))).toBe(
+      true,
+    );
+  });
+
+  it("still loads a request written under the old 200-character limit", () => {
+    const old = request(10, A, { reason: "o".repeat(200) });
+    const rows = foldReviews([{ type: "custom", customType: ATTENTION_TYPE, data: old }]);
+    expect(rows.get(KEY)?.request).toEqual(old);
+    expect(reviewItem(rows.get(KEY)!, undefined).reason).toBe(
+      `${"o".repeat(200)} · head at a13c90e`,
+    );
+  });
+
   it("refuses anything else", () => {
     const bad: [string, unknown][] = [
       ["version", { ...request(1), v: 2 }],
@@ -217,7 +243,7 @@ describe("attention entries", () => {
       ["owner with a slash", { ...request(1), owner: "a/b", key: "github.com/a/b/web#42" }],
       ["repo ..", { ...request(1), repo: "..", key: "github.com/acme/..#42" }],
       ["number", { ...request(1), number: 0, key: "github.com/acme/web#0" }],
-      ["long reason", request(1, A, { reason: "r".repeat(201) })],
+      ["long reason", request(1, A, { reason: "r".repeat(2_001) })],
       ["no time", { ...dismissal(1), at: Number.NaN }],
     ];
     for (const [name, value] of bad) expect(isAttentionEntry(value), name).toBe(false);
@@ -240,6 +266,16 @@ describe("the git.attention model", () => {
           state: "ready",
           since: 10,
           observedAt: 11,
+          detail: [
+            {
+              fields: [
+                ["Title", "Checkout cleanup"],
+                ["Head", "a13c90e00000 (draft)"],
+                ["Status", "draft"],
+                ["Observed", "1970-01-01 00:00 UTC via gh"],
+              ],
+            },
+          ],
           link: { url: "https://github.com/acme/web/pull/42", label: "acme/web#42" },
           dismiss: { action: GIT_ATTENTION_DISMISS, args: { id: `pr:${KEY}`, rev: A } },
         },
@@ -259,6 +295,88 @@ describe("the git.attention model", () => {
     });
   });
 
+  it("describes the pull request and the agent's whole note in the detail", () => {
+    const note = "Step 8: review detail\n\nLook at:\n- the 2,000 limit\n- old entries";
+    const record = facts(11, {
+      state: "open",
+      review: "review_required",
+      checks: { passed: 3, failed: 0, pending: 0 },
+      headSha: A,
+      headRef: "feat/checkout",
+    });
+    const item = reviewItem(fold([request(10, A, { reason: note }), record]).get(KEY)!, record);
+    expect(item.detail).toEqual([
+      {
+        fields: [
+          ["Title", "Checkout cleanup"],
+          ["Branch", "feat/checkout"],
+          ["Head", "a13c90e00000"],
+          ["Status", "open · review required · checks 3 passed"],
+          ["Observed", "1970-01-01 00:00 UTC via gh"],
+        ],
+      },
+      { heading: "What to look at" },
+      { text: note },
+    ]);
+    // The one-line reason is unchanged: the note flattened, then the head.
+    expect(item.title).toBe("Review acme/web#42");
+    expect(item.reason).toBe(
+      "Step 8: review detail Look at: - the 2,000 limit - old entries · head at a13c90e",
+    );
+    expect(isAttentionItem(item)).toBe(true);
+  });
+
+  it("says when no status was seen, and which head the PR moved to", () => {
+    const rows = fold([request(10), facts(11, { headSha: B })]);
+    expect(reviewItem(rows.get(KEY)!, undefined).detail).toEqual([
+      {
+        fields: [
+          ["Head", "a13c90e00000"],
+          ["Status", "no status seen yet"],
+        ],
+      },
+    ]);
+    const record = facts(11, { headSha: B });
+    expect((reviewItem(rows.get(KEY)!, record).detail as Block[])[0]).toMatchObject({
+      fields: expect.arrayContaining([["Head", "a13c90e00000 · now b24d01f11111"]]),
+    });
+  });
+
+  it("keeps a whole 2,000-character note within the detail bound, and clips only past it", () => {
+    const note = `${"word ".repeat(399)}last\n`.trim();
+    expect(note).toHaveLength(1_999);
+    const long = (reason: string, title: string) => {
+      const record = {
+        ...facts(11, { state: "open", headSha: A, headRef: "b".repeat(255) }),
+        title,
+      };
+      return reviewItem(fold([request(10, A, { reason })]).get(KEY)!, record);
+    };
+    const whole = long(`${note}!`, "t".repeat(256));
+    expect((whole.detail as Block[]).at(-1)).toEqual({ text: `${note}!` });
+    expect(isAttentionItem(whole)).toBe(true);
+    // The one-line reason stays short.
+    expect(whole.reason!.length).toBeLessThanOrEqual(220);
+    expect(whole.reason).toMatch(/… · head at a13c90e$/);
+
+    // Fields past their bound are clipped, so the note still fits.
+    const huge = long(`${note}!`, "t".repeat(5_000));
+    expect((huge.detail as Block[]).at(-1)).toEqual({ text: `${note}!` });
+    expect(isAttentionItem(huge)).toBe(true);
+    // isAttentionItem holds the detail to MAX_ATTENTION_DETAIL; the title is cut to 300.
+    const [title] = ((huge.detail as Block[])[0] as { fields: [string, string][] }).fields;
+    expect(title).toEqual(["Title", `${"t".repeat(299)}…`]);
+    expect(MAX_ATTENTION_DETAIL).toBe(4_000);
+  });
+
+  it("keeps a long PR title whole in the reason when the agent gave no note", () => {
+    const title = "t".repeat(250);
+    const record = { ...facts(11, { state: "open", headSha: A }), title };
+    const item = reviewItem(fold([request(10)]).get(KEY)!, record);
+    expect(item.reason).toBe(`${title} · head at a13c90e`);
+    expect(isAttentionItem(item)).toBe(true);
+  });
+
   it("keeps the item and its link through settling, without the dismiss action", () => {
     const rows = fold([request(10)]);
     const model = attentionModel(rows, new Map());
@@ -268,6 +386,7 @@ describe("the git.attention model", () => {
     );
     const item = (settled.views[0]!.model as AttentionModel).items[0]!;
     expect(item.dismiss).toBeUndefined();
+    expect(item.detail).toEqual(model.items[0]!.detail);
     expect(item.link?.url).toBe("https://github.com/acme/web/pull/42");
   });
 

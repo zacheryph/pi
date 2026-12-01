@@ -2276,6 +2276,16 @@ describe("review requests", () => {
           reason: "Retry policy · draft at a13c90e",
           state: "ready",
           since: 500,
+          detail: [
+            {
+              fields: [
+                ["Head", "a13c90e00000 (draft)"],
+                ["Status", "no status seen yet"],
+              ],
+            },
+            { heading: "What to look at" },
+            { text: "Retry policy" },
+          ],
           link: { url: "https://github.com/acme/web/pull/42", label: "acme/web#42" },
           dismiss: { action: GIT_ATTENTION_DISMISS, args: { id: ID, rev: A } },
         },
@@ -2396,6 +2406,18 @@ describe("review requests", () => {
       expect(model(h).items[0]).toMatchObject({
         reason: "Step 3: retry policy · draft at a13c90e",
       });
+    });
+
+    it("keeps the note's line breaks, drops terminal controls, and stops at 2,000 characters", async () => {
+      const { h } = await withGh([]);
+      const note = "Step 8: detail\r\n\n- the limit\x1b[31m\n- old entries ";
+      await requestReview(h, { reason: `${note}${"x".repeat(2_100)}` });
+      const [request] = intents(h) as { reason?: string }[];
+      expect(request!.reason).toHaveLength(2_000);
+      expect(request!.reason!.startsWith("Step 8: detail\n\n- the limit\n- old entries x")).toBe(
+        true,
+      );
+      expect(model(h).items[0]!.detail).toContainEqual({ text: request!.reason });
     });
 
     it("records nothing for a retry at the same head, without reading GitHub", async () => {

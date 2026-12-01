@@ -31,7 +31,7 @@ import {
 import { dirname, resolve } from "node:path";
 import { Type } from "typebox";
 import { actionRegistry, viewRegistry } from "#surface";
-import { showExplorer, sanitizeLine, sanitizeText } from "#ui";
+import { showExplorer, sanitizeText } from "#ui";
 import { readEntries, restoreCard, treeService, type EntriesSource } from "#session-state";
 import { root as rootSession } from "#session-tree";
 import { ensureWorkHost } from "#work";
@@ -1807,7 +1807,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
         }),
         reason: Type.Optional(
           Type.String({
-            description: `What the user is reviewing, in a few words, e.g. the roadmap step. At most ${MAX_REQUEST_REASON} characters.`,
+            description: `What to look at, for the reviewer: they read it in full, with its line breaks, on the Attention page beside the pull request's title, branch, head and status, so say what changed, what to check and what you are unsure of. Its first words, e.g. the roadmap step, also stand as the one-line summary. At most ${MAX_REQUEST_REASON} characters.`,
           }),
         ),
       }),
@@ -1832,7 +1832,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
           if (!isPrIdentity(ref))
             throw new Error(`"${params.pr}" does not name a pull request on GitHub`);
           const label = prLabel(ref);
-          const reason = sanitizeLine(params.reason ?? "")
+          const reason = sanitizeText(params.reason ?? "")
             .trim()
             .slice(0, MAX_REQUEST_REASON);
           const details = (requested: boolean, row: ReviewRow) => ({
