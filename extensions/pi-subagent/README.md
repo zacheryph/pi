@@ -257,7 +257,7 @@ pi --provider agent --model orchestrate      # at startup
 ```
 
 - **Which profiles.** The ones `--agent` would accept: they parse, are not
-  `disabled`, have valid thinking and fragments, and project profiles pass Pi
+  `disabled`, have valid thinking, and project profiles pass Pi
   project trust. `visibility: hidden` profiles run by name but are not offered.
 - **Selecting one applies the profile like `--agent`**: its instructions and
   tool defaults, saved in the session so a restart restores them. The model is
@@ -286,28 +286,6 @@ Pi chooses its startup model from physical models first, so the agent models
 never become the default while any provider has credentials. With none
 configured, the first agent model is the only model Pi can select, and a prompt
 fails with "no model to run on" until a provider is logged in.
-
-## Prompt fragments
-
-Profiles can share unconditional system instructions by name:
-
-```yaml
----
-fragments: [aws, git]
----
-```
-
-Put those files in `agents/fragments/aws.md` and `agents/fragments/git.md`,
-beside the winning profile's agents directory (project `.pi/agents` or global
-`~/.pi/agent/agents`). Fragments compose in declaration order, then the profile
-body, for both `pi --agent <name>` and child agents. No paths or `.md` suffix
-in declarations; no cross-scope fallback. Invalid/missing fragments block the
-selected profile rather than silently dropping instructions.
-
-`/subagent:agents` previews source paths and composed instructions.
-Execution snapshots keep existing content across queueing and resume; new
-selection/spawn reads current fragments. See [configuration](./docs/configuration.md#prompt-fragments)
-for naming, trust and snapshot rules. Fragments grant no tools or permissions.
 
 ## Tools
 

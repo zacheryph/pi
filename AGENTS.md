@@ -18,14 +18,21 @@ root `README.md` has the diagrams of how the extensions fit together.
 ## Before you commit
 
 ```bash
-npm run check                         # format, lint, types
-npm run test:workspace -- <name>      # each workspace you changed
-npm run verify:bundle                 # when tools, commands or skills change
+npm run precommit                     # what CI runs for your changes
 ```
 
-Node.js 24 (`.nvmrc`). In `bb-plugin/`, run its own `npm run typecheck` and
-`npm test`: the root check does not cover it. New cross-extension behaviour gets
-a scenario in `test/` (see `test/README.md`).
+It compares the branch, staged and unstaged edits and untracked files with
+`origin/main` and runs what CI would for them: `npm run check` and the script
+tests, the tests of each workspace you changed (or all of them, after a change
+to `packages/`, `scripts/` or root config), `npm run verify:bundle` whenever a
+workspace is selected, and `bb-plugin/`'s own `npm run typecheck` and `npm test`
+when it or `pi-surface` changed. It runs every step, then lists which failed.
+`--dry-run` lists the steps, `--base <ref>` compares with another ref, `--all`
+runs everything. The single commands still work: `npm run check`,
+`npm run test:workspace -- <name>`, `npm run verify:bundle`.
+
+Node.js 24 (`.nvmrc`). New cross-extension behaviour gets a scenario in `test/`
+(see `test/README.md`).
 
 Always disable GPG signing explicitly for every commit; do not change global Git
 signing settings:
@@ -191,3 +198,8 @@ Skills for working on this repository, in `.agents/skills/`:
 | `surface-view`     | Publish an extension's state or actions so the dashboard and bb show them |
 | `tui-screenshot`   | Screenshot the TUI on a scripted model; regenerate the README images      |
 | `bb-screenshot`    | Run a private bb with the plugin, screenshot it and check its insets      |
+
+`make-it-easy` and `execute-roadmap` ship in `skills/` and are also linked into
+`.agents/skills/`, so agents working on this repository plan and carry out
+roadmaps in `docs/roadmaps/` with them even when the bundle is not installed.
+Edit them in `skills/`; Pi loads the same file only once.

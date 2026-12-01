@@ -2,8 +2,11 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-25: docs: open every extension README with what the user sees ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: Describe the views-only architecture in the docs ([#208](https://github.com/zacheryph/pi/pull/208))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-system-insights\): publish the core session as the system.session view ([#191](https://github.com/zacheryph/pi/pull/191))
 - 2026-11-13: feat\(pi-system-insights\): /system:\* show their snapshot as text without a terminal ([#171](https://github.com/zacheryph/pi/pull/171))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))

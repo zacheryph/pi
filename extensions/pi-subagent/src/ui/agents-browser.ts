@@ -1,10 +1,7 @@
-import { errorText } from "#foundations/errors";
 import { oneLine } from "#foundations/format";
-import { dirname, join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AgentTypeRegistry } from "#src/config/agent-types";
 import { LOCKABLE_FIELDS, type LockableField } from "#src/config/invocation-config";
-import { composeAgentInstructions, parseFragments } from "#src/config/prompt-fragments";
 import { normalizeMaxTurns } from "#src/lifecycle/turn-limits";
 import type { AgentConfig, AgentVisibility } from "#src/types";
 import { showExplorer, type Block, type ExplorerView, type Tone } from "#ui";
@@ -17,13 +14,7 @@ export interface AgentsBrowserDefaults {
   readonly defaultMaxTurns?: number;
 }
 
-export interface AgentsBrowserOptions {
-  readonly projectTrusted?: boolean;
-  readonly readFile?: (path: string) => string;
-}
-
-type BrowserContext = Pick<ExtensionContext, "mode" | "hasUI" | "ui"> &
-  Partial<Pick<ExtensionContext, "isProjectTrusted">>;
+type BrowserContext = Pick<ExtensionContext, "mode" | "hasUI" | "ui">;
 
 const VISIBILITY_TONE: Record<AgentVisibility, Tone> = {
   visible: "success",
@@ -37,14 +28,9 @@ export async function showAgentsBrowser(
   registry: AgentsBrowserRegistry,
   defaults: AgentsBrowserDefaults = {},
 ): Promise<void> {
-  await showExplorer(
-    ctx,
-    () =>
-      buildAgentsView(registry, defaults, {
-        projectTrusted: ctx.isProjectTrusted?.() === true,
-      }),
-    { command: "/subagent:agents" },
-  );
+  await showExplorer(ctx, () => buildAgentsView(registry, defaults), {
+    command: "/subagent:agents",
+  });
 }
 
 /** Agents `agentsListText` lists before it counts the rest. */
@@ -88,7 +74,6 @@ export function agentsListText(
 export function buildAgentsView(
   registry: AgentsBrowserRegistry,
   defaults: AgentsBrowserDefaults = {},
-  options: AgentsBrowserOptions = {},
 ): ExplorerView {
   return {
     title: "Subagents · Agents",
@@ -111,7 +96,7 @@ export function buildAgentsView(
             ? { text: "[invalid]", tone: "error" }
             : { text: `[${visibility}]`, tone: VISIBILITY_TONE[visibility] },
           search: `${visibility} ${config.description}`,
-          detail: agentDetail(config, registry.getToolNamesForType(name), defaults, options),
+          detail: agentDetail(config, registry.getToolNamesForType(name), defaults),
         };
       }),
   };
@@ -143,15 +128,14 @@ function maxTurnsSummary(config: AgentConfig, defaults: AgentsBrowserDefaults): 
 
 /**
  * Aligned single-line metadata, then multiline sections (description, tool
- * guidance, body, fragments) as full-width text so newlines survive.
+ * guidance, body) as full-width text so newlines survive.
  */
 function agentDetail(
   config: AgentConfig,
   tools: readonly string[],
   defaults: AgentsBrowserDefaults,
-  options: AgentsBrowserOptions,
 ): Block[] {
-  const blocks: Block[] = [
+  return [
     {
       fields: [
         ["Name", config.name],
@@ -189,36 +173,4 @@ function agentDetail(
     { heading: "Body" },
     { text: config.systemPrompt || "(empty)" },
   ];
-  if (config.fragmentError || config.fragments?.length) {
-    // Provenance stays visible even when a fragment is missing or project trust
-    // blocks preview. Validate names before deriving paths; never expand paths.
-    const parsed = parseFragments(config.fragments);
-    const names = parsed.fragments ?? [];
-    blocks.push(
-      { heading: "Fragments" },
-      names.length
-        ? {
-            lines: names.flatMap((name, index) => [
-              `${index + 1}. ${name}`,
-              `   ${
-                config.sourcePath
-                  ? join(dirname(config.sourcePath), "fragments", `${name}.md`)
-                  : "(source path unavailable)"
-              }`,
-            ]),
-          }
-        : { text: "(invalid)" },
-      { heading: "Composed instructions" },
-    );
-    try {
-      const composed = composeAgentInstructions(config, options);
-      blocks.push({ text: composed.systemPrompt || "(empty)" });
-    } catch (error) {
-      blocks.push({
-        text: `Error: ${errorText(error)}`,
-        tone: "error",
-      });
-    }
-  }
-  return blocks;
 }

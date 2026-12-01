@@ -8,7 +8,6 @@
 
 import { randomUUID } from "node:crypto";
 import type { Model } from "@earendil-works/pi-ai";
-import { composeAgentInstructions } from "#src/config/prompt-fragments";
 import { debugLog } from "#src/debug";
 import type { SubagentHandoff } from "#src/lifecycle/child-lifecycle";
 import type { ChildShutdownReason } from "#src/lifecycle/child-shutdown";
@@ -147,8 +146,6 @@ export interface SendCallOptions {
 /** A spawn's resolved identity — the invariants every front door shares. */
 interface ResolvedSpawn {
   type: SubagentType;
-  /** Fragment-bearing configuration captured before queue admission. */
-  agentConfig?: AgentConfig;
 }
 
 /**
@@ -411,14 +408,14 @@ export class SubagentManager {
     prompt: string,
     options: AgentSpawnConfig,
   ): string {
-    return this.create(snapshot, this.resolveSpawn(type, snapshot), prompt, options);
+    return this.create(snapshot, this.resolveSpawn(type), prompt, options);
   }
 
   /**
    * Stamp the invariants every front door shares: a canonical agent type, a
    * rejection for a disabled one.
    */
-  private resolveSpawn(type: string, snapshot: ParentSnapshot): ResolvedSpawn {
+  private resolveSpawn(type: string): ResolvedSpawn {
     const canonical = this.registry.resolveType(type);
     if (canonical !== undefined && !this.registry.isValidType(canonical)) {
       const { definitionError } = this.registry.resolveAgentConfig(canonical);
@@ -428,44 +425,16 @@ export class SubagentManager {
           : `Agent type "${canonical}" is disabled`,
       );
     }
-    const resolvedType = canonical ?? "general-purpose";
-    // Validate every selected declaration now. Resolve fragments while the
-    // request is made, not when a queue slot opens; later edits/reloads cannot
-    // change a fragment-bearing child. Profiles without fragments keep their
-    // existing run-start registry resolution.
-    const profile = this.registry.resolveAgentConfig(resolvedType);
-    const instructions = composeAgentInstructions(profile, {
-      projectTrusted: snapshot.projectTrusted,
-    });
-    let agentConfig: AgentConfig | undefined;
-    if (instructions.fragments.length > 0) {
-      agentConfig = structuredClone(profile);
-      agentConfig.systemPrompt = instructions.systemPrompt;
-      if (agentConfig.toolNames) Object.freeze(agentConfig.toolNames);
-      if (agentConfig.fragments) Object.freeze(agentConfig.fragments);
-      if (Array.isArray(agentConfig.locked)) Object.freeze(agentConfig.locked);
-      Object.freeze(agentConfig);
-    }
-    return {
-      type: resolvedType,
-      agentConfig,
-    };
+    return { type: canonical ?? "general-purpose" };
   }
 
   /** The execution machinery every record shares, around its own per-run knobs. */
   private execution(
     snapshot: ParentSnapshot,
-    resolved: ResolvedSpawn,
     prompt: string,
     knobs: Omit<
       SubagentExecution,
-      | "createSubagentSession"
-      | "admit"
-      | "snapshot"
-      | "agentConfig"
-      | "prompt"
-      | "getRunConfig"
-      | "checkReopen"
+      "createSubagentSession" | "admit" | "snapshot" | "prompt" | "getRunConfig" | "checkReopen"
     >,
   ): SubagentExecution {
     return {
@@ -473,7 +442,6 @@ export class SubagentManager {
       // Every resume goes through the limiter, like the first run does.
       admit: (thunk) => this.limiter.schedule(thunk),
       snapshot,
-      agentConfig: resolved.agentConfig,
       prompt,
       getRunConfig: this.getRunConfig,
       checkReopen: (source) => this.checkReopen(source),
@@ -495,7 +463,7 @@ export class SubagentManager {
       type,
       description: options.description,
       state: new SubagentState({ status: "queued", startedAt: Date.now() }),
-      execution: this.execution(snapshot, resolved, prompt, {
+      execution: this.execution(snapshot, prompt, {
         observer: this.buildObserver(options.observer),
         model: options.model,
         maxTurns: options.maxTurns,
@@ -545,7 +513,7 @@ export class SubagentManager {
     try {
       agent = live ?? this.rebuildFromSaved(saved!);
     } catch (err) {
-      // Its profile no longer composes (say, a fragment file went away).
+      // Its agent type no longer resolves (say, its file was disabled or broke).
       debugLog(`rebuild agent ${id}`, err);
       return refused("agent-type-unavailable", source.outputFile);
     }
@@ -589,7 +557,7 @@ export class SubagentManager {
   /** The record `rebuildFromSaved` registers, not yet registered: idle, its session released. */
   private buildFromSaved(saved: PersistedSubagentRecord): Subagent {
     const { snapshot, parentSession } = this.savedAgents!.parent();
-    const resolved = this.resolveSpawn(saved.type, snapshot);
+    const resolved = this.resolveSpawn(saved.type);
     const model = resolveSavedModel(saved.model, snapshot.modelRegistry);
     const record = new Subagent({
       id: saved.id,
@@ -612,7 +580,7 @@ export class SubagentManager {
         model,
         thinkingLevel: saved.thinkingLevel,
       },
-      execution: this.execution(snapshot, resolved, "", {
+      execution: this.execution(snapshot, "", {
         observer: this.buildObserver(),
         model,
         maxTurns: saved.maxTurns,
@@ -810,7 +778,7 @@ export class SubagentManager {
     try {
       record = this.buildFromSaved(saved);
     } catch (err) {
-      // Its profile no longer composes (say, a fragment file went away).
+      // Its agent type no longer resolves (say, its file was disabled or broke).
       debugLog(`restore agent ${saved.id}`, err);
       return this.unreachable(saved, found, "agent-type-unavailable");
     }

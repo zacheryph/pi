@@ -82,8 +82,8 @@ Work through the script's list. It usually includes:
   architecture docs, runtime limitations, and regression tests. Describe
   integration changes in the PR; the weekly workflow records the commits.
 
-Then run `npm run check`, `npm run test:workspace -- extensions/<name>`
-and `npm run verify:bundle`, and commit with `git -c commit.gpgsign=false
+Then run `npm run precommit` (check, the new workspace's tests and
+`verify:bundle`), and commit with `git -c commit.gpgsign=false
 commit`. If you can't run the imported code, say so and rely on CI; never call it
 verified without seeing it pass.
 

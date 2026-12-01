@@ -32,7 +32,6 @@ import { provide } from "#session-tree";
 import { ensureWorkHost, WORK_PARENT_SERVICE, type WorkParent } from "#work";
 import { type AssemblerIO, assembleSessionConfig } from "#src/session/session-config";
 import type {
-  AgentConfig,
   ParentSessionInfo,
   PromptInheritance,
   ShellExec,
@@ -195,8 +194,6 @@ export interface SubagentSessionDeps {
 export interface CreateSubagentSessionParams {
   snapshot: ParentSnapshot;
   type: SubagentType;
-  /** Composed config from the spawn boundary; no fragment IO occurs here. */
-  agentConfig?: AgentConfig;
   /** The directory the child runs in; undefined → parent cwd. */
   cwd?: string;
   /** Parent session identity (file path + session ID). */
@@ -300,7 +297,6 @@ export async function createSubagentSession(
       resolvePromptInheritance: deps.resolvePromptInheritance,
     },
     {
-      agentConfig: params.agentConfig,
       cwd: params.cwd,
       model: params.model,
       thinkingLevel: params.thinkingLevel,

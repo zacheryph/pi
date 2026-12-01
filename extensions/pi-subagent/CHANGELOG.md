@@ -2,8 +2,30 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-29: Show handoff.worktree, task links and worktree retirement in the READMEs ([#262](https://github.com/zacheryph/pi/pull/262))
+- 2026-11-29: Delegate in one call with handoff.worktree and keep coordination out of task messages ([#261](https://github.com/zacheryph/pi/pull/261))
+- 2026-11-29: Track which subagents are running in each pi-git worktree ([#256](https://github.com/zacheryph/pi/pull/256))
+- 2026-11-28: Lay out pi-git worktrees per main session and branch, dropping workspace ([#251](https://github.com/zacheryph/pi/pull/251))
+- 2026-11-27: Let git\_pr\_status and git\_pr\_watch take a list of pull requests ([#246](https://github.com/zacheryph/pi/pull/246))
+- 2026-11-27: Show readable summaries instead of raw notifications for wake messages in bb ([#244](https://github.com/zacheryph/pi/pull/244))
+- 2026-11-27: Keep streamed subagent activity current and document measured startup latency ([#243](https://github.com/zacheryph/pi/pull/243))
+- 2026-11-27: Enhance unit tests: verify callback state mutations and add message\_start optimization ([#243](https://github.com/zacheryph/pi/pull/243))
+- 2026-11-27: Wire subagent live activity announcements through observer to publishSnapshot ([#243](https://github.com/zacheryph/pi/pull/243))
+- 2026-11-27: Add an agent profile switch popup to the bb plugin for /subagent:switch ([#240](https://github.com/zacheryph/pi/pull/240))
+- 2026-11-27: Point the orchestrate and assist profiles at git\_pr\_ready ([#235](https://github.com/zacheryph/pi/pull/235))
+- 2026-11-27: Add /subagent:switch to compact for another main-agent profile and run it ([#238](https://github.com/zacheryph/pi/pull/238))
+- 2026-11-27: Have the orchestrate agent and skills set tasks waiting on the user ([#236](https://github.com/zacheryph/pi/pull/236))
+- 2026-11-27: Drop redundant todo\_list recovery calls from assist and orchestrate ([#233](https://github.com/zacheryph/pi/pull/233))
+- 2026-11-27: Add assist and dig main-agent profiles to pi-subagent ([#233](https://github.com/zacheryph/pi/pull/233))
+- 2026-11-27: Date-prefix roadmap files ([#227](https://github.com/zacheryph/pi/pull/227))
+- 2026-11-27: Remove the user\_notify tool ([#226](https://github.com/zacheryph/pi/pull/226))
+- 2026-11-26: test\(pi-subagent\): type render helpers as readonly string\[\] for pi-tui 1.6 ([#217](https://github.com/zacheryph/pi/pull/217))
+- 2026-11-25: fix\(pi-subagent\): label the summary's total in agreement with its value ([#211](https://github.com/zacheryph/pi/pull/211))
+- 2026-11-25: docs\(pi-subagent\): link the summary view to its Views section ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: docs: open every extension README with what the user sees ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-subagent\): publish agent counts and the main profile as subagent.summary ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-15: feat\(pi-subagent\): lead each row with its clock and count active and pending agents ([#183](https://github.com/zacheryph/pi/pull/183))
 - 2026-11-15: feat\(pi-subagent\): offer the widget and the branch's subagents as views ([#182](https://github.com/zacheryph/pi/pull/182))

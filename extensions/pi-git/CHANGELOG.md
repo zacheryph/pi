@@ -2,8 +2,30 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through b06ca423c178cc1d33b035fac036b8865ba77b08 -->
 
+- 2026-11-29: Show handoff.worktree, task links and worktree retirement in the READMEs ([#262](https://github.com/zacheryph/pi/pull/262))
+- 2026-11-29: Point pi-git's worktree details at handoff.worktree instead of cwd ([#262](https://github.com/zacheryph/pi/pull/262))
+- 2026-11-29: Retire pi-git worktrees on their own once their pull requests have merged ([#260](https://github.com/zacheryph/pi/pull/260))
+- 2026-11-29: Join pull requests to worktrees and announce PR links to the agents working on them ([#259](https://github.com/zacheryph/pi/pull/259))
+- 2026-11-29: Keep pi-git's binding measure from rejecting after its session is gone ([#258](https://github.com/zacheryph/pi/pull/258))
+- 2026-11-29: Announce pi-git worktree links to the agents bound to each worktree ([#258](https://github.com/zacheryph/pi/pull/258))
+- 2026-11-29: Track which subagents are running in each pi-git worktree ([#256](https://github.com/zacheryph/pi/pull/256))
+- 2026-11-29: Provision a pi-git worktree from subagent\_start's handoff.worktree ([#255](https://github.com/zacheryph/pi/pull/255))
+- 2026-11-28: Reuse a branch's pi-git worktree instead of failing to create it again ([#253](https://github.com/zacheryph/pi/pull/253))
+- 2026-11-28: Test two pi-git worktrees of one repository, and removing one of them ([#251](https://github.com/zacheryph/pi/pull/251))
+- 2026-11-28: Lay out pi-git worktrees per main session and branch, dropping workspace ([#251](https://github.com/zacheryph/pi/pull/251))
+- 2026-11-28: Extract pi-git worktree provisioning from git\_worktree\_create ([#249](https://github.com/zacheryph/pi/pull/249))
+- 2026-11-28: Make pi-git read and write GitHub through gh only, dropping the MCP fallback ([#247](https://github.com/zacheryph/pi/pull/247))
+- 2026-11-27: Let git\_pr\_status and git\_pr\_watch take a list of pull requests ([#246](https://github.com/zacheryph/pi/pull/246))
+- 2026-11-27: Add git\_pr\_ready to mark reviewed pull requests ready and auto-merge them ([#235](https://github.com/zacheryph/pi/pull/235))
+- 2026-11-27: Remove the user\_notify tool ([#226](https://github.com/zacheryph/pi/pull/226))
+- 2026-11-27: feat\(pi-git\): add git\_pr\_request\_review so execute-roadmap hands PRs to the user as attention items ([#225](https://github.com/zacheryph/pi/pull/225))
+- 2026-11-26: feat\(pi-git\): track PRs handed off for review and publish them as git.attention ([#224](https://github.com/zacheryph/pi/pull/224))
+- 2026-11-25: Pull request filters: All, Draft, Open, Approved; closed and other PRs in a secondary More menu ([#215](https://github.com/zacheryph/pi/pull/215))
+- 2026-11-25: fix\(pi-git\): label summary counts in agreement with their value ([#211](https://github.com/zacheryph/pi/pull/211))
+- 2026-11-25: docs: open every extension README with what the user sees ([#209](https://github.com/zacheryph/pi/pull/209))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-git\): publish worktree and pull request totals as git.summary ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-15: feat\(pi-git\): offer the worktree and pull request explorers as views ([#182](https://github.com/zacheryph/pi/pull/182))
 - 2026-11-14: feat\(pi-todo\): write todo changes into the transcript instead of a per-request card ([#174](https://github.com/zacheryph/pi/pull/174))

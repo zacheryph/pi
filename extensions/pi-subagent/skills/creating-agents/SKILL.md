@@ -1,6 +1,6 @@
 ---
 name: creating-agents
-description: Create, edit, override, hide or disable a pi-subagent agent type (an agent profile file in .pi/agents/<name>.md or ~/.pi/agent/agents/<name>.md). Covers where files live and which one wins, every frontmatter field, writing a description and guidance the orchestrator can choose by, prompt_mode, tool selection, visibility for skill-only agents, locked fields, fragments, and how to check the result. Use when asked to add a specialist or custom subagent, change or replace a built-in agent (general-purpose, implement, orchestrate, explore, plan, review), make an agent a skill can call without listing it, or when subagent_start keeps picking general-purpose because no specialist fits.
+description: Create, edit, override, hide or disable a pi-subagent agent type (an agent profile file in .pi/agents/<name>.md or ~/.pi/agent/agents/<name>.md). Covers where files live and which one wins, every frontmatter field, writing a description and guidance the orchestrator can choose by, prompt_mode, tool selection, visibility for skill-only agents, locked fields, and how to check the result. Use when asked to add a specialist or custom subagent, change or replace a built-in agent (general-purpose, implement, orchestrate, explore, plan, review), make an agent a skill can call without listing it, or when subagent_start keeps picking general-purpose because no specialist fits.
 ---
 
 # Creating agents
@@ -37,8 +37,8 @@ better `guidance`, or an override.
   built-in from `extensions/pi-subagent/agents/` and edit it; a file with only
   the fields you want to change loses everything else.
 - `PI_CODING_AGENT_DIR` moves the global directory.
-- Project files with `fragments`, and project files used as the main profile
-  (`pi --agent <name>`), need Pi project trust (`--approve` or `/trust`).
+- Project files used as the main profile (`pi --agent <name>`) need Pi project
+  trust (`--approve` or `/trust`).
 
 ## Frontmatter
 
@@ -59,7 +59,6 @@ Every field is optional. Unknown keys are ignored silently, so check spelling.
 | `inherit_context` | `true` copies the caller's conversation into the agent                | `false`                   |
 | `locked`          | `true`, or a list of `model` `thinking` `max_turns` `inherit_context` | caller may override all   |
 | `visibility`      | `visible`, `hidden`, `disabled`                                       | `visible`                 |
-| `fragments`       | list of names from `agents/fragments/<name>.md` beside the file       | none                      |
 | `handoff`         | what `/subagent:switch` must keep when it hands a main session to it  | a generic handoff         |
 
 An invalid `thinking` or `visibility` value is dropped, not rejected: the
@@ -156,13 +155,6 @@ as a preference:
   (then the agent inherits instead of taking the caller's override).
 
 The caller is told when a lock discards its value.
-
-## Fragments
-
-To share text between agents, put it in `agents/fragments/<name>.md` beside
-the agent file and list it: `fragments: [git-rules, read-only]`. Fragments are
-placed in order before the body. Missing fragments fail the spawn with the
-path that was tried.
 
 ## Writing the body
 

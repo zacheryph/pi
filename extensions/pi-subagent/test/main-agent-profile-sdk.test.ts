@@ -50,20 +50,11 @@ async function fixture(
     source?: AgentConfig["source"];
     summaryHistory?: boolean;
     profileContent?: string;
-    fragmentFiles?: Record<string, string>;
   } = {},
 ) {
   const dir = tempDir(onTestFinished, "main-profile-sdk-");
   if (options.profileContent !== undefined) {
-    writeFiles(join(dir, ".pi", "agents"), {
-      "reader.md": options.profileContent,
-      ...Object.fromEntries(
-        Object.entries(options.fragmentFiles ?? {}).map(([name, content]) => [
-          `fragments/${name}.md`,
-          content,
-        ]),
-      ),
-    });
+    writeFiles(join(dir, ".pi", "agents"), { "reader.md": options.profileContent });
   }
   const { faux, modelRuntime, calls } = await fauxRuntime({
     dir,
@@ -219,15 +210,12 @@ describe("main profile / installed SDK", () => {
     async (mode) => {
       const h = await fixture({
         mode,
-        profileContent:
-          "---\ntools: [read, codemode, 'mcp__*']\nfragments: [aws]\n---\nPROFILE WITH MCP WILDCARD",
-        fragmentFiles: { aws: "FROZEN AWS INSTRUCTIONS" },
+        profileContent: "---\ntools: [read, codemode, 'mcp__*']\n---\nPROFILE WITH MCP WILDCARD",
       });
       expect(h.pi.getAllTools().some((tool) => tool.name.startsWith("mcp__"))).toBe(false);
       await h.session.prompt("hello");
       expect(h.calls).toHaveLength(1);
       expect(JSON.stringify(h.calls[0]![1])).toContain("PROFILE WITH MCP WILDCARD");
-      expect(JSON.stringify(h.calls[0]![1])).toContain("FROZEN AWS INSTRUCTIONS");
       expect(activeToolSet(h.session)).toEqual(
         new Set(["read", "codemode", ...MAIN_AGENT_REQUIRED_TOOLS]),
       );
@@ -435,36 +423,24 @@ describe("main profile / installed SDK", () => {
     },
   );
 
-  it("real requests receive ordered fragment snapshot despite source edits before first prompt", async () => {
-    const h = await fixture({
-      profileContent: "---\ntools: [read]\nfragments: [aws, git, aws]\n---\nSDK PROFILE BODY",
-      fragmentFiles: { aws: "SDK AWS", git: "SDK GIT" },
-    });
-    writeFileSync(join(h.dir, ".pi", "agents", "fragments", "aws.md"), "EDITED FRAGMENT");
-    rmSync(join(h.dir, ".pi", "agents", "fragments", "git.md"));
+  it("real requests receive the profile snapshot despite source edits before first prompt", async () => {
+    const h = await fixture({ profileContent: "---\ntools: [read]\n---\nSDK PROFILE BODY" });
+    writeFileSync(join(h.dir, ".pi", "agents", "reader.md"), "---\ntools: [read]\n---\nEDITED");
     await h.session.prompt("hello");
     expect(h.calls).toHaveLength(1);
     const request = JSON.stringify(h.calls[0]![1]);
-    expect(request).toContain("SDK AWS");
-    expect(request).toContain("SDK GIT");
-    expect(request.indexOf("SDK AWS")).toBeLessThan(request.indexOf("SDK GIT"));
-    expect(request.indexOf("SDK GIT")).toBeLessThan(request.indexOf("SDK PROFILE BODY"));
-    expect(request).not.toContain("EDITED FRAGMENT");
+    expect(request).toContain("SDK PROFILE BODY");
+    expect(request).not.toContain("EDITED");
     const saved = h.session.sessionManager
       .getBranch()
       .find((entry) => entry.type === "custom" && entry.customType === MAIN_AGENT_ENTRY);
-    expect(saved).toMatchObject({
-      data: { profile: { systemPrompt: "SDK AWS\n\n---\n\nSDK GIT\n\n---\n\nSDK PROFILE BODY" } },
-    });
+    expect(saved).toMatchObject({ data: { profile: { systemPrompt: "SDK PROFILE BODY" } } });
     expect(h.shutdown).not.toHaveBeenCalled();
     expect(h.errors).not.toHaveBeenCalled();
   });
 
-  it("saved fragment snapshot restores in another SDK session after all source files disappear", async () => {
-    const first = await fixture({
-      profileContent: "---\ntools: [read]\nfragments: [aws]\n---\nSDK SAVED BODY",
-      fragmentFiles: { aws: "SDK SAVED AWS" },
-    });
+  it("saved snapshot restores in another SDK session after all source files disappear", async () => {
+    const first = await fixture({ profileContent: "---\ntools: [read]\n---\nSDK SAVED BODY" });
     const saved = first.session.sessionManager
       .getBranch()
       .find((entry) => entry.type === "custom" && entry.customType === MAIN_AGENT_ENTRY)!;
@@ -474,24 +450,8 @@ describe("main profile / installed SDK", () => {
     await resumed.session.prompt("resume");
     expect(resumed.calls).toHaveLength(1);
     const request = JSON.stringify(resumed.calls[0]![1]);
-    expect(request).toContain("SDK SAVED AWS");
     expect(request).toContain("SDK SAVED BODY");
     expect(resumed.shutdown).not.toHaveBeenCalled();
-  });
-
-  it("missing fragments block actual SDK provider dispatch", async () => {
-    const h = await fixture({
-      profileContent: "---\ntools: [read]\nfragments: [missing]\n---\nSDK BODY",
-    });
-    await h.session.prompt("hello");
-    expect(h.calls).toHaveLength(0);
-    expect(h.shutdown).toHaveBeenCalled();
-    expect(h.diagnostic).toHaveBeenCalledWith(expect.stringContaining('fragment "missing"'));
-    expect(
-      h.session.sessionManager
-        .getBranch()
-        .some((entry) => entry.type === "custom" && entry.customType === MAIN_AGENT_ENTRY),
-    ).toBe(false);
   });
 
   it("startup failure handles every input, no provider call even when SDK shutdown callback is inert", async () => {
