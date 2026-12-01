@@ -1,6 +1,8 @@
 # One-call delegation with linked tasks
 
-Status: chosen · Updated: 2026-11-28
+Status: done · Updated: 2026-12-01
+
+All fourteen steps landed between 2026-11-28 and 2026-11-29 (#249–#262).
 
 ## Goal brief
 
@@ -309,8 +311,7 @@ which adds step 2 and reshapes `handoff.worktree` (step 4).
 
 ## Roadmap
 
-Start with step 1; it is safe to start today. Steps 1–4 ship the one-call
-spawn on their own, before any contract work.
+Steps 1–4 ship the one-call spawn on their own, before any contract work.
 
 ### Make it easy
 
@@ -328,6 +329,8 @@ is a call to `provision` plus its result text.
 `test/scenarios/git-worktree.test.ts` green.
 **Ships alone:** yes · **Rollback:** revert the commit
 **Depends on:** — · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/249 · a8d00d2 · 2026-11-28
 
 ### 2. Lay out worktrees per main session and branch, and drop `workspace`
 
@@ -357,6 +360,15 @@ records and directory pruning; `test/scenarios/git-worktree.test.ts` updated;
 **Ships alone:** yes · **Rollback:** revert; new worktrees use the old layout again
 **Depends on:** 1 · **Size:** S
 
+**Landed:** https://github.com/zacheryph/pi/pull/251 · 26d4758 · 2026-11-28
+
+**Found:** with one repository on a branch, `git_worktree_create` returns the
+worktree itself as the `cwd`, so its `AGENTS.md` loads; only once a second
+repository joins does it return the branch directory. Git names every linked
+worktree's admin directory after the last path part, so several branches of
+one repository get `api`, `api1` and so on; they were checked to work
+independently.
+
 ### 3. Reuse a branch's worktree instead of failing
 
 **Type:** the change (pi-git behavior)
@@ -372,6 +384,13 @@ no second ledger record; a removed or deleted worktree is created afresh.
 a disagreeing `base`; `npm run check`.
 **Ships alone:** yes · **Rollback:** revert; the tool fails on a second create again
 **Depends on:** 2 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/253 · 84638ba · 2026-11-28
+
+**Found:** a `base` agrees when it names the same ref (even if the ref has
+moved since) or the same commit. A removed or deleted worktree whose branch
+still exists comes back on that branch with its commits, not cut fresh from
+`base`, after any stale git registration is pruned.
 
 ### 4. Provision a worktree from `subagent_start`'s `handoff.worktree`
 
@@ -413,6 +432,14 @@ pi-todo claim together; `npm run verify:bundle`.
 **Ships alone:** yes · **Rollback:** revert; callers fall back to `git_worktree_create` + `cwd`
 **Depends on:** 3 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/255 · 0feb48c · 2026-11-29
+
+**Found:** the hook resolves every target before creating anything, and
+rejects unknown keys and more than 10 worktrees. The child is bound by the
+call's `toolCallId`. When a handoff names one repository but the branch
+directory already holds others, the `cwd` is that repository's worktree, where
+`git_worktree_create` would return the branch directory.
+
 ### 5. Define the task-links contract in a shared package
 
 **Type:** contract
@@ -432,6 +459,8 @@ non-`https:` and unknown-kind links; nothing produces or consumes yet.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** — · **Size:** S
 
+**Landed:** https://github.com/zacheryph/pi/pull/250 · 79a78b4 · 2026-11-28
+
 ### 6. Keep every agent that held a task
 
 **Type:** tidy (behavior-preserving)
@@ -445,6 +474,11 @@ still list it.
 `npm run test:workspace -- pi-todo`.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** — · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/252 · 885f32b · 2026-11-28
+
+**Found:** holders are rebuilt from the claim entries pi-todo already
+journals, so no new entry type was needed; each task keeps its newest 20.
 
 ### 7. Show links on pi-todo's tasks
 
@@ -469,6 +503,19 @@ regenerate pi-todo's README images with the `tui-screenshot` skill.
 **Ships alone:** yes (renders nothing until a producer announces) · **Rollback:** revert; journaled link entries are ignored
 **Depends on:** 5, 6 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/254 · 1b1cc37 · 2026-11-29
+
+**Found:**
+
+- Links are journaled as `todo:link` entries, bounded at 20 per agent and 500
+  in all. The claim release entry gained an optional `outcome`, so the
+  agent's state survives a replay.
+- A link change alone writes no hidden note: counting links as a change would
+  make every later todo result look changed. A pull request that merges while
+  the list is unchanged reaches the model through `todo_list` or the next
+  note.
+- A delegated subagent sees no links: they live in the parent's journal.
+
 ### 8. Announce worktree links from pi-git
 
 **Type:** contract (retrofit producer)
@@ -482,6 +529,8 @@ its status on its row; the status updates after `/git:refresh`.
 to assert the link on the task.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 4, 7 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/258 · 1e8ed7a · 2026-11-29
 
 ### 9. Join pull requests to worktrees and announce PR links
 
@@ -525,6 +574,8 @@ scenario with a faked `gh`.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 8 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/259 · 93b3619 · 2026-11-29
+
 ### 10. Show task links in bb's Todos card
 
 **Type:** the change (bb plugin)
@@ -538,6 +589,13 @@ picks them up from the surface view with no change; check it does.
 by eye.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 7 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/257 · 80cd230 · 2026-11-29
+
+**Found:** the dashboard needed no change, but it shows links only as the
+row's plain text segment, with nothing clickable. bb shows at most five links
+and `+N`, using a new `moreLinks` count from pi-todo. A saved session still
+shows its agent as `running`, because the agent state is not marked `live`.
 
 ### 11. Track which agents are running in each worktree
 
@@ -573,6 +631,8 @@ failure, resume with `subagent_send`, and reload.
 **Verification:** `npm run test:workspace -- pi-git`.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** — · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/256 · 6cd5eb7 · 2026-11-29
 
 ### 12. Retire a worktree once its linked pull requests have merged
 
@@ -624,6 +684,8 @@ with a faked `gh` (`test/scenarios/worktree-retire.test.ts`).
 **Ships alone:** yes · **Rollback:** set `retireMergedWorktrees: false`, or revert
 **Depends on:** 9, 11 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/260 · f2cbfac · 2026-11-29
+
 ### The change
 
 ### 13. Delegate in one call and keep coordination out of task messages
@@ -659,6 +721,13 @@ the scripted model and shows the task row with its links and no stage messages.
 **Ships alone:** yes · **Rollback:** revert the text
 **Depends on:** 4, 9, 12 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/261 · 4f618c2 · 2026-11-29
+
+**Found:** pi-todo no longer writes "agent … ended … with this task in
+progress" into a task's history when a worker's run ends; the agent link
+shows how it ended. Local delivery in execute-roadmap still removes its own
+worktrees after cherry-picking, since no pull request retires them.
+
 ### Clean up
 
 ### 14. Update the READMEs and the bundle map
@@ -673,6 +742,8 @@ delegate, names `workspace`, or omits the new links.
 **Verification:** `npm run check`; images regenerated.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 13 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/262 · 6d7975b · 2026-11-29
 
 ## Open questions
 
