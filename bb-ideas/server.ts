@@ -7,9 +7,9 @@
 // is how a launch interrupted after bb created the thread is recovered: from the
 // `thread.created` event, from a lookup when spawn fails, and at load.
 //
-// A started idea leaves Started when the user archives it or when bb archives or
-// deletes its thread: from the event, and at load for threads archived while
-// the plugin was not running.
+// An idea leaves its list when the user archives it. A started one also leaves
+// when bb archives or deletes its thread: from the event, and at load for
+// threads archived while the plugin was not running.
 import { experimental_PluginRpcRefusal, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { IDEAS_TAG, rpcContract, STALE_LAUNCH_MS, type ProjectChoice } from "./contract.ts";
 import { ideaStore } from "./store.ts";
@@ -116,6 +116,7 @@ export function createPlugin(options: PluginOptions = {}) {
         const idea = store.get(ideaId);
         if (!idea) throw refusal("not_found", "This idea no longer exists.");
         if (idea.threadId) throw refusal("conflict", "This idea already has a thread.");
+        if (idea.archivedAt) throw refusal("conflict", "This idea is archived. Restore it first.");
         if (!store.claim(ideaId)) throw refusal("conflict", "This idea is already being started.");
         changed();
         try {
@@ -155,7 +156,7 @@ export function createPlugin(options: PluginOptions = {}) {
       archive: ({ ideaId }) => {
         const idea = store.get(ideaId);
         if (!idea) throw refusal("not_found", "This idea no longer exists.");
-        if (!idea.threadId) throw refusal("conflict", "Only a started idea can be archived.");
+        if (idea.starting) throw refusal("conflict", "This idea is being started.");
         if (store.archive(ideaId)) changed();
         return {};
       },
