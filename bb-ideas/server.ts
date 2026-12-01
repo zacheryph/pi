@@ -1,7 +1,13 @@
 // Ideas server: the plugin's store and the RPC the capture form and the Ideas
 // page call. docs/roadmaps/2026-11-29-bb-ideas.md has the plan this follows.
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { IDEAS_TAG, rpcContract, type ProjectChoice } from "./contract.ts";
+//
+// Starting an idea: bb's spawn has no idempotency key, so the idea is claimed
+// before the thread is created and the thread id is recorded before the page
+// navigates. Every thread carries `{ ideaId }` as this plugin's metadata, which
+// is how a launch interrupted after bb created the thread is recovered: from the
+// `thread.created` event, from a lookup when spawn fails, and at load.
+import { experimental_PluginRpcRefusal, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { IDEAS_TAG, rpcContract, STALE_LAUNCH_MS, type ProjectChoice } from "./contract.ts";
 import { ideaStore } from "./store.ts";
 
 export { rpcContract };
@@ -11,9 +17,19 @@ export interface PluginOptions {
   newId?: () => string;
 }
 
+/** How many of this plugin's newest threads a recovery lookup reads. */
+const RECOVERY_WINDOW = 100;
+
+const ideaIdOf = (metadata: unknown): string | null => {
+  const ideaId = (metadata as { ideaId?: unknown } | null)?.ideaId;
+  return typeof ideaId === "string" ? ideaId : null;
+};
+
 export function createPlugin(options: PluginOptions = {}) {
+  const now = options.now ?? Date.now;
   return async function plugin(bb: BbPluginApi): Promise<void> {
     const store = ideaStore(bb.storage, options);
+    const changed = () => bb.rpc.experimental_invalidate([IDEAS_TAG]);
 
     /** bb's projects with their kind: the personal one means "no project" here. */
     const allProjects = async () =>
@@ -23,13 +39,53 @@ export function createPlugin(options: PluginOptions = {}) {
         personal: project.kind === "personal",
       }));
 
+    /** The ideas this plugin's recent threads were started from, by idea id. */
+    const launchedThreads = async (): Promise<Map<string, string>> => {
+      const threads = await bb.sdk.threads.list({
+        originPluginId: bb.pluginId,
+        includeHidden: true,
+        limit: RECOVERY_WINDOW,
+      });
+      const launched = new Map<string, string>();
+      if (!threads.length) return launched;
+      const { threads: rows } = await bb.sdk.threads.experimental_listPluginMetadata({
+        threadIds: threads.map(({ id }) => id),
+      });
+      for (const { threadId, metadata } of rows) {
+        const ideaId = ideaIdOf(metadata);
+        if (ideaId && !launched.has(ideaId)) launched.set(ideaId, threadId);
+      }
+      return launched;
+    };
+
+    /**
+     * Records the thread bb made for an interrupted launch, or frees the idea
+     * when there is none. Throws when bb cannot say, leaving the claim.
+     */
+    const settle = async (ideaId: string): Promise<string | null> => {
+      const threadId = (await launchedThreads()).get(ideaId) ?? null;
+      if (threadId) store.recordThread(ideaId, threadId);
+      else store.release(ideaId);
+      return threadId;
+    };
+
+    bb.events.on("thread.created", async ({ thread }) => {
+      if (thread.originPluginId !== bb.pluginId) return;
+      const ideaId = ideaIdOf(await bb.sdk.threads.getPluginMetadata({ threadId: thread.id }));
+      if (ideaId && store.recordThread(ideaId, thread.id)) changed();
+    });
+
     bb.rpc.register(rpcContract, {
-      ideas: () => ({ ideas: store.list() }),
-      projects: async () => ({
-        projects: (await allProjects())
-          .filter((project) => !project.personal)
-          .map(({ id, name }): ProjectChoice => ({ id, name })),
-      }),
+      ideas: () => ({ notStarted: store.notStarted(), started: store.started() }),
+      projects: async () => {
+        const projects = await allProjects();
+        return {
+          projects: projects
+            .filter((project) => !project.personal)
+            .map(({ id, name }): ProjectChoice => ({ id, name })),
+          personalProjectId: projects.find((project) => project.personal)?.id ?? null,
+        };
+      },
       create: async ({ text, projectId }) => {
         // Mod+I on a thread in bb's personal project captures with no project.
         let stored = projectId;
@@ -38,11 +94,69 @@ export function createPlugin(options: PluginOptions = {}) {
           if (project?.personal) stored = null;
         }
         const idea = store.create({ text, projectId: stored });
-        bb.rpc.experimental_invalidate([IDEAS_TAG]);
+        changed();
         return { idea };
       },
+      start: async ({ ideaId, request }) => {
+        const idea = store.get(ideaId);
+        if (!idea) throw refusal("not_found", "This idea no longer exists.");
+        if (idea.threadId) throw refusal("conflict", "This idea already has a thread.");
+        if (!store.claim(ideaId)) throw refusal("conflict", "This idea is already being started.");
+        changed();
+        try {
+          const thread = await bb.sdk.threads.spawn({ ...request, pluginMetadata: { ideaId } });
+          store.recordThread(ideaId, thread.id);
+          return { threadId: thread.id };
+        } catch (error) {
+          // bb may have made the thread before the call failed: look before
+          // freeing the idea, and keep it claimed when bb cannot say.
+          let threadId: string | null;
+          try {
+            threadId = await settle(ideaId);
+          } catch {
+            bb.log.warn(`could not check whether idea ${ideaId} got a thread: ${String(error)}`);
+            throw new Error(
+              "bb did not confirm the new thread. This idea stays Starting; check again in a few minutes.",
+              { cause: error },
+            );
+          }
+          if (threadId) return { threadId };
+          throw error;
+        } finally {
+          changed();
+        }
+      },
+      recover: async ({ ideaId }) => {
+        const idea = store.get(ideaId);
+        if (!idea) throw refusal("not_found", "This idea no longer exists.");
+        if (idea.threadId) return { threadId: idea.threadId };
+        if (!idea.starting) return { threadId: null };
+        if (now() - (idea.claimedAt ?? 0) < STALE_LAUNCH_MS)
+          throw refusal("conflict", "This idea is still being started.");
+        const threadId = await settle(ideaId);
+        changed();
+        return { threadId };
+      },
     });
+
+    // A reload or crash mid-launch leaves a claim with no thread: settle it now.
+    const interrupted = store.claimedWithoutThread();
+    if (interrupted.length) {
+      try {
+        const launched = await launchedThreads();
+        for (const { id } of interrupted) {
+          const threadId = launched.get(id);
+          if (threadId) store.recordThread(id, threadId);
+          else store.release(id);
+        }
+      } catch (error) {
+        bb.log.warn(`could not check interrupted idea launches: ${String(error)}`);
+      }
+    }
   };
 }
+
+const refusal = (code: "conflict" | "not_found", message: string) =>
+  new experimental_PluginRpcRefusal({ code, message });
 
 export default createPlugin();
