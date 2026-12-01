@@ -2,8 +2,19 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
 
+- 2026-11-29: feat\(pi-todo\): drop the claim badge when a task's links already name its agent ([4db686a](https://github.com/zacheryph/pi/commit/4db686a082b8d0b117e9b517540a5220baf0df66))
+- 2026-11-29: feat\(pi-subagent,skills\): delegate in one call with handoff.worktree and keep coordination out of task messages ([050e2b7](https://github.com/zacheryph/pi/commit/050e2b7eafc9619d7de14196911f49ae8d0db019))
+- 2026-11-29: fix\(pi-todo\): stop writing an "agent ended" message into handed-off tasks ([897d182](https://github.com/zacheryph/pi/commit/897d18221b6e668386bfd76d09ed091ede08d6a0))
+- 2026-11-29: feat\(bb-plugin\): show task links under Todos rows ([feccd92](https://github.com/zacheryph/pi/commit/feccd92d0781c377557c11ef8cb9d83a112b1e9d))
+- 2026-11-29: feat\(pi-todo\): show task links on tasks ([b864be3](https://github.com/zacheryph/pi/commit/b864be3cd1d42bb09d0fa26204016e703b403789))
+- 2026-11-28: feat\(pi-todo\): keep every agent that held a task, released ones included ([53ca661](https://github.com/zacheryph/pi/commit/53ca661934cbc9417b06c0ef1a5c9f70c2302758))
+- 2026-11-27: feat\(pi-todo\): show tasks waiting on the user as attention items that take a reply ([31ab908](https://github.com/zacheryph/pi/commit/31ab908357e9e8f0d6d5511efe8767f16bfab288))
+- 2026-11-27: feat\(pi-todo\): add a waiting status for tasks only the user can move on ([b5836de](https://github.com/zacheryph/pi/commit/b5836de5c7ecaf6261b32b6fa7b2f95db261c243))
+- 2026-11-27: feat\(pi-todo\)\!: remove todo review tracking ([e280de6](https://github.com/zacheryph/pi/commit/e280de6ff7ce9adced9ecf902b81b5ea48c83d04))
+- 2026-11-25: fix\(pi-todo\): label summary counts in agreement with their value ([#211](https://github.com/zacheryph/pi/pull/211))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-todo\): publish task counts as a todo.summary view ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-15: feat\(pi-todo\): bold the task key and count active and pending tasks ([#183](https://github.com/zacheryph/pi/pull/183))
 - 2026-11-15: feat\(pi-todo\): mark the widget's status glyphs with their state ([#182](https://github.com/zacheryph/pi/pull/182))

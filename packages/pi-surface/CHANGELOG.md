@@ -2,8 +2,16 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 6b445d091eb70cc6b6919be106282282c596bf88 -->
+<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
 
+- 2026-11-27: feat\(pi-todo\)\!: remove todo review tracking ([e280de6](https://github.com/zacheryph/pi/commit/e280de6ff7ce9adced9ecf902b81b5ea48c83d04))
+- 2026-11-27: feat\(pi-surface,pi-dashboard\): let an attention item take a reply, and reply from the dashboard ([591c75c](https://github.com/zacheryph/pi/commit/591c75ca58fd7a81787af3c078c8ff260a6c9b8a))
+- 2026-11-26: feat\(pi-surface\): derive one session's attention rows with attentionRows ([#220](https://github.com/zacheryph/pi/pull/220))
+- 2026-11-26: feat\(pi-surface\): add the attention view kind for what a session owes the user ([#220](https://github.com/zacheryph/pi/pull/220))
+- 2026-11-25: Pull request filters: All, Draft, Open, Approved; closed and other PRs in a secondary More menu ([#215](https://github.com/zacheryph/pi/pull/215))
+- 2026-11-25: feat\(pi-surface\): add a bytes unit to summary counts and shared count formatters ([#211](https://github.com/zacheryph/pi/pull/211))
+- 2026-11-25: Describe the views-only architecture in the docs ([#208](https://github.com/zacheryph/pi/pull/208))
+- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: fix\(pi-surface\): answer a bus's views with one listener per library copy ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-17: feat\(pi-surface\): settle saved snapshots for display without a live session ([#188](https://github.com/zacheryph/pi/pull/188))
 - 2026-11-17: feat\(pi-surface\): discover live form consumers on the session bus ([#188](https://github.com/zacheryph/pi/pull/188))

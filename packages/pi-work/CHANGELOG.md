@@ -2,8 +2,10 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through aa756f8a1345f53efab119ea3193ee7fe53f79ec -->
+<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
 
+- 2026-11-27: feat\(pi-work,pi-subagent,pi-job\): show readable summaries instead of raw notifications for wake messages in bb ([32df7f6](https://github.com/zacheryph/pi/commit/32df7f62e3539a07640fbe9a6cb8211254177d7b))
+- 2026-11-27: feat\(pi-todo\): show tasks waiting on the user as attention items that take a reply ([31ab908](https://github.com/zacheryph/pi/commit/31ab908357e9e8f0d6d5511efe8767f16bfab288))
 - 2026-11-13: feat\(pi-dashboard,pi-work\): /dashboard and /work:wake answer without a terminal ([#171](https://github.com/zacheryph/pi/pull/171))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))
 - 2026-11-12: refactor: standardize workspace aliases and shared test helpers ([#149](https://github.com/zacheryph/pi/pull/149))

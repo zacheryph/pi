@@ -2,8 +2,10 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through aa756f8a1345f53efab119ea3193ee7fe53f79ec -->
+<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
 
+- 2026-11-27: feat\(pi-job\): render completions in the terminal like subagent completions ([78672d3](https://github.com/zacheryph/pi/commit/78672d364a5a4d4617370cd6848d39a82de0559d))
+- 2026-11-27: feat\(pi-work,pi-subagent,pi-job\): show readable summaries instead of raw notifications for wake messages in bb ([32df7f6](https://github.com/zacheryph/pi/commit/32df7f62e3539a07640fbe9a6cb8211254177d7b))
 - 2026-11-13: feat\(pi-job\): /job answers without a terminal ([#171](https://github.com/zacheryph/pi/pull/171))
 - 2026-11-12: feat\(pi-git\): watch a pull request as a work item that wakes the session ([#154](https://github.com/zacheryph/pi/pull/154))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))
