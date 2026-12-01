@@ -14,7 +14,7 @@ Changes recorded automatically from Git history, newest first.
 - 2026-11-27: feat\(pi-todo\): add a waiting status for tasks only the user can move on ([b5836de](https://github.com/zacheryph/pi/commit/b5836de5c7ecaf6261b32b6fa7b2f95db261c243))
 - 2026-11-27: feat\(pi-todo\)\!: remove todo review tracking ([e280de6](https://github.com/zacheryph/pi/commit/e280de6ff7ce9adced9ecf902b81b5ea48c83d04))
 - 2026-11-25: fix\(pi-todo\): label summary counts in agreement with their value ([#211](https://github.com/zacheryph/pi/pull/211))
-- 2026-11-25: Remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
+- 2026-11-25: refactor\!: remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-todo\): publish task counts as a todo.summary view ([#192](https://github.com/zacheryph/pi/pull/192))
 - 2026-11-15: feat\(pi-todo\): bold the task key and count active and pending tasks ([#183](https://github.com/zacheryph/pi/pull/183))
 - 2026-11-15: feat\(pi-todo\): mark the widget's status glyphs with their state ([#182](https://github.com/zacheryph/pi/pull/182))
