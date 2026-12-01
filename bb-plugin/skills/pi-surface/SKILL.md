@@ -8,7 +8,7 @@ description: Inspect Pi sessions that the Pi surface plugin shows in bb, or show
 The Pi surface plugin shows Pi threads that run the pi-personal bundle's
 `pi-bb` extension: todos and subagents above the composer, stash, worktrees and
 pull requests in the thread context, a **Pi** side-panel tab, row badges and a
-**Pi sessions** page.
+**Attention** page of questions and work waiting on you.
 
 ## Commands
 

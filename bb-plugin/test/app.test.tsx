@@ -13,7 +13,7 @@ import { threadAttention } from "../attention.ts";
 import { fixtureResponder, fixtureSnapshot } from "../fixture.ts";
 import { duration } from "../ui/format.ts";
 import { toAnswer } from "../ui/questionnaire.tsx";
-import { RowBadge, SessionList } from "../ui/sessions.tsx";
+import { RowBadge } from "../ui/row-badge.tsx";
 import { HIDE_COLLAPSE_ROW_CLASS } from "../ui/stack-cards.tsx";
 import {
   countText,
@@ -166,7 +166,7 @@ describe("pi-surface app", () => {
       ["git", "Pi Git", "fixed", "thread"],
     ]);
     expect(app.threadRowMetadata.map((slot) => slot.id)).toEqual(["pi"]);
-    expect(app.navPanels.map((panel) => panel.path)).toEqual(["attention", "sessions"]);
+    expect(app.navPanels.map((panel) => panel.path)).toEqual(["attention"]);
     expect(app.pendingInteractions.map((slot) => slot.id)).toEqual(["questionnaire"]);
   });
 
@@ -807,38 +807,6 @@ describe("pi-surface app", () => {
     expect(countText(stash, "store-max-bytes")).toBe("50.0 MiB store cap");
   });
 
-  it("agrees the sessions page's running agents with their number", () => {
-    const session: SessionSummary = {
-      threadId: THREAD,
-      source: "live",
-      connected: true,
-      updatedAt: NOW,
-      status: "working",
-      runningAgents: 1,
-      questions: 0,
-      attention: { blocking: 0, owed: 0 },
-    };
-    const one = render(<SessionList sessions={[session]} onOpen={() => {}} now={NOW} />);
-    expect(one.container.textContent).toContain("Working · 1 agent running");
-    expect(one.container.textContent).not.toContain("agents");
-    cleanup();
-    const two = render(
-      <SessionList sessions={[{ ...session, runningAgents: 2 }]} onOpen={() => {}} now={NOW} />,
-    );
-    expect(two.container.textContent).toContain("Working · 2 agents running");
-  });
-
-  it("lists sessions with their profile and counts, and badges rows with a question and running agents", async () => {
-    const page = renderSlot(panel("sessions"), { subPath: "" }, { rpc: rpcFor(fixture, "live") });
-    const list = await page.findByRole("list", { name: "Pi sessions" });
-    expect(list.textContent).toContain("Webhook retry queue");
-    expect(list.textContent).toContain("orchestrate");
-    expect(list.textContent).toContain(
-      "Running a tool · 3/7 tasks · 2 agents running · question waiting",
-    );
-    expect(list.textContent).toContain("Move retries into the queue worker");
-  });
-
   it("sends every question's answer as one submission from the questionnaire form", async () => {
     const submit = vi.fn(async () => {});
     const [{ questionnaire }] = openQuestionnaires(fixture) as [
@@ -1078,7 +1046,6 @@ describe("attention", () => {
     // Without the question, the fixture's session is still running a tool: only owed rows.
     const owed = badgeOf(withViews(["ask.questions"]));
     await vi.waitFor(async () => expect(await owed()).toMatchObject({ count: 3, tone: "warning" }));
-    expect(panel("sessions").experimental_useBadge).toBeUndefined();
   });
 
   it("lists the thread's owed rows in the context card, stale dimmed, each opening its link", async () => {
@@ -1168,7 +1135,7 @@ describe("helpers", () => {
 
 describe("gallery", () => {
   it("draws the experiment-only slots from a fixture session on the plugin's page", async () => {
-    const slot = renderSlot(panel("sessions"), { subPath: "gallery" }, { rpc: rpcFor(fixture) });
+    const slot = renderSlot(panel("attention"), { subPath: "gallery" }, { rpc: rpcFor(fixture) });
     expect(await slot.findByText("Thread context card: row and section")).toBeTruthy();
     expect(await slot.findByText("webhooks @ feat/retry-worker")).toBeTruthy();
     expect(await slot.findByRole("form", { name: "Pi's questions" })).toBeTruthy();

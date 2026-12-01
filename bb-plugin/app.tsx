@@ -18,7 +18,8 @@ import { PROFILE_POPUP, ProfileSwitch } from "./ui/profile-switch.tsx";
 import { QuestionnaireInteraction } from "./ui/questionnaire.tsx";
 import { GIT_TAB, SESSION_TAB } from "./ui/session.ts";
 import { GitTab, SessionTab, useSessionTabVisible } from "./ui/session-tab.tsx";
-import { RowBadge, SessionsPage, useSessionsByThread } from "./ui/sessions.tsx";
+import { RowBadge, useSessionsByThread } from "./ui/row-badge.tsx";
+import { Gallery } from "./ui/gallery.tsx";
 import { WIDGET_CARDS, widgetBanner } from "./ui/stack-cards.tsx";
 import { GitCardSection, PiSegment, StashCardRow } from "./ui/thread-context.tsx";
 
@@ -135,21 +136,15 @@ export default definePluginApp((app) => {
   });
 
   // 8. The sidebar navigation: what needs the user in every session, badged with
-  // its count, and a page of every connected session.
+  // its count.
   app.slots.navPanel({
     id: "attention",
     title: "Attention",
     icon: "AlertCircle",
     path: ATTENTION_PATH,
-    component: AttentionPage,
+    component: (props) =>
+      props.subPath === "gallery" ? <Gallery /> : <AttentionPage {...props} />,
     experimental_useBadge: useAttentionBadge,
-  });
-  app.slots.navPanel({
-    id: "sessions",
-    title: "Pi sessions",
-    icon: "LayoutList",
-    path: "sessions",
-    component: SessionsPage,
   });
 
   // 9. pi-ask's questionnaire as one form in place of the composer.

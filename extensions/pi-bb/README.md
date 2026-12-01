@@ -19,8 +19,8 @@ installed, every Pi thread shows them in bb's own UI instead.
 - **Questions** the agent asks with pi-ask appear as bb's own pending
   interaction, answered in place.
 - **Stash picker** (Mod+Shift+S) inserts a stash handle into your draft.
-- **Pi sessions** page in the sidebar lists every connected session; row badges
-  flag running subagents and open questions.
+- **Attention** in the sidebar lists questions and work waiting on you; thread
+  row badges flag running subagents and open questions.
 - **You type** `/bb` to check whether this session is connected.
 
 <img src="../../docs/images/bb/thread-tab.png" alt="The Pi tab: open questions, todos, subagents, activity and usage" width="360">

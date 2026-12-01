@@ -1,6 +1,6 @@
 ---
 name: bb-screenshot
-description: Run a private bb with this repository's pi-surface plugin (bb-plugin/) and a Pi that plays a scripted fake model, then screenshot or measure the plugin's slots in headless Chromium. Threads get real Pi sessions with the bundle and pi-bb loaded, so the Todos and Subagents stack cards, the context row, the Pi tab and the sessions page show live data with no API key; a fixture command shows the plugin's canned session instead. `bb-shot.mjs --check` measures the stack cards' and context row's insets in the browser and fails when they are uneven. Use when asked for a screenshot of the bb integration, for docs/bb or README images, to check a bb-plugin layout or spacing change by eye or by numbers, or to try the plugin in bb end to end.
+description: Run a private bb with this repository's pi-surface plugin (bb-plugin/) and a Pi that plays a scripted fake model, then screenshot or measure the plugin's slots in headless Chromium. Threads get real Pi sessions with the bundle and pi-bb loaded, so the Todos and Subagents stack cards, the context row, the Pi tab and the Attention page show live data with no API key; a fixture command shows the plugin's canned session instead. `bb-shot.mjs --check` measures the stack cards' and context row's insets in the browser and fails when they are uneven. Use when asked for a screenshot of the bb integration, for docs/bb or README images, to check a bb-plugin layout or spacing change by eye or by numbers, or to try the plugin in bb end to end.
 ---
 
 # Screenshot and check the bb integration
@@ -80,7 +80,7 @@ node .agents/skills/bb-screenshot/scripts/bb-shot.mjs --thread <id> \
 | Option                | Default  | Effect                                                                     |
 | --------------------- | -------- | -------------------------------------------------------------------------- |
 | `--thread <id>`       |          | Open `/threads/<id>` and wait for the stack cards                          |
-| `--path <path>`       |          | Open another page, e.g. `/plugins/pi-surface/sessions/gallery`             |
+| `--path <path>`       |          | Open another page, e.g. `/plugins/pi-surface/attention/gallery`            |
 | `--target <name>`     | page     | Crop to `todos`, `subagents`, `context`, `stack` (all three) or `composer` |
 | `--selector <css>`    |          | Crop to these elements too; the crop is the union of every match           |
 | `--expand`            |          | Open the Todos and Subagents cards                                         |
