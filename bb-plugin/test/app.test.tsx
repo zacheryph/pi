@@ -1151,6 +1151,7 @@ describe("attention", () => {
     });
 
     it("reads a long reason in full, line breaks kept, while the reply box is open", async () => {
+      // An item with no detail: the pane reads its reason.
       const reason = [
         "Tell me which host staging webhooks should post to.",
         "",
@@ -1161,7 +1162,15 @@ describe("attention", () => {
       const model = todo.model as AttentionModel;
       const long = withViews(
         ["todo.attention"],
-        [{ ...todo, model: { ...model, items: [{ ...model.items[0]!, reason }] } } as ViewEntry],
+        [
+          {
+            ...todo,
+            model: {
+              ...model,
+              items: [{ ...model.items[0]!, reason, detail: undefined, loadDetail: undefined }],
+            },
+          } as ViewEntry,
+        ],
       );
       const page = attentionPage(rpcFor(long, "live"));
       const pane = await taskPane(page);
@@ -1170,6 +1179,188 @@ describe("attention", () => {
       expect(shown.className).toContain("whitespace-pre-wrap");
       expect(shown.className).not.toMatch(/truncate|line-clamp/);
       expect(within(pane).getByRole("textbox")).toBeTruthy();
+    });
+  });
+
+  describe("an item's detail", () => {
+    const TASK = "Pick the staging webhook host";
+    const inspect = { action: "todo.inspect", args: { id: "staging-host" } };
+    const requestCalls = (slot: {
+      inspection: { rpcCalls: readonly { method: string; input: unknown }[] };
+    }) => slot.inspection.rpcCalls.filter((call) => call.method === "request").map((c) => c.input);
+    const select = async (page: ReturnType<typeof renderSlot>, title: string) => {
+      fireEvent.click(await rowFor(page, title));
+      await vi.waitFor(async () => expect(await paneTitle(page)).toBe(title));
+      return paneOf(page);
+    };
+    const inline = (pane: HTMLElement) =>
+      pane.querySelector<HTMLElement>('[data-pi-surface="attention-detail"]');
+    const loadedOf = async (pane: HTMLElement) => {
+      await vi.waitFor(() =>
+        expect(pane.querySelector('[data-pi-surface="attention-loaded-detail"]')).toBeTruthy(),
+      );
+      return pane.querySelector<HTMLElement>('[data-pi-surface="attention-loaded-detail"]')!;
+    };
+    const loading = (pane: HTMLElement) =>
+      pane.querySelector('[data-pi-surface="attention-detail-loading"]');
+
+    it("shows a task's whole message in place of its reason, line breaks kept", async () => {
+      const page = attentionPage(rpcFor(fixture, "live"));
+      const pane = await select(page, TASK);
+      const detail = inline(pane)!;
+      expect(detail.textContent).toContain("Tell me which host staging webhooks should post to");
+      expect(detail.querySelector("p")!.textContent).toContain(
+        "or a new one.\n\nhooks.staging shares its queue",
+      );
+      expect(detail.querySelector("p")!.className).toContain("whitespace-pre-wrap");
+      expect(pane.querySelector('[data-pi-surface="attention-reason"]')).toBeNull();
+      expect(within(pane).getByRole("textbox")).toBeTruthy();
+    });
+
+    it("shows a review's pull request as fields and the agent's note", async () => {
+      const page = attentionPage(rpcFor(fixture, "live"));
+      const pane = await select(page, "Review acme/webhooks#212");
+      const detail = inline(pane)!;
+      const terms = Array.from(detail.querySelectorAll("dt"), (term) => term.textContent);
+      expect(terms).toEqual(["Title", "Branch", "Head", "Status", "Observed"]);
+      const values = Array.from(detail.querySelectorAll("dd"), (value) => value.textContent);
+      expect(values.slice(0, 3)).toEqual([
+        "Retry webhooks from the queue worker",
+        "feat/retry-worker",
+        "4be19a2",
+      ]);
+      expect(values[4]).toBe("2026-11-13 11:59 UTC via gh");
+      expect(detail.textContent).toContain("What to look at");
+      expect(detail.textContent).toContain("The ack path in worker.ts");
+      // No loadDetail: nothing to ask the session.
+      expect(loading(pane)).toBeNull();
+      expect(requestCalls(page)).toEqual([]);
+    });
+
+    it("loads the rest through the row's loadDetail while Pi runs, below the inline detail", async () => {
+      let answer: ((value: unknown) => void) | undefined;
+      const respond = fixtureResponder(NOW);
+      const page = attentionPage({
+        ...rpcFor(fixture, "live"),
+        request: (input: unknown) =>
+          new Promise((resolve) => {
+            answer = () =>
+              resolve({
+                value: respond((input as { request: SurfaceRequest }).request as never) as never,
+              });
+          }),
+      });
+      const pane = await select(page, TASK);
+      await vi.waitFor(() =>
+        expect(requestCalls(page)).toEqual([{ threadId: THREAD, request: inspect }]),
+      );
+      expect(loading(pane)?.textContent).toBe("Loading…");
+      expect(inline(pane)).toBeTruthy();
+      answer!(undefined);
+      const loaded = await loadedOf(pane);
+      expect(loading(pane)).toBeNull();
+      expect(loaded.textContent).toContain("shares its queue with the demo tenant");
+      expect(loaded.textContent).toContain("History");
+      expect(loaded.textContent).toContain("Waiting on the user");
+      expect(loaded.textContent).toMatch(/6m ago \(\d\d:\d\d:\d\d\) · in_progress/);
+      // Inline detail first, then what loaded.
+      expect(
+        inline(pane)!.compareDocumentPosition(loaded) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("says why a load failed, keeping the inline detail, and tries again on the next selection", async () => {
+      let refuse = true;
+      const handlers = rpcFor(fixture, "live");
+      const page = attentionPage({
+        ...handlers,
+        request: (input: unknown) => {
+          if (refuse) throw new Error('No task "staging-host" on this branch.');
+          return handlers.request!(input as never);
+        },
+      });
+      let pane = await select(page, TASK);
+      expect((await within(pane).findByRole("alert")).textContent).toBe(
+        'No task "staging-host" on this branch.',
+      );
+      expect(inline(pane)!.textContent).toContain("Tell me which host");
+      expect(loading(pane)).toBeNull();
+      refuse = false;
+      await select(page, "Review acme/webhooks#212");
+      pane = await select(page, TASK);
+      expect((await loadedOf(pane)).textContent).toContain("History");
+      expect(requestCalls(page)).toHaveLength(2);
+    });
+
+    it("refuses a loaded value that is not detail content", async () => {
+      const page = attentionPage({
+        ...rpcFor(fixture, "live"),
+        request: () => ({ value: { not: "detail" } }),
+      });
+      const pane = await select(page, TASK);
+      expect((await within(pane).findByRole("alert")).textContent).toBe(
+        'Action "todo.inspect" returned no detail.',
+      );
+      expect(pane.querySelector('[data-pi-surface="attention-loaded-detail"]')).toBeNull();
+    });
+
+    it("shows a saved row's inline detail without asking Pi or loading", async () => {
+      const page = attentionPage(rpcFor(settleSnapshot(fixture, NOW), "saved"));
+      const pane = await select(page, TASK);
+      expect(inline(pane)!.textContent).toContain("hooks.staging shares its queue");
+      expect(loading(pane)).toBeNull();
+      expect(within(pane).queryByRole("alert")).toBeNull();
+      const review = await select(page, "Review acme/webhooks#212");
+      expect(inline(review)!.textContent).toContain("feat/retry-worker");
+      expect(requestCalls(page)).toEqual([]);
+    });
+
+    it("loads nothing while the row's Pi reconnects", async () => {
+      const page = attentionPage({
+        ...rpcFor(fixture, "live"),
+        attention: () =>
+          threadAttention({
+            threadId: THREAD,
+            snapshot: fixture,
+            source: "live",
+            connected: false,
+          }),
+      });
+      const pane = await select(page, TASK);
+      expect(inline(pane)).toBeTruthy();
+      expect(loading(pane)).toBeNull();
+      expect(requestCalls(page)).toEqual([]);
+    });
+
+    it("keeps a loaded detail by row and revision: selecting it again asks nothing, a new revision asks again", async () => {
+      let rev = "3";
+      const handlers = rpcFor(fixture, "live");
+      const page = attentionPage({
+        ...handlers,
+        attention: (input: unknown) => {
+          const result = handlers.attention!(input as never) as AttentionResult;
+          return {
+            ...result,
+            rows: result.rows.map((row) =>
+              row.itemId === "task:staging-host" ? { ...row, rev } : row,
+            ),
+          };
+        },
+      });
+      let pane = await select(page, TASK);
+      await loadedOf(pane);
+      expect(requestCalls(page)).toHaveLength(1);
+      await select(page, "Review acme/webhooks#212");
+      pane = await select(page, TASK);
+      // Drawn from what loaded, with no loading in between.
+      expect(loading(pane)).toBeNull();
+      await loadedOf(pane);
+      expect(requestCalls(page)).toHaveLength(1);
+      // The task moved on: its new revision loads again, in the same pane.
+      rev = "4";
+      await page.experimental_invalidateRpc(["attention"]);
+      await vi.waitFor(() => expect(requestCalls(page)).toHaveLength(2));
+      await loadedOf(pane);
     });
   });
 

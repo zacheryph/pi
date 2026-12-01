@@ -22,6 +22,7 @@ import {
   type Filter,
   type InboxGroups,
 } from "./attention-inbox.tsx";
+import { useDetailLoads } from "./attention-detail.tsx";
 import { AttentionPane } from "./attention-pane.tsx";
 import { categoryIcon, type AttentionActions } from "./attention-rules.ts";
 import { LineText, plainText } from "./surface.tsx";
@@ -166,6 +167,7 @@ export function AttentionPage(_props: PluginNavPanelProps) {
     }),
     [navigate, rpc],
   );
+  const details = useDetailLoads(actions);
   const [pageRef, width] = usePanelWidth<HTMLDivElement>();
   // Unmeasured (no ResizeObserver) counts as wide.
   const wide = width === undefined || width >= SIDE_BY_SIDE;
@@ -215,7 +217,14 @@ export function AttentionPage(_props: PluginNavPanelProps) {
   );
   const pane = (onBack?: () => void) =>
     row ? (
-      <AttentionPane key={rowKey(row)} row={row} now={now} actions={actions} onBack={onBack} />
+      <AttentionPane
+        key={rowKey(row)}
+        row={row}
+        now={now}
+        actions={actions}
+        details={details}
+        onBack={onBack}
+      />
     ) : null;
   return (
     <div ref={pageRef} className="flex h-full min-h-0 w-full flex-1" data-wide={wide}>

@@ -141,6 +141,37 @@ const TASKS: FixtureTask[] = [
   { key: "docs", subject: "Document the retry policy", status: "pending", history: [] },
 ];
 
+/**
+ * The task waiting on the user (`todo.attention`): asked by `todo.inspect` like
+ * the plan's tasks, but kept out of `TASKS` so the plan's counts stay as they are.
+ */
+const WAITING_TASK: FixtureTask = {
+  key: "staging-host",
+  subject: "Pick the staging webhook host",
+  status: "in_progress",
+  description:
+    "Staging webhooks post to hooks.staging today, which shares its queue with the demo tenant.",
+  dependsOn: ["worker"],
+  history: [
+    { status: "in_progress", from: "pending", minutesAgo: 9 },
+    {
+      status: "in_progress",
+      message: "Waiting on the user: which host staging webhooks post to.",
+      minutesAgo: 6,
+    },
+  ],
+};
+
+/** The waiting task's message as pi-todo sends it in full: line breaks kept. */
+const WAITING_MESSAGE = [
+  "Tell me which host staging webhooks should post to: hooks.staging or a new one.",
+  "",
+  "hooks.staging shares its queue with the demo tenant, so a retry storm there",
+  "delays the demo's deliveries too. A new host means a DNS record and a cert.",
+  "",
+  "Reply with the host, or 'new' and I will draft the DNS change.",
+].join("\n");
+
 const STASH = [
   {
     name: "delivery-paths",
@@ -725,16 +756,31 @@ function gitViews(): ViewEntry[] {
 }
 
 /**
- * What pi-git will publish once the agent hands pull requests to the user for
- * review: one ready, one whose head moved since the handoff.
+ * What pi-git publishes once the agent hands pull requests to the user for
+ * review: one ready, one whose head moved since the handoff, each with the
+ * pull request's facts and the agent's note on what to look at.
  */
 function attentionView(now: number): ViewEntry {
-  const review = (pr: FixturePr, sha: string) => ({
+  const observed = observedText(ago(now, 1));
+  const review = (pr: FixturePr, sha: string, branch: string, note: string) => ({
     id: `pr:github.com/${pr.label}`,
     rev: sha,
     category: "review",
     title: `Review ${pr.label}`,
     link: { url: pr.url, label: pr.label },
+    detail: [
+      {
+        fields: [
+          ["Title", pr.title],
+          ["Branch", branch],
+          ["Head", sha],
+          ["Status", { text: pr.status, tone: pr.tone }],
+          ["Observed", observed],
+        ],
+      },
+      { heading: "What to look at" },
+      { text: note },
+    ] satisfies Block[],
     dismiss: {
       action: "git.attention.dismiss",
       args: { id: `pr:github.com/${pr.label}`, rev: sha },
@@ -743,14 +789,24 @@ function attentionView(now: number): ViewEntry {
   const model: AttentionModel = {
     items: [
       {
-        ...review(PRS[0]!, "4be19a2"),
+        ...review(
+          PRS[0]!,
+          "4be19a2",
+          "feat/retry-worker",
+          "The ack path in worker.ts: a job is acked before deliver() returns, so a crash between the two drops the attempt.\nThe failing check is the flaky queue test, not this change.",
+        ),
         reason: `${PRS[0]!.title} · draft at 4be19a2`,
         state: "ready",
         since: ago(now, 12),
         observedAt: ago(now, 1),
       },
       {
-        ...review(PRS[1]!, "9f02b1c"),
+        ...review(
+          PRS[1]!,
+          "9f02b1c",
+          "feat/backoff",
+          "The jitter range in backoff.ts: full jitter from 0 to the capped delay.",
+        ),
         reason: `${PRS[1]!.title} · head moved since 9f02b1c`,
         state: "stale",
         since: ago(now, 50),
@@ -763,8 +819,9 @@ function attentionView(now: number): ViewEntry {
 }
 
 /**
- * What pi-todo will publish for a task waiting on the user: an item that
- * takes a reply, which moves the task on and wakes the agent.
+ * What pi-todo publishes for a task waiting on the user: an item that takes a
+ * reply, which moves the task on and wakes the agent, with the whole message as
+ * its detail and the task's history through `todo.inspect`.
  */
 function todoAttentionView(now: number): ViewEntry {
   const model: AttentionModel = {
@@ -775,9 +832,11 @@ function todoAttentionView(now: number): ViewEntry {
         category: "task",
         title: "Pick the staging webhook host",
         reason: "Tell me which host staging webhooks should post to: hooks.staging or a new one.",
+        detail: [{ text: WAITING_MESSAGE }],
         state: "ready",
         since: ago(now, 6),
         reply: { action: "todo.unblock", args: { key: "staging-host", rev: "3" } },
+        loadDetail: { action: "todo.inspect", args: { id: "staging-host" } },
       },
     ],
     total: 1,
@@ -841,14 +900,40 @@ function idArg(args: JsonValue | undefined): string {
   return id;
 }
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/**
+ * When a task changed, as pi-todo's `todo.inspect` says it: `6m ago (14:03:51)`,
+ * local time, the date added only when it is not today.
+ */
+function todoWhen(at: number, now: number): string {
+  const seconds = Math.floor((now - at) / 1000);
+  const age =
+    seconds < 45
+      ? "just now"
+      : seconds < 3600
+        ? `${Math.max(1, Math.round(seconds / 60))}m ago`
+        : seconds < 86_400
+          ? `${Math.floor(seconds / 3600)}h ago`
+          : `${Math.floor(seconds / 86_400)}d ago`;
+  const date = new Date(at);
+  const day = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `${age} (${day(date) === day(new Date(now)) ? time : `${day(date)} ${time}`})`;
+}
+
+/** When a pull request was last observed, as pi-git's review detail says it: `2026-12-01 14:03 UTC via gh`. */
+const observedText = (at: number) =>
+  `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC via gh`;
+
 /** Answers what a real session would, from the same canned data. */
 export function fixtureResponder(now = Date.now()) {
-  const at = (minutes: number) => new Date(ago(now, minutes)).toISOString();
+  const at = (minutes: number) => todoWhen(ago(now, minutes), now);
   return (request: ActionRequest): unknown => {
     switch (request.action) {
       case "todo.inspect": {
         const key = idArg(request.args);
-        const task = TASKS.find((candidate) => candidate.key === key);
+        const task = [...TASKS, WAITING_TASK].find((candidate) => candidate.key === key);
         if (!task) throw new Error(`No task "${key}" on this branch.`);
         const status = taskStatus(task);
         const blocks: Block[] = [
