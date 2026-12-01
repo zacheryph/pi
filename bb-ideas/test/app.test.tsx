@@ -1,11 +1,42 @@
 // @vitest-environment jsdom
+import type { NewThreadComposerProps, NewThreadRequest } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Idea, ProjectChoice } from "../contract.ts";
+import { STALE_LAUNCH_MS, type Idea, type ProjectChoice } from "../contract.ts";
 import { CaptureForm, CaptureOverlay } from "../ui/capture.tsx";
 import { captureCommands, captureState } from "../ui/capture-state.ts";
-import { IdeaList, projectLabel } from "../ui/ideas-page.tsx";
+import { IdeaList, parseSubPath, projectLabel, startPath } from "../ui/ideas-page.tsx";
+import { draftKeyFor, StartIdea, type StartIdeaProps } from "../ui/start-idea.tsx";
+
+// bb's composer keeps its draft when onSubmit rejects and clears it when it
+// resolves. The test runtime's stand-in drops the promise, so wrap it to record
+// which happened.
+vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@get-bb/plugin-sdk/app")>();
+  const { createElement, useState } = await import("react");
+  const Composer = actual.experimental_NewThreadComposer;
+  return {
+    ...actual,
+    experimental_NewThreadComposer: (props: NewThreadComposerProps) => {
+      const [outcome, setOutcome] = useState("");
+      return createElement(
+        "div",
+        { "data-testid": "submit-outcome", "data-outcome": outcome },
+        createElement(Composer, {
+          ...props,
+          onSubmit: (request: NewThreadRequest) =>
+            Promise.resolve()
+              .then(() => props.onSubmit(request))
+              .then(
+                () => setOutcome("draft cleared"),
+                () => setOutcome("draft kept"),
+              ),
+        }),
+      );
+    },
+  };
+});
 
 afterEach(cleanup);
 
@@ -14,11 +45,21 @@ const PROJECTS: ProjectChoice[] = [
   { id: "proj_homelab", name: "Homelab" },
 ];
 
-const idea = (id: string, text: string, projectId: string | null): Idea => ({
+const idea = (
+  id: string,
+  text: string,
+  projectId: string | null,
+  more: Partial<Idea> = {},
+): Idea => ({
   id,
   text,
   projectId,
   createdAt: 1,
+  threadId: null,
+  startedAt: null,
+  starting: false,
+  claimedAt: null,
+  ...more,
 });
 
 const commandContext = (projectId: string | null) =>
@@ -110,7 +151,23 @@ describe("capture form", () => {
     await act(async () => {
       fireEvent.keyDown(text, { key: "Enter" });
     });
-    expect(onSave).toHaveBeenCalledWith("Compare local backup options", "proj_homelab");
+    expect(onSave).toHaveBeenCalledWith("Compare local backup options", "proj_homelab", false);
+  });
+
+  it("Mod+Enter and Save and start thread save and ask to start", async () => {
+    const { text, onSave } = form();
+    fireEvent.change(text, { target: { value: "Start me" } });
+    await act(async () => {
+      fireEvent.keyDown(text, { key: "Enter", metaKey: true });
+    });
+    expect(onSave).toHaveBeenLastCalledWith("Start me", "proj_pi", true);
+    cleanup();
+    const second = form();
+    fireEvent.change(second.text, { target: { value: "Start me too" } });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save and start thread" })),
+    );
+    expect(second.onSave).toHaveBeenLastCalledWith("Start me too", "proj_pi", true);
   });
 
   it("No project saves null", async () => {
@@ -118,7 +175,7 @@ describe("capture form", () => {
     fireEvent.change(text, { target: { value: "Untagged" } });
     fireEvent.change(project, { target: { value: "" } });
     await act(async () => fireEvent.click(save));
-    expect(onSave).toHaveBeenCalledWith("Untagged", null);
+    expect(onSave).toHaveBeenCalledWith("Untagged", null, false);
   });
 
   it("a project bb does not list reads as no project", () => {
@@ -173,6 +230,32 @@ describe("capture overlay", () => {
       projectId: "proj_homelab",
     });
     expect(state.get()).toBeNull();
+    expect(slot.inspection.navigateCalls).toEqual([]);
+  });
+
+  it("Save and start thread opens the new idea's start view", async () => {
+    const state = captureState();
+    const slot = renderSlot(
+      { component: () => <CaptureOverlay state={state} /> },
+      {},
+      {
+        rpc: {
+          projects: async () => ({ projects: PROJECTS, personalProjectId: "proj_personal" }),
+          create: async ({ text }: { text: string }) => ({ idea: idea("idea_7", text, null) }),
+        } as never,
+      },
+    );
+    act(() => state.open(null));
+    fireEvent.change(await slot.findByRole("textbox", { name: "Idea" }), {
+      target: { value: "Start right away" },
+    });
+    await act(async () =>
+      fireEvent.click(slot.getByRole("button", { name: "Save and start thread" })),
+    );
+    expect(state.get()).toBeNull();
+    expect(slot.inspection.navigateCalls).toEqual([
+      { method: "toPluginPanel", path: "ideas", options: { subPath: "start/idea_7" } },
+    ]);
   });
 });
 
@@ -184,9 +267,17 @@ describe("ideas page", () => {
     expect(projectLabel("proj_pi", undefined)).toBe("");
   });
 
+  it("reads its view from the panel's subPath", () => {
+    expect(parseSubPath("")).toEqual({ view: "not-started" });
+    expect(parseSubPath("started")).toEqual({ view: "started" });
+    expect(parseSubPath(startPath("idea_1"))).toEqual({ view: "start", ideaId: "idea_1" });
+    expect(parseSubPath("start/idea%201")).toEqual({ view: "start", ideaId: "idea 1" });
+  });
+
   it("lists ideas in the order given, with their projects", () => {
     render(
       <IdeaList
+        kind="not-started"
         ideas={[
           idea("idea_2", "Compare local backup options", null),
           idea("idea_1", "Log", "proj_pi"),
@@ -196,13 +287,190 @@ describe("ideas page", () => {
     );
     const rows = screen.getByRole("list", { name: "Not started" }).querySelectorAll("li");
     expect(Array.from(rows, (row) => row.textContent)).toEqual([
-      "Compare local backup optionsNo project",
-      "Logpi",
+      "Compare local backup optionsNo projectChoose project…",
+      "LogpiStart thread",
     ]);
   });
 
+  it("offers Start thread for a live project and Choose project… otherwise", () => {
+    const onStart = vi.fn();
+    const ideas = [
+      idea("idea_1", "Tagged", "proj_pi"),
+      idea("idea_2", "Untagged", null),
+      idea("idea_3", "Vanished", "proj_gone"),
+    ];
+    render(<IdeaList kind="not-started" ideas={ideas} projects={PROJECTS} onStart={onStart} />);
+    const buttons = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(buttons).toEqual(["Start thread", "Choose project…", "Choose project…"]);
+    fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
+    expect(onStart).toHaveBeenCalledWith(ideas[0]);
+  });
+
+  it("a starting idea offers no launch, and Check again once it ran long", () => {
+    const onCheckAgain = vi.fn();
+    const starting = idea("idea_1", "In flight", "proj_pi", { starting: true, claimedAt: 1_000 });
+    const { rerender } = render(
+      <IdeaList
+        kind="not-started"
+        ideas={[starting]}
+        projects={PROJECTS}
+        now={1_000 + STALE_LAUNCH_MS - 1}
+        onCheckAgain={onCheckAgain}
+      />,
+    );
+    expect(screen.getByText("Starting…")).toBeTruthy();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    rerender(
+      <IdeaList
+        kind="not-started"
+        ideas={[starting]}
+        projects={PROJECTS}
+        now={1_000 + STALE_LAUNCH_MS}
+        onCheckAgain={onCheckAgain}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(onCheckAgain).toHaveBeenCalledWith(starting);
+  });
+
+  it("Started lists ideas with Open thread", () => {
+    const onOpenThread = vi.fn();
+    const started = idea("idea_1", "Done", "proj_pi", { threadId: "thr_1", startedAt: 2 });
+    render(
+      <IdeaList kind="started" ideas={[started]} projects={PROJECTS} onOpenThread={onOpenThread} />,
+    );
+    expect(screen.getByRole("list", { name: "Started" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open thread" }));
+    expect(onOpenThread).toHaveBeenCalledWith(started);
+  });
+
   it("says how to capture when there are no ideas", () => {
-    render(<IdeaList ideas={[]} projects={PROJECTS} />);
-    expect(screen.getByText(/Press Mod\+I/)).toBeTruthy();
+    render(<IdeaList kind="not-started" ideas={[]} projects={PROJECTS} />);
+    expect(screen.getByText(/to capture one/)).toBeTruthy();
+  });
+});
+
+describe("start view", () => {
+  const start = (
+    props: Partial<StartIdeaProps> = {},
+    rpc: Record<string, (input: never) => Promise<unknown>> = {},
+  ) => {
+    const onBack = vi.fn();
+    const subject = props.idea ?? idea("idea_1", "Retry budget per tenant", "proj_pi");
+    const all: StartIdeaProps = {
+      ideaId: subject.id,
+      idea: subject,
+      loaded: true,
+      projects: PROJECTS,
+      personalProjectId: "proj_personal",
+      onBack,
+      ...props,
+    };
+    const slot = renderSlot({ component: (p: StartIdeaProps) => <StartIdea {...p} /> }, all, {
+      rpc: rpc as never,
+    });
+    return { slot, onBack };
+  };
+  const composer = (slot: ReturnType<typeof renderSlot>) =>
+    slot.getByTestId("bb-new-thread-composer");
+
+  it("opens bb's composer on the idea's project, seeded with its text and its own draft", () => {
+    const { slot } = start();
+    const box = composer(slot);
+    expect(box.dataset.defaultProjectId).toBe("proj_pi");
+    expect(box.dataset.draftKey).toBe(draftKeyFor("idea_1"));
+    expect(box.dataset.focusRequest).toBe("1");
+    expect(box.dataset.layout).toBe("document");
+    expect((slot.getByTestId("bb-new-thread-composer-input") as HTMLTextAreaElement).value).toBe(
+      "Retry budget per tenant",
+    );
+  });
+
+  it("two ideas never share a draft", () => {
+    expect(draftKeyFor("idea_1")).not.toBe(draftKeyFor("idea_2"));
+  });
+
+  it("sends nothing until the composer submits, then starts and opens the thread", async () => {
+    const startRpc = vi.fn(async () => ({ threadId: "thr_1" }));
+    const { slot } = start({}, { start: startRpc });
+    expect(startRpc).not.toHaveBeenCalled();
+    fireEvent.change(slot.getByTestId("bb-new-thread-composer-input"), {
+      target: { value: "Retry budget per tenant, edited" },
+    });
+    await act(async () => fireEvent.click(slot.getByTestId("bb-new-thread-composer-submit")));
+    expect(startRpc).toHaveBeenCalledWith({
+      ideaId: "idea_1",
+      request: expect.objectContaining({
+        projectId: "proj_pi",
+        input: [{ type: "text", text: "Retry budget per tenant, edited", mentions: [] }],
+      }),
+    });
+    expect(slot.inspection.navigateCalls).toEqual([{ method: "toThread", threadId: "thr_1" }]);
+    expect(slot.getByTestId("submit-outcome").dataset.outcome).toBe("draft cleared");
+  });
+
+  it("a failed start says why, stays put and keeps the composer", async () => {
+    const { slot } = start(
+      {},
+      {
+        start: async () => {
+          throw new Error("This idea is already being started.");
+        },
+      },
+    );
+    await act(async () => fireEvent.click(slot.getByTestId("bb-new-thread-composer-submit")));
+    expect(slot.getByRole("alert").textContent).toBe("This idea is already being started.");
+    expect(slot.inspection.navigateCalls).toEqual([]);
+    expect(slot.getByTestId("submit-outcome").dataset.outcome).toBe("draft kept");
+    expect(composer(slot)).toBeTruthy();
+  });
+
+  it("an idea without a project asks where to go first, including No project", () => {
+    const { slot } = start({ idea: idea("idea_2", "Untagged", null) });
+    expect(slot.queryByTestId("bb-new-thread-composer")).toBeNull();
+    const choices = within(slot.getByRole("list", { name: "Projects" }))
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(choices).toEqual(["pi", "Homelab", "No project"]);
+    fireEvent.click(slot.getByRole("button", { name: "No project" }));
+    expect(composer(slot).dataset.defaultProjectId).toBe("proj_personal");
+    fireEvent.click(slot.getByRole("button", { name: "Choose another project" }));
+    fireEvent.click(slot.getByRole("button", { name: "Homelab" }));
+    expect(composer(slot).dataset.defaultProjectId).toBe("proj_homelab");
+  });
+
+  it("an idea whose project left bb asks where to go", () => {
+    const { slot } = start({ idea: idea("idea_3", "Vanished", "proj_gone") });
+    expect(slot.getByText(/no longer in bb/)).toBeTruthy();
+    expect(slot.queryByTestId("bb-new-thread-composer")).toBeNull();
+  });
+
+  it("a started idea offers its thread instead of a second launch", () => {
+    const { slot } = start({
+      idea: idea("idea_1", "Done", "proj_pi", { threadId: "thr_4", startedAt: 2 }),
+    });
+    expect(slot.queryByTestId("bb-new-thread-composer")).toBeNull();
+    fireEvent.click(slot.getByRole("button", { name: "Open thread" }));
+    expect(slot.inspection.navigateCalls).toEqual([{ method: "toThread", threadId: "thr_4" }]);
+  });
+
+  it("an idea being started elsewhere offers no composer", () => {
+    const { slot } = start({
+      idea: idea("idea_1", "Busy", "proj_pi", { starting: true, claimedAt: 1 }),
+    });
+    expect(slot.queryByTestId("bb-new-thread-composer")).toBeNull();
+    expect(slot.getByText(/being started/)).toBeTruthy();
+  });
+
+  it("Cancel and the back button return to the list", () => {
+    const { slot, onBack } = start();
+    fireEvent.click(slot.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(slot.getByRole("button", { name: "Ideas" }));
+    expect(onBack).toHaveBeenCalledTimes(2);
+  });
+
+  it("an unknown idea says so once the ideas loaded", () => {
+    const { slot } = start({ ideaId: "idea_x", idea: undefined });
+    expect(slot.getByText("This idea no longer exists.")).toBeTruthy();
   });
 });

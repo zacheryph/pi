@@ -9,7 +9,7 @@ checkout: there is no build step and nothing is published.
 | `packages/<name>/`       | Shared libraries (pi-surface, pi-ui, pi-work, …); Pi never loads them on their own |
 | `skills/`                | Skills shipped in the bundle                                                       |
 | `bb-plugin/`             | The bb plugin for pi-bb: its own package and toolchain, not a workspace            |
-| `bb-ideas/`              | The Ideas bb plugin (capture, Ideas page): its own package, needs no Pi            |
+| `bb-ideas/`              | The Ideas bb plugin (capture, Ideas page, start a thread): own package, no Pi      |
 | `scripts/bb-plugins.mjs` | The list of bb plugins and the packages each may reach; tooling reads it           |
 | `test/`                  | Bundle scenario tests: behaviour that exists only when extensions run together     |
 | `.agents/skills/`        | Skills for working on this repository (also `.claude/skills/`); not in the bundle  |
