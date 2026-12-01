@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { dependencyCommands, installBundle } from "./bundle.mjs";
+import { dependencyCommands, installBundle, installCommands } from "./bundle.mjs";
 
 function fixture(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "pi setup ' 雪-")));
@@ -78,4 +78,30 @@ void test("deps installs the root workspaces and bb-plugin from its lockfile, an
     { file: "npm", args: ["install", "--ignore-scripts"], cwd: root },
     { file: "npm", args: ["ci", "--include=dev"], cwd: join(root, "bb-plugin") },
   ]);
+});
+
+void test("deps and bb setup cover every bb plugin, each installed after its dependencies", () => {
+  const root = join(tmpdir(), "pi-deps");
+  const plugins = [
+    { dir: "bb-plugin", reaches: ["pi-surface"] },
+    { dir: "bb-other", reaches: [] },
+  ];
+  const ci = (dir) => ({ file: "npm", args: ["ci", "--include=dev"], cwd: join(root, dir) });
+  const install = (dir) => ({
+    file: "bb",
+    args: ["plugin", "install", join(root, dir), "--yes"],
+    cwd: root,
+  });
+  assert.deepEqual(dependencyCommands(root, plugins), [
+    { file: "npm", args: ["install", "--ignore-scripts"], cwd: root },
+    ci("bb-plugin"),
+    ci("bb-other"),
+  ]);
+  assert.deepEqual(installCommands("bb", root, "node", plugins).slice(2), [
+    ci("bb-plugin"),
+    install("bb-plugin"),
+    ci("bb-other"),
+    install("bb-other"),
+  ]);
+  assert.equal(installCommands("pi", root, "node", plugins).length, 2);
 });

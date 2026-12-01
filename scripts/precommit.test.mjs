@@ -74,6 +74,29 @@ void test("a pi-surface change tests every workspace and bb-plugin", () => {
   ]);
 });
 
+void test("each bb plugin runs its own checks for its files and the packages it reaches", () => {
+  const plugins = [
+    { dir: "bb-plugin", reaches: ["pi-surface"] },
+    { dir: "bb-other", reaches: [] },
+  ];
+  const plan = (changed, all = false) =>
+    precommitPlan({ workspaces, changed, all, plugins }).filter((step) => step.plugin);
+  const other = plan(["bb-other/app.tsx"]);
+  assert.deepEqual(
+    other.map((step) => step.label),
+    ["bb-other: npm run typecheck", "bb-other: npm test"],
+  );
+  assert.equal(other[0].cwd, join(repositoryRoot, "bb-other"));
+  assert.deepEqual(
+    plan(["packages/pi-surface/src/session.ts"]).map((step) => step.label),
+    ["bb-plugin: npm run typecheck", "bb-plugin: npm test"],
+  );
+  assert.deepEqual(
+    plan([], true).map((step) => step.plugin),
+    ["bb-plugin", "bb-plugin", "bb-other", "bb-other"],
+  );
+});
+
 void test("--all runs everything", () => {
   const all = labels([], true);
   assert.ok(all.includes("npm run verify:bundle"));
