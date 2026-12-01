@@ -1,8 +1,9 @@
 // Ideas in the plugin's SQLite database. An idea belongs to the user's bb, not
 // to the thread that was open when it was captured. Starting one claims it
 // first (`claimed_at`), so a second submit or a second client cannot start it
-// again, then records the thread bb returned (`thread_id`). Step 6 of
-// docs/roadmaps/2026-11-29-bb-ideas.md adds the archive time.
+// again, then records the thread bb returned (`thread_id`). A started idea
+// leaves Started when it is archived (`archived_at`), by hand or with its thread,
+// and is kept in the store.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Idea } from "./contract.ts";
 
@@ -17,6 +18,7 @@ const MIGRATIONS = [
   "ALTER TABLE ideas ADD COLUMN claimed_at INTEGER",
   "ALTER TABLE ideas ADD COLUMN thread_id TEXT",
   "ALTER TABLE ideas ADD COLUMN started_at INTEGER",
+  "ALTER TABLE ideas ADD COLUMN archived_at INTEGER",
 ];
 
 interface Row {
@@ -27,9 +29,10 @@ interface Row {
   claimed_at: number | null;
   thread_id: string | null;
   started_at: number | null;
+  archived_at: number | null;
 }
 
-const COLUMNS = "id, text, project_id, created_at, claimed_at, thread_id, started_at";
+const COLUMNS = "id, text, project_id, created_at, claimed_at, thread_id, started_at, archived_at";
 
 const toIdea = (row: Row): Idea => ({
   id: row.id,
@@ -40,13 +43,17 @@ const toIdea = (row: Row): Idea => ({
   startedAt: row.started_at,
   starting: row.thread_id === null && row.claimed_at !== null,
   claimedAt: row.thread_id === null ? row.claimed_at : null,
+  archivedAt: row.archived_at,
 });
 
 export interface IdeaStore {
   /** Ideas without a thread (starting ones included), newest first. */
   notStarted(): Idea[];
-  /** Ideas with a thread, last started first. */
+  /** Ideas with a thread and not archived, last started first. */
   started(): Idea[];
+  /** Archived ideas, last archived first, at most `limit`. */
+  archived(limit: number): Idea[];
+  archivedCount(): number;
   get(id: string): Idea | undefined;
   /** Saves an idea; `text` is already trimmed and checked by the contract. */
   create(input: { text: string; projectId: string | null }): Idea;
@@ -58,6 +65,12 @@ export interface IdeaStore {
   recordThread(id: string, threadId: string): boolean;
   /** Ideas claimed without a thread: launches a reload or crash interrupted. */
   claimedWithoutThread(): Idea[];
+  /** Archives a started idea; false when it has no thread or is already archived. */
+  archive(id: string): boolean;
+  /** Archives the started idea whose thread this is; false when there is none. */
+  archiveByThread(threadId: string): boolean;
+  /** Brings an archived idea back to Started; false when it is not archived. */
+  restore(id: string): boolean;
 }
 
 export function ideaStore(
@@ -89,7 +102,23 @@ export function ideaStore(
 
   return {
     notStarted: () => select("WHERE thread_id IS NULL", "ORDER BY created_at DESC, rowid DESC"),
-    started: () => select("WHERE thread_id IS NOT NULL", "ORDER BY started_at DESC, rowid DESC"),
+    started: () =>
+      select(
+        "WHERE thread_id IS NOT NULL AND archived_at IS NULL",
+        "ORDER BY started_at DESC, rowid DESC",
+      ),
+    archived: (limit) =>
+      select(
+        "WHERE archived_at IS NOT NULL",
+        "ORDER BY archived_at DESC, rowid DESC LIMIT ?",
+        limit,
+      ),
+    archivedCount: () =>
+      (
+        db().prepare("SELECT COUNT(*) AS count FROM ideas WHERE archived_at IS NOT NULL").get() as {
+          count: number;
+        }
+      ).count,
     get: (id) => select("WHERE id = ?", "", id)[0],
     create: ({ text, projectId }) => {
       const idea: Idea = {
@@ -101,6 +130,7 @@ export function ideaStore(
         startedAt: null,
         starting: false,
         claimedAt: null,
+        archivedAt: null,
       };
       db()
         .prepare("INSERT INTO ideas (id, text, project_id, created_at) VALUES (?, ?, ?, ?)")
@@ -129,5 +159,19 @@ export function ideaStore(
     },
     claimedWithoutThread: () =>
       select("WHERE thread_id IS NULL AND claimed_at IS NOT NULL", "ORDER BY claimed_at"),
+    archive: (id) =>
+      changed(
+        "UPDATE ideas SET archived_at = ? WHERE id = ? AND thread_id IS NOT NULL AND archived_at IS NULL",
+        now(),
+        id,
+      ),
+    archiveByThread: (threadId) =>
+      changed(
+        "UPDATE ideas SET archived_at = ? WHERE thread_id = ? AND archived_at IS NULL",
+        now(),
+        threadId,
+      ),
+    restore: (id) =>
+      changed("UPDATE ideas SET archived_at = NULL WHERE id = ? AND archived_at IS NOT NULL", id),
   };
 }
