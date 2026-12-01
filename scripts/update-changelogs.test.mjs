@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { findPullRequest, generateChangelogs } from "./update-changelogs.mjs";
+import { findPullRequest, generateChangelogs, isSkippedSubject } from "./update-changelogs.mjs";
 
 const repository = "owner/pi";
 const env = {
@@ -267,6 +267,40 @@ void test("rejects broken checkpoints and failed lookups without writing files",
     );
     assert.throws(() => generate(cwd));
   }
+});
+
+void test("docs, test and ci commits are left out without holding back the checkpoint", (t) => {
+  const cwd = fixture(t);
+  commit(cwd, { "extensions/a/src.ts": "one" }, "feat(a): first");
+  commit(cwd, { "extensions/a/README.md": "docs" }, "docs(a): explain first");
+  commit(cwd, { "extensions/a/src.test.ts": "test" }, "test(a): cover first");
+  commit(cwd, { "extensions/a/ci.yml": "ci" }, "ci: run a");
+  const initial = generate(cwd);
+  assert.deepEqual(
+    initial.map((update) => [update.path, update.count]),
+    [["extensions/a/CHANGELOG.md", 1]],
+  );
+  assert.ok(initial[0].content.includes(": feat\\(a\\): first "));
+  assert.doesNotMatch(initial[0].content, /explain first|cover first|run a/);
+  apply(cwd, initial);
+  commit(cwd, {}, "docs: update weekly changelogs");
+
+  // Only skipped commits since the checkpoint: nothing to write.
+  commit(cwd, { "extensions/a/README.md": "more docs" }, "docs(a)!: rewrite the README");
+  assert.deepEqual(generate(cwd), []);
+
+  const fix = commit(cwd, { "extensions/a/src.ts": "two" }, "fix(a): second");
+  const next = generate(cwd);
+  assert.equal(next[0].count, 1);
+  assert.match(next[0].content, new RegExp(`changelog:through ${fix}`));
+  assert.doesNotMatch(next[0].content, /rewrite the README/);
+});
+
+void test("isSkippedSubject matches docs, test and ci with any scope", () => {
+  for (const subject of ["docs: x", "docs(roadmap): x", "test(pi-git): x", "ci: x", "docs!: x"])
+    assert.ok(isSkippedSubject(subject), subject);
+  for (const subject of ["feat(pi-git): x", "fix: x", "documentation: x", "Test the thing"])
+    assert.ok(!isSkippedSubject(subject), subject);
 });
 
 void test("only links merged PRs targeting this repository's default branch", () => {
