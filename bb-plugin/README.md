@@ -61,10 +61,46 @@ for a thread whose Pi session is connected. Remove the plugin with
 | Composer popup                      | `experimental_popups` + `app.composer.experimental_registerCommand` | Stash picker (Mod+Shift+S, or the + menu); agent profile switch, pi-subagent's `/subagent:switch` (the + menu or the palette)                                 |
 | Thread tabs                         | `app.slots.experimental_tab({ context: { kind: "thread" } })`       | **Pi**: the session, tasks, subagents, activity; **Pi Git**: pull requests, worktrees, stash. Details on demand, expand or collapse a section's items at once |
 | Thread row metadata                 | `app.slots.experimental_threadRowMetadata`                          | Attention dot, open-question and running-subagent badge                                                                                                       |
-| Sidebar navigation                  | `app.slots.navPanel` with `experimental_useBadge`                   | **Attention** page (badged) of what needs you                                                                                                                 |
+| Sidebar navigation                  | `app.slots.navPanel` with `experimental_useBadge`                   | **Attention** page (badged): an inbox of what needs you beside a reading pane                                                                                 |
 | Pending interaction                 | `app.slots.pendingInteraction` + `bb.ui.requestInput`               | pi-ask's open questionnaire as one form                                                                                                                       |
 
 Every slot renders nothing for a thread without a session.
+
+## Attention page
+
+![The Attention page: the inbox list beside the selected task in full, with its history and the reply box docked below](../docs/images/bb/attention-page.png)
+
+**Attention** in the sidebar is one inbox of what every Pi session needs from
+you, live or stopped, with the item you select read in full beside it.
+
+- **The list** starts with filter chips (All, Blocking, then one per owed
+  category, such as Reviews or Task, each with its count). Rows sit under
+  **Blocking** (the agent stopped until you answer) and **Waiting on you**
+  (the agent moved on); each has a state dot, the title and age, two lines of
+  its reason and the session's name. Items changed since they were handed to
+  you are folded under **Stale**. A stopped session's rows read **last known**.
+- **The reading pane** shows the selected item whole: its category, session
+  and state, the title, then the item's own detail with its line breaks (a
+  task's waiting message, a pull request's title, branch, head, status and the
+  agent's whole note under "What to look at"), or its reason when it has none.
+  While its Pi runs, an item can load more below a rule, such as a task's
+  description, dependencies and history.
+- **Answer in place.** A blocking questionnaire shows every question with its
+  options in the pane; **Send answers** or **Decline** resumes the agent, and
+  the form bb raised in the thread's composer goes away. An item that asks for
+  your words, such as a task waiting on you, docks a reply box at the bottom of
+  the pane while its Pi runs, so the ask stays in view as you type; **Send
+  reply** or Ctrl/⌘+Enter sends it. When an item goes, the next one is selected.
+- **Open** its link in bb, **Open thread**, or **Dismiss** it; a dismissal made
+  while no Pi runs is kept and recorded when the thread's Pi comes back.
+- **Narrow panels.** At 720px and wider, list and pane sit side by side. Below
+  that, the list shows alone and a row opens the pane in its place, with
+  **Back**. In a 1024px bb window the page is narrow; in a 1280px one it is
+  side by side.
+
+The sidebar entry's badge counts every row: critical while anything blocks,
+warning otherwise. [bb's UI slots](../docs/bb/ui-slots.md#8-sidebar-the-attention-page)
+has the slot, the RPCs and the rules for saved sessions.
 
 The stack cards and the two tabs draw the session's
 [pi-surface](../packages/pi-surface/README.md) views with one renderer
