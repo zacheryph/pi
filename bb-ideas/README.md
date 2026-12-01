@@ -23,12 +23,12 @@ the rest of the repository.
 | Press **Mod+Shift+I** | The same form with no project selected.                                                                                                                          |
 | Type and press Enter  | The idea is saved; Shift+Enter adds a line. Cancel or Escape closes the form. Either way, an unfinished reply in the composer stays as it was.                   |
 | Press **Mod+Enter**   | **Start Thread** in the form: the idea is saved and its start view opens, as below.                                                                              |
-| Open **Ideas**        | **Not started** lists ideas newest first, each with its project's current name; **Started** lists ideas with a thread. The page has its own **New Idea** button. |
+| Open **Ideas**        | **Not Started** lists ideas newest first, each with its project's current name; **Started** lists ideas with a thread. The page has its own **New Idea** button. |
 | **Start Thread**      | bb's composer opens on the idea's project with the idea as its prompt. Edit the prompt, project, model or environment; nothing is sent until you submit.         |
 | **Choose Project…**   | For an idea with no project, or one bb no longer lists: pick a project (or **No Project**) first, then the composer opens.                                       |
 | Submit                | The thread starts, bb opens it, and the idea moves to **Started** in every open client. A failed start keeps the idea and your edited prompt.                    |
 | **Open Thread**       | On a started idea: opens its thread. A started idea cannot start a second thread.                                                                                |
-| Open the palette      | Both commands are listed as "Ideas: new idea for this project" and "Ideas: new idea without a project". Rebind them in Settings → Keyboard.                      |
+| Open the palette      | Both commands are listed as "Ideas: New Idea for This Project" and "Ideas: New Idea Without a Project". Rebind them in Settings → Keyboard.                      |
 
 On Windows and Linux, a browser may open its developer tools on Ctrl+Shift+I
 before bb sees it; rebind that command there.
@@ -60,7 +60,7 @@ archived) is the last step of
   bb".
 - **RPC** (`contract.ts`): `ideas` (tag `ideas`: not started and started),
   `projects` (bb's projects without the personal one, plus the personal
-  project's id for No project), `create` (refuses blank text; text is trimmed
+  project's id for No Project), `create` (refuses blank text; text is trimmed
   and at most 4,000 characters), `start` (the composer's request, forwarded to
   `threads.spawn`) and `recover` (Check Again). Every change invalidates
   `ideas`, so every open client updates.

@@ -44,13 +44,13 @@ export function captureCommands(state: CaptureState): PluginCommandRegistration[
   return [
     {
       id: "new-idea",
-      title: "Ideas: new idea for this project",
+      title: "Ideas: New Idea for This Project",
       defaultShortcut: { key: "i", mod: true },
       run: ({ projectId }) => state.open(projectId),
     },
     {
       id: "new-idea-no-project",
-      title: "Ideas: new idea without a project",
+      title: "Ideas: New Idea Without a Project",
       defaultShortcut: { key: "i", mod: true, shift: true },
       run: () => state.open(null),
     },

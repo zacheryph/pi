@@ -22,7 +22,7 @@ export interface StartIdeaProps {
   /** False until the ideas query answered, so a missing idea is not reported early. */
   loaded: boolean;
   projects: readonly ProjectChoice[] | undefined;
-  /** bb's personal project, where a "No project" thread goes. */
+  /** bb's personal project, where a "No Project" thread goes. */
   personalProjectId: string | null;
   onBack: () => void;
 }

@@ -168,7 +168,7 @@ describe("capture form", () => {
     expect(second.onSave).toHaveBeenLastCalledWith("Start me too", "proj_pi", true);
   });
 
-  it("No project saves null", async () => {
+  it("No Project saves null", async () => {
     const { text, project, save, onSave } = form();
     fireEvent.change(text, { target: { value: "Untagged" } });
     fireEvent.change(project, { target: { value: "" } });
@@ -257,9 +257,9 @@ describe("capture overlay", () => {
 
 describe("ideas page", () => {
   it("labels each idea with its project's current name", () => {
-    expect(projectLabel(null, PROJECTS)).toBe("No project");
+    expect(projectLabel(null, PROJECTS)).toBe("No Project");
     expect(projectLabel("proj_pi", PROJECTS)).toBe("pi");
-    expect(projectLabel("proj_gone", PROJECTS)).toBe("Project no longer in bb");
+    expect(projectLabel("proj_gone", PROJECTS)).toBe("Project No Longer in bb");
     expect(projectLabel("proj_pi", undefined)).toBe("");
   });
 
@@ -281,9 +281,9 @@ describe("ideas page", () => {
         projects={PROJECTS}
       />,
     );
-    const rows = screen.getByRole("list", { name: "Not started" }).querySelectorAll("li");
+    const rows = screen.getByRole("list", { name: "Not Started" }).querySelectorAll("li");
     expect(Array.from(rows, (row) => row.textContent)).toEqual([
-      "Compare local backup optionsNo projectChoose Project…",
+      "Compare local backup optionsNo ProjectChoose Project…",
       "LogpiStart Thread",
     ]);
   });
@@ -421,7 +421,7 @@ describe("start view", () => {
     expect(composer(slot)).toBeTruthy();
   });
 
-  it("an idea without a project asks where to go first, including No project", () => {
+  it("an idea without a project asks where to go first, including No Project", () => {
     const { slot } = start({ idea: idea("idea_2", "Untagged", null) });
     expect(slot.queryByTestId("bb-new-thread-composer")).toBeNull();
     const choices = within(slot.getByRole("list", { name: "Projects" }))
