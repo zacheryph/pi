@@ -154,7 +154,7 @@ describe("capture form", () => {
     expect(onSave).toHaveBeenCalledWith("Compare local backup options", "proj_homelab", false);
   });
 
-  it("Mod+Enter and Save and start thread save and ask to start", async () => {
+  it("Mod+Enter and Start Thread save and ask to start", async () => {
     const { text, onSave } = form();
     fireEvent.change(text, { target: { value: "Start me" } });
     await act(async () => {
@@ -164,9 +164,7 @@ describe("capture form", () => {
     cleanup();
     const second = form();
     fireEvent.change(second.text, { target: { value: "Start me too" } });
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Save and start thread" })),
-    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Start Thread" })));
     expect(second.onSave).toHaveBeenLastCalledWith("Start me too", "proj_pi", true);
   });
 
@@ -233,7 +231,7 @@ describe("capture overlay", () => {
     expect(slot.inspection.navigateCalls).toEqual([]);
   });
 
-  it("Save and start thread opens the new idea's start view", async () => {
+  it("Start Thread saves and opens the new idea's start view", async () => {
     const state = captureState();
     const slot = renderSlot(
       { component: () => <CaptureOverlay state={state} /> },
@@ -249,9 +247,7 @@ describe("capture overlay", () => {
     fireEvent.change(await slot.findByRole("textbox", { name: "Idea" }), {
       target: { value: "Start right away" },
     });
-    await act(async () =>
-      fireEvent.click(slot.getByRole("button", { name: "Save and start thread" })),
-    );
+    await act(async () => fireEvent.click(slot.getByRole("button", { name: "Start Thread" })));
     expect(state.get()).toBeNull();
     expect(slot.inspection.navigateCalls).toEqual([
       { method: "toPluginPanel", path: "ideas", options: { subPath: "start/idea_7" } },

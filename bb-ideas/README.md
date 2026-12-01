@@ -22,7 +22,7 @@ the rest of the repository.
 | Press **Mod+I** (⌘I)  | The capture form opens over the current page with the project in view selected. Pages without a project (the New thread screen) select none.                     |
 | Press **Mod+Shift+I** | The same form with no project selected.                                                                                                                          |
 | Type and press Enter  | The idea is saved; Shift+Enter adds a line. Cancel or Escape closes the form. Either way, an unfinished reply in the composer stays as it was.                   |
-| Press **Mod+Enter**   | **Save and start thread**: the idea is saved and its start view opens, as below.                                                                                 |
+| Press **Mod+Enter**   | **Start Thread** in the form: the idea is saved and its start view opens, as below.                                                                              |
 | Open **Ideas**        | **Not started** lists ideas newest first, each with its project's current name; **Started** lists ideas with a thread. The page has its own **New idea** button. |
 | **Start thread**      | bb's composer opens on the idea's project with the idea as its prompt. Edit the prompt, project, model or environment; nothing is sent until you submit.         |
 | **Choose project…**   | For an idea with no project, or one bb no longer lists: pick a project (or No project) first, then the composer opens.                                           |

@@ -1,7 +1,7 @@
 <?xml version="1.0" ?>
 <svg xmlns="http://www.w3.org/2000/svg" width="920" height="440" viewBox="0 0 920 440" role="img" aria-labelledby="title desc">
   <title id="title">Capture an idea</title>
-  <desc id="desc">Quick capture overlays a working thread with that thread's project already selected. Save keeps the idea; Save and start thread also opens it in an editable composer. The existing reply remains in place.</desc>
+  <desc id="desc">Quick capture overlays a working thread with that thread's project already selected. Save keeps the idea; Start Thread saves it and also opens it in an editable composer. The existing reply remains in place.</desc>
   <rect x="1" y="1" width="918" height="438" rx="9" fill="#ffffff" stroke="#c7ccc8"/>
   <rect x="1" y="1" width="196" height="438" rx="0" fill="#f4f5f3" stroke="none"/>
   <path d="M197 0 L197 440" stroke="#d9dcd9"/>
@@ -30,7 +30,7 @@
   <text x="370" y="301" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#333b36">Cancel</text>
   <rect x="447" y="276" width="100" height="38" rx="7" fill="#26332e" stroke="none"/>
   <text x="460" y="301" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="white">Save idea</text>
-  <rect x="557" y="276" width="190" height="38" rx="7" fill="white" stroke="#cbd1cd"/>
-  <text x="571" y="301" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#333b36">Save and start thread</text>
+  <rect x="557" y="276" width="124" height="38" rx="7" fill="white" stroke="#cbd1cd"/>
+  <text x="571" y="301" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="600" fill="#333b36">Start Thread</text>
   <text x="284" y="335" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="400" fill="#6c756f">Enter saves · ⌘Enter saves and opens the editable composer</text>
 </svg>
