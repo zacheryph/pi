@@ -23,21 +23,22 @@ checkout. Requires Pi 1.4.0+ and Node.js 24+.
 <details>
 <summary>Install from a local checkout, update, or switch</summary>
 
-From a checkout you want to edit:
+From a checkout you want to edit, with bb installed and running:
 
 ```bash
-npm run setup:pi
+npm run setup
 ```
 
-Pi then loads files straight from the checkout: edit, then `/reload` in Pi.
-`npm run setup:bb` also builds and installs the bb plugins, [Pi surface](bb-plugin/README.md)
-and [Ideas](bb-ideas/README.md), into an already installed bb. Both use the Pi installed in this checkout, not
-whichever `pi` is on PATH; plain `npm install` never touches your Pi or bb
-settings. After pulling, run `npm run deps` if dependencies changed (it installs
-the root workspaces and the bb plugins, which are not workspaces), then `/reload`
-in Pi; changes under `bb-plugin/`, `bb-ideas/` or `packages/pi-surface/` need `npm run setup:bb`
-again, because bb runs a built copy of the plugin. An already prepared checkout can also be registered with
-`pi install /absolute/path/to/checkout`.
+Run it again after pulling or editing. It installs dependencies, registers the
+checkout with Pi, and builds and installs the bb plugins, [Pi surface](bb-plugin/README.md)
+and [Ideas](bb-ideas/README.md). It prints what changed and whether to run
+`/reload` in open Pi sessions. Pi loads files directly from the checkout. bb
+uses built copies of its plugins.
+
+Use `npm run setup:pi` to register the checkout without bb, `npm run setup:bb`
+to reinstall the bb plugins, or `npm run deps` to install dependencies alone.
+The setup commands use the Pi installed in this checkout. You can also register
+an already prepared checkout with `pi install /absolute/path/to/checkout`.
 
 A Git install loads its own managed checkout. Push your changes, then
 `pi update git:github.com/zacheryph/pi`. To switch from Git to local, first run
