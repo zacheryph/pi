@@ -1,4 +1,4 @@
-// The capture form: an idea, an optional project, Save, Save and start thread,
+// The capture form: an idea, an optional project, Save idea, Start Thread,
 // or Cancel. It opens over whatever is on screen and leaves it as it was,
 // including an unfinished reply in the thread's composer.
 import { experimental_useRpcQuery, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
@@ -17,7 +17,7 @@ export interface CaptureFormProps {
   projects: readonly ProjectChoice[] | undefined;
   /**
    * Rejects with the reason to show; the form keeps the text. `start` is true
-   * for Save and start thread.
+   * for Start Thread, which saves the idea and opens its start view.
    */
   onSave: (text: string, projectId: string | null, start: boolean) => Promise<void>;
   onCancel: () => void;
@@ -117,7 +117,7 @@ export function CaptureForm({ initialProjectId, projects, onSave, onCancel }: Ca
           disabled={blank || saving}
           onClick={() => void save(true)}
         >
-          Save and start thread
+          Start Thread
         </Button>
         <Button type="submit" disabled={blank || saving}>
           {saving ? "Saving…" : "Save idea"}
