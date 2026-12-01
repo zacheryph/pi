@@ -206,7 +206,7 @@ describe("starting an idea", () => {
     expect(rpc.threads.spawns).toBe(1);
   });
 
-  it("a failed create leaves the idea in Not started, free to start again", async () => {
+  it("a failed create leaves the idea in Not Started, free to start again", async () => {
     const rpc = await setup();
     const { idea } = await rpc.create("Try again later");
     rpc.threads.spawnFails = "before";

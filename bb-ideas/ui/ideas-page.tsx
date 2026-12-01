@@ -1,4 +1,4 @@
-// The Ideas page: **Not started** (newest first) and **Started** (last started
+// The Ideas page: **Not Started** (newest first) and **Started** (last started
 // first) as two tabs, each idea with its project as bb names it now, and the
 // start view that opens bb's composer for one idea. The panel's subPath picks
 // the view, so browser back walks between them.
@@ -40,9 +40,9 @@ export function projectLabel(
   projectId: string | null,
   projects: readonly ProjectChoice[] | undefined,
 ): string {
-  if (!projectId) return "No project";
+  if (!projectId) return "No Project";
   if (!projects) return "";
-  return projects.find(({ id }) => id === projectId)?.name ?? "Project no longer in bb";
+  return projects.find(({ id }) => id === projectId)?.name ?? "Project No Longer in bb";
 }
 
 /** Whether the idea's project is one bb lists, so the composer can open on it. */
@@ -82,12 +82,12 @@ export function IdeaList({
     return (
       <p className="text-sm text-muted-foreground">
         {kind === "started"
-          ? "No started ideas. Start a thread from one under Not started."
+          ? "No started ideas. Start a thread from one under Not Started."
           : `No ideas yet. Press ${modKey()}I anywhere in bb to capture one.`}
       </p>
     );
   return (
-    <ul className="flex flex-col gap-2" aria-label={kind === "started" ? "Started" : "Not started"}>
+    <ul className="flex flex-col gap-2" aria-label={kind === "started" ? "Started" : "Not Started"}>
       {ideas.map((idea) => (
         <li
           key={idea.id}
@@ -174,7 +174,7 @@ function Tabs({
   );
   return (
     <div role="tablist" aria-label="Ideas" className="flex gap-4 border-b border-border">
-      {tab("not-started", "Not started", counts.notStarted)}
+      {tab("not-started", "Not Started", counts.notStarted)}
       {tab("started", "Started", counts.started)}
     </div>
   );
