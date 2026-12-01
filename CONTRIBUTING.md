@@ -29,6 +29,7 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── packages/<name>/      # shared libraries; never loaded by Pi on their own
 ├── skills/               # skills shipped in the bundle
 ├── bb-plugin/            # bb plugin for pi-bb: its own package and toolchain
+├── bb-ideas/             # bb plugin for capturing ideas: its own package and toolchain
 ├── test/                 # bundle scenario tests (development only)
 ├── docs/                 # images, bb notes, plans and roadmaps
 ├── scripts/              # bundle, CI, changelog and check scripts
