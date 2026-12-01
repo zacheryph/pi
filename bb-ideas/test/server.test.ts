@@ -336,11 +336,29 @@ describe("archiving an idea", () => {
     expect(stored!.archivedAt).toEqual(expect.any(Number));
   });
 
-  it("refuses to archive an idea with no thread", async () => {
+  it("archives an idea that was never started, and Restore puts it back in Not Started", async () => {
     const rpc = await setup();
-    const { idea } = await rpc.create("Not yet");
-    await expect(rpc.archive(idea.id)).rejects.toThrow("Only a started idea");
+    const { idea } = await rpc.create("Not worth it after all");
+    await rpc.archive(idea.id);
+    expect(await rpc.ideas()).toMatchObject({ notStarted: [], started: [], archivedCount: 1 });
+    expect((await rpc.archived(10)).ideas).toMatchObject([{ id: idea.id, threadId: null }]);
+    await expect(rpc.start(idea.id)).rejects.toThrow("Restore it first");
+    expect(rpc.threads.spawns).toBe(0);
+    await rpc.restore(idea.id);
+    expect(await rpc.ideas()).toMatchObject({ notStarted: [{ id: idea.id }], archivedCount: 0 });
     await expect(rpc.archive("idea_missing")).rejects.toThrow("no longer exists");
+  });
+
+  it("refuses to archive an idea while it is being started", async () => {
+    const rpc = await setup();
+    const { idea } = await rpc.create("In flight");
+    let release!: () => void;
+    rpc.threads.gate = new Promise((resolve) => (release = resolve));
+    const starting = rpc.start(idea.id);
+    await expect(rpc.archive(idea.id)).rejects.toThrow("being started");
+    release();
+    await starting;
+    expect((await rpc.ideas()).started).toMatchObject([{ id: idea.id }]);
   });
 
   it("Restore brings an archived idea back to Started", async () => {

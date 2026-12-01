@@ -291,23 +291,41 @@ describe("ideas page", () => {
     );
     const rows = screen.getByRole("list", { name: "Not Started" }).querySelectorAll("li");
     expect(Array.from(rows, (row) => row.textContent)).toEqual([
-      "Compare local backup optionsNo ProjectChoose Project…",
-      "LogpiStart Thread",
+      "Compare local backup optionsNo ProjectArchiveChoose Project…",
+      "LogpiArchiveStart Thread",
     ]);
   });
 
-  it("offers Start Thread for a live project and Choose Project… otherwise", () => {
+  it("offers Archive, and Start Thread for a live project or Choose Project… otherwise", () => {
     const onStart = vi.fn();
+    const onArchive = vi.fn();
     const ideas = [
       idea("idea_1", "Tagged", "proj_pi"),
       idea("idea_2", "Untagged", null),
       idea("idea_3", "Vanished", "proj_gone"),
     ];
-    render(<IdeaList kind="not-started" ideas={ideas} projects={PROJECTS} onStart={onStart} />);
+    render(
+      <IdeaList
+        kind="not-started"
+        ideas={ideas}
+        projects={PROJECTS}
+        onStart={onStart}
+        onArchive={onArchive}
+      />,
+    );
     const buttons = screen.getAllByRole("button").map((button) => button.textContent);
-    expect(buttons).toEqual(["Start Thread", "Choose Project…", "Choose Project…"]);
+    expect(buttons).toEqual([
+      "Archive",
+      "Start Thread",
+      "Archive",
+      "Choose Project…",
+      "Archive",
+      "Choose Project…",
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Start Thread" }));
     expect(onStart).toHaveBeenCalledWith(ideas[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Archive" })[1]!);
+    expect(onArchive).toHaveBeenCalledWith(ideas[1]);
   });
 
   it("a starting idea offers no launch, and Check Again once it ran long", () => {
@@ -386,6 +404,16 @@ describe("ideas page", () => {
 
     rerender(<ArchivedList ideas={ideas} total={10} projects={PROJECTS} now={archivedAt} />);
     expect(screen.queryByRole("button", { name: "Show More" })).toBeNull();
+    const neverStarted = idea("idea_x", "Never started", null, { archivedAt });
+    rerender(
+      <ArchivedList ideas={[neverStarted]} total={1} projects={PROJECTS} now={archivedAt} />,
+    );
+    const row = screen.getByRole("list", { name: "Archived" }).querySelector("li")!;
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .map((button) => button.ariaLabel),
+    ).toEqual(["Restore"]);
     rerender(<ArchivedList ideas={[]} total={0} projects={PROJECTS} />);
     expect(screen.getByText(/No archived ideas/)).toBeTruthy();
   });

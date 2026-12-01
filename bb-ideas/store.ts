@@ -1,9 +1,9 @@
 // Ideas in the plugin's SQLite database. An idea belongs to the user's bb, not
 // to the thread that was open when it was captured. Starting one claims it
 // first (`claimed_at`), so a second submit or a second client cannot start it
-// again, then records the thread bb returned (`thread_id`). A started idea
-// leaves Started when it is archived (`archived_at`), by hand or with its thread,
-// and is kept in the store.
+// again, then records the thread bb returned (`thread_id`). An idea leaves its
+// list when it is archived (`archived_at`): by hand, or a started one with its
+// thread. Archived ideas are kept in the store.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Idea } from "./contract.ts";
 
@@ -47,7 +47,7 @@ const toIdea = (row: Row): Idea => ({
 });
 
 export interface IdeaStore {
-  /** Ideas without a thread (starting ones included), newest first. */
+  /** Ideas without a thread and not archived (starting ones included), newest first. */
   notStarted(): Idea[];
   /** Ideas with a thread and not archived, last started first. */
   started(): Idea[];
@@ -65,11 +65,11 @@ export interface IdeaStore {
   recordThread(id: string, threadId: string): boolean;
   /** Ideas claimed without a thread: launches a reload or crash interrupted. */
   claimedWithoutThread(): Idea[];
-  /** Archives a started idea; false when it has no thread or is already archived. */
+  /** Archives an idea that is not being started; false when it is starting or already archived. */
   archive(id: string): boolean;
   /** Archives the started idea whose thread this is; false when there is none. */
   archiveByThread(threadId: string): boolean;
-  /** Brings an archived idea back to Started; false when it is not archived. */
+  /** Brings an archived idea back to Not Started or Started; false when it is not archived. */
   restore(id: string): boolean;
 }
 
@@ -101,7 +101,11 @@ export function ideaStore(
       .run(...params).changes > 0;
 
   return {
-    notStarted: () => select("WHERE thread_id IS NULL", "ORDER BY created_at DESC, rowid DESC"),
+    notStarted: () =>
+      select(
+        "WHERE thread_id IS NULL AND archived_at IS NULL",
+        "ORDER BY created_at DESC, rowid DESC",
+      ),
     started: () =>
       select(
         "WHERE thread_id IS NOT NULL AND archived_at IS NULL",
@@ -139,7 +143,8 @@ export function ideaStore(
     },
     claim: (id) =>
       changed(
-        "UPDATE ideas SET claimed_at = ? WHERE id = ? AND claimed_at IS NULL AND thread_id IS NULL",
+        `UPDATE ideas SET claimed_at = ?
+         WHERE id = ? AND claimed_at IS NULL AND thread_id IS NULL AND archived_at IS NULL`,
         now(),
         id,
       ),
@@ -161,7 +166,8 @@ export function ideaStore(
       select("WHERE thread_id IS NULL AND claimed_at IS NOT NULL", "ORDER BY claimed_at"),
     archive: (id) =>
       changed(
-        "UPDATE ideas SET archived_at = ? WHERE id = ? AND thread_id IS NOT NULL AND archived_at IS NULL",
+        `UPDATE ideas SET archived_at = ?
+         WHERE id = ? AND archived_at IS NULL AND (thread_id IS NOT NULL OR claimed_at IS NULL)`,
         now(),
         id,
       ),
