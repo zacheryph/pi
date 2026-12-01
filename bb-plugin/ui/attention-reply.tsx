@@ -1,4 +1,5 @@
-// The reply box under an Attention row: sends the user's answer to the row's `reply` action.
+// The reply box docked under the Attention reading pane: sends the user's answer to the
+// row's `reply` action.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MAX_ATTENTION_REPLY } from "pi-surface/attention";
@@ -6,7 +7,10 @@ import type { ThreadAttentionRow } from "../contract.ts";
 import type { AttentionActions } from "./attention-rules.ts";
 import { plainText } from "./surface.tsx";
 
-/** The reply box under a row: the draft and any refusal stay until a send succeeds. */
+/**
+ * The reply box for a row: the draft and any refusal stay until a send succeeds.
+ * `onDone(false)` asks to drop the draft (Cancel, Escape).
+ */
 export function ReplyBox({
   row,
   actions,
@@ -34,7 +38,7 @@ export function ReplyBox({
   };
   return (
     <form
-      className="mt-2 flex flex-col gap-2"
+      className="flex flex-col gap-2"
       data-pi-surface="attention-reply"
       onSubmit={(event) => {
         event.preventDefault();
@@ -46,7 +50,6 @@ export function ReplyBox({
         placeholder="Your reply"
         rows={3}
         maxLength={MAX_ATTENTION_REPLY}
-        autoFocus
         value={text}
         disabled={sending}
         onChange={(event) => setText(event.target.value)}

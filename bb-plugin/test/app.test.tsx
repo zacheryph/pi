@@ -8,7 +8,14 @@ import type { PluginRpcContract } from "@get-bb/plugin-sdk";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settleSnapshot } from "pi-surface/settle";
-import type { DeliverySnapshot, SessionSummary, SurfaceRequest, ViewEntry } from "../contract.ts";
+import type {
+  AttentionResult,
+  DeliverySnapshot,
+  SessionSummary,
+  SurfaceRequest,
+  ViewEntry,
+} from "../contract.ts";
+import type { AttentionModel } from "pi-surface/attention";
 import { threadAttention } from "../attention.ts";
 import { fixtureResponder, fixtureSnapshot } from "../fixture.ts";
 import { duration } from "../ui/format.ts";
@@ -890,31 +897,121 @@ describe("attention", () => {
     inspection: { rpcCalls: readonly { method: string; input: unknown }[] };
   }) => slot.inspection.rpcCalls.filter((call) => call.method === "dismiss").map((c) => c.input);
 
-  it("lists every row on the Attention page: blocking, then waiting on you, stale folded", async () => {
-    const page = renderSlot(panel("attention"), { subPath: "" }, { rpc: rpcFor(fixture, "live") });
+  const replyCalls = (slot: {
+    inspection: { rpcCalls: readonly { method: string; input: unknown }[] };
+  }) => slot.inspection.rpcCalls.filter((call) => call.method === "reply").map((c) => c.input);
+  const attentionPage = (rpc: PluginRpcTestHandlers<PluginRpcContract>) =>
+    renderSlot(panel("attention"), { subPath: "" }, { rpc });
+  /** The reading pane, once it shows a row. */
+  const paneOf = async (page: ReturnType<typeof renderSlot>) => {
+    await vi.waitFor(() =>
+      expect(page.container.querySelector('[data-pi-surface="attention-pane"]')).toBeTruthy(),
+    );
+    return page.container.querySelector<HTMLElement>('[data-pi-surface="attention-pane"]')!;
+  };
+  const paneTitle = async (page: ReturnType<typeof renderSlot>) =>
+    (await paneOf(page)).querySelector("h2")!.textContent;
+  /** The list's row for a title: a button that selects it. */
+  const rowFor = async (page: ReturnType<typeof renderSlot>, title: string) =>
+    (await page.findByText(title, { selector: '[data-pi-surface="attention-row"] *' })).closest(
+      "button",
+    )!;
+  const buttons = (node: HTMLElement) =>
+    Array.from(node.querySelectorAll("button"), (button) => button.textContent);
+  /** `ResizeObserver` reporting every observed element `width` CSS pixels wide. */
+  const observeWidth = (width: number) =>
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly callback: ResizeObserverCallback) {}
+        observe(target: Element) {
+          this.callback(
+            [{ target, contentRect: { width } } as unknown as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  /** The fixture's live handlers, where a reply or dismissal settles the item when `settles` says so. */
+  function settling(snapshot: DeliverySnapshot, settles: (itemId: string) => boolean) {
+    const handlers = rpcFor(snapshot, "live");
+    const gone = new Set<string>();
+    const settle = (input: unknown) => {
+      const { itemId } = input as { itemId: string };
+      if (settles(itemId)) gone.add(itemId);
+    };
+    const rpc: PluginRpcTestHandlers<PluginRpcContract> = {
+      ...handlers,
+      attention: (input: unknown) => {
+        const result = handlers.attention!(input as never) as AttentionResult;
+        return { ...result, rows: result.rows.filter((row) => !gone.has(row.itemId)) };
+      },
+      reply: (input: unknown) => {
+        const answer = handlers.reply!(input as never);
+        settle(input);
+        return answer;
+      },
+      dismiss: (input: unknown) => {
+        const answer = handlers.dismiss!(input as never);
+        settle(input);
+        return answer;
+      },
+    };
+    return rpc;
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lists every row beside a reading pane: blocking, then waiting on you, stale folded", async () => {
+    const page = attentionPage(rpcFor(fixture, "live"));
     const blocking = await page.findByRole("region", { name: "Blocking" });
     expect(blocking.textContent).toContain("Retry policy");
     expect(blocking.textContent).toContain("Webhook retry queue");
     expect(blocking.textContent).toContain("2 questions");
     const waiting = page.getByRole("region", { name: "Waiting on you" });
-    expect(waiting.querySelectorAll("li")).toHaveLength(2);
-    expect(waiting.textContent).toContain("Review acme/webhooks#212");
-    expect(waiting.textContent).toContain("Pick the staging webhook host");
-    expect(waiting.textContent).toMatch(/Raised .+ ago/);
+    const titles = waiting.querySelectorAll('[data-pi-surface="attention-row"] .font-medium');
+    expect(Array.from(titles, (title) => title.textContent)).toEqual([
+      "Review acme/webhooks#212",
+      "Pick the staging webhook host",
+    ]);
+    // Two lines of the reason as a preview, and the age.
+    const preview = waiting.querySelector('[data-pi-surface="attention-preview"]')!;
+    expect(preview.className).toContain("line-clamp-2");
+    expect(waiting.querySelector(".tabular-nums")?.textContent).toMatch(/^\d+[hm]/);
     // The stale row waits behind its heading.
     const stale = page.getByRole("region", { name: "Stale" });
     expect(stale.querySelector("li")).toBeNull();
     fireEvent.click(page.getByRole("button", { name: /Stale · 1/ }));
     expect(stale.textContent).toContain("Review acme/webhooks#214");
-    expect(stale.querySelector("li")?.dataset.state).toBe("stale");
+    expect(stale.querySelector<HTMLElement>("li button")?.dataset.state).toBe("stale");
 
-    fireEvent.click(page.getByRole("button", { name: "Answer" }));
-    fireEvent.click(page.getByRole("button", { name: "Open acme/webhooks#212" }));
+    // The first row is selected and read in the pane; a blocking row is answered in its thread.
+    const first = await rowFor(page, "Retry policy");
+    expect(first.getAttribute("aria-current")).toBe("true");
+    let pane = await paneOf(page);
+    expect(pane.dataset.kind).toBe("blocking");
+    expect(pane.textContent).toContain("Blocking");
+    expect(pane.querySelector("textarea")).toBeNull();
+    fireEvent.click(within(pane).getByRole("button", { name: "Answer in thread" }));
+
+    // Another row: its link, its thread and its dismissal.
+    fireEvent.click(await rowFor(page, "Review acme/webhooks#212"));
+    expect(first.getAttribute("aria-current")).toBeNull();
+    expect(await paneTitle(page)).toBe("Review acme/webhooks#212");
+    pane = await paneOf(page);
+    expect(pane.textContent).toContain("Webhook retry queue");
+    expect(pane.textContent).toMatch(/Raised .+ ago/);
+    expect(buttons(pane)).toEqual(["Open acme/webhooks#212", "Open thread", "Dismiss"]);
+    fireEvent.click(within(pane).getByRole("button", { name: "Open acme/webhooks#212" }));
+    fireEvent.click(within(pane).getByRole("button", { name: "Open thread" }));
     expect(page.inspection.navigateCalls).toEqual([
       { method: "toThread", threadId: THREAD },
       { method: "openUrl", url: "https://github.com/acme/webhooks/pull/212" },
+      { method: "toThread", threadId: THREAD },
     ]);
-    fireEvent.click(within(waiting).getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(within(pane).getByRole("button", { name: "Dismiss" }));
     await vi.waitFor(() =>
       expect(dismissCalls(page)).toEqual([
         {
@@ -927,60 +1024,74 @@ describe("attention", () => {
     );
   });
 
-  it("filters the page by blocking rows or a category", async () => {
-    const page = renderSlot(panel("attention"), { subPath: "" }, { rpc: rpcFor(fixture, "live") });
+  it("filters the list by blocking rows or a category, and selects what is left", async () => {
+    const page = attentionPage(rpcFor(fixture, "live"));
     const filters = await page.findByRole("group", { name: "Filter" });
-    expect(Array.from(filters.querySelectorAll("button"), (b) => b.textContent)).toEqual([
-      "All 4",
-      "Blocking 1",
-      "Reviews 2",
-      "Task 1",
-    ]);
+    expect(buttons(filters)).toEqual(["All 4", "Blocking 1", "Reviews 2", "Task 1"]);
+    expect(await paneTitle(page)).toBe("Retry policy");
     fireEvent.click(within(filters).getByRole("button", { name: /Reviews/ }));
     expect(page.queryByRole("region", { name: "Blocking" })).toBeNull();
+    const waiting = page.getByRole("region", { name: "Waiting on you" });
+    expect(waiting.querySelectorAll("li")).toHaveLength(1);
+    expect(await paneTitle(page)).toBe("Review acme/webhooks#212");
     fireEvent.click(within(filters).getByRole("button", { name: /Blocking/ }));
     expect(page.queryByRole("region", { name: "Waiting on you" })).toBeNull();
     expect(page.getByRole("region", { name: "Blocking" })).toBeTruthy();
+    expect(await paneTitle(page)).toBe("Retry policy");
   });
 
-  it("shows a saved session's rows as last known, with links, queueing a dismissal", async () => {
-    const saved = settleSnapshot(fixture, NOW);
-    const page = renderSlot(panel("attention"), { subPath: "" }, { rpc: rpcFor(saved, "saved") });
+  it("shows a saved session's rows as last known, with links, no reply, queueing a dismissal", async () => {
+    const page = attentionPage(rpcFor(settleSnapshot(fixture, NOW), "saved"));
     const waiting = await page.findByRole("region", { name: "Waiting on you" });
     expect(page.queryByRole("region", { name: "Blocking" })).toBeNull();
     expect(waiting.textContent).toContain("last known");
-    expect(waiting.textContent).toContain("Pi stopped, no updates since");
-    fireEvent.click(within(waiting).getByRole("button", { name: "Open acme/webhooks#212" }));
-    // Opening a link asks the session nothing.
+    // Pi stopped: the task's text and its thread, but no reply.
+    fireEvent.click(await rowFor(page, "Pick the staging webhook host"));
+    let pane = await paneOf(page);
+    expect(pane.textContent).toContain("Tell me which host staging webhooks should post to");
+    expect(pane.textContent).toContain("Pi stopped, no updates since");
+    expect(pane.textContent).toContain("last known");
+    expect(within(pane).queryByRole("textbox")).toBeNull();
+    expect(buttons(pane)).toEqual(["Open thread", "Dismiss"]);
+    fireEvent.click(within(pane).getByRole("button", { name: "Open thread" }));
+    expect(page.inspection.navigateCalls).toEqual([{ method: "toThread", threadId: THREAD }]);
+    // A link opens without asking the session anything; a dismissal waits for Pi.
+    fireEvent.click(await rowFor(page, "Review acme/webhooks#212"));
+    pane = await paneOf(page);
+    fireEvent.click(within(pane).getByRole("button", { name: "Open acme/webhooks#212" }));
     expect(page.inspection.rpcCalls.filter((call) => call.method === "request")).toEqual([]);
-    const review = within(waiting).getByText("Review acme/webhooks#212").closest("li")!;
-    fireEvent.click(within(review).getByRole("button", { name: "Dismiss" }));
-    expect(await within(review).findByRole("status")).toBeTruthy();
-    expect(review.textContent).toContain("Pi records it when it runs again");
+    fireEvent.click(within(pane).getByRole("button", { name: "Dismiss" }));
+    expect((await within(pane).findByRole("status")).textContent).toContain(
+      "Pi records it when it runs again",
+    );
+  });
+
+  it("moves the selection to the next row when the selected one is dismissed", async () => {
+    const page = attentionPage(settling(fixture, () => true));
+    fireEvent.click(await rowFor(page, "Review acme/webhooks#212"));
+    fireEvent.click(within(await paneOf(page)).getByRole("button", { name: "Dismiss" }));
+    await vi.waitFor(() => expect(dismissCalls(page)).toHaveLength(1));
+    await page.experimental_invalidateRpc(["attention"]);
+    await vi.waitFor(async () =>
+      expect(await paneTitle(page)).toBe("Pick the staging webhook host"),
+    );
+    const next = await rowFor(page, "Pick the staging webhook host");
+    expect(next.getAttribute("aria-current")).toBe("true");
   });
 
   describe("a row that takes a reply", () => {
-    const replyCalls = (slot: {
-      inspection: { rpcCalls: readonly { method: string; input: unknown }[] };
-    }) => slot.inspection.rpcCalls.filter((call) => call.method === "reply").map((c) => c.input);
-    const taskRow = async (page: ReturnType<typeof renderSlot>) =>
-      (await page.findByText("Pick the staging webhook host")).closest("li")!;
+    const taskPane = async (page: ReturnType<typeof renderSlot>) => {
+      fireEvent.click(await rowFor(page, "Pick the staging webhook host"));
+      return paneOf(page);
+    };
 
-    it("sends the typed reply through the reply RPC, with the item's revision", async () => {
-      const page = renderSlot(
-        panel("attention"),
-        { subPath: "" },
-        { rpc: rpcFor(fixture, "live") },
-      );
-      const row = await taskRow(page);
-      // Waiting on you with no link and no dismiss: Reply and the thread.
-      expect(Array.from(row.querySelectorAll("button"), (b) => b.textContent)).toEqual([
-        "Reply",
-        "Thread",
-      ]);
-      fireEvent.click(within(row).getByRole("button", { name: "Reply" }));
-      const box = within(row).getByRole("textbox", { name: /Reply to Pick the staging/ });
-      const send = within(row).getByRole("button", { name: "Send reply" });
+    it("sends the reply from the box docked under the pane, then moves on", async () => {
+      const page = attentionPage(settling(fixture, (itemId) => itemId === "task:staging-host"));
+      const pane = await taskPane(page);
+      // Waiting on you with no link and no dismiss: the thread, and the reply box.
+      expect(buttons(pane)).toEqual(["Open thread", "Cancel", "Send reply"]);
+      const box = within(pane).getByRole("textbox", { name: /Reply to Pick the staging/ });
+      const send = within(pane).getByRole("button", { name: "Send reply" });
       expect((send as HTMLButtonElement).disabled).toBe(true);
       fireEvent.change(box, { target: { value: "  Use hooks.staging.  " } });
       fireEvent.click(send);
@@ -995,33 +1106,94 @@ describe("attention", () => {
           },
         ]),
       );
-      expect((await within(row).findByRole("status")).textContent).toBe("Reply sent.");
-      expect(within(row).queryByRole("textbox")).toBeNull();
+      expect((await within(pane).findByRole("status")).textContent).toBe("Reply sent.");
+      expect((within(pane).getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+      // The producer settles the item: the row goes and the pane moves on.
+      await page.experimental_invalidateRpc(["attention"]);
+      await vi.waitFor(async () => expect(await paneTitle(page)).toBe("Review acme/webhooks#212"));
+      expect(page.queryByText("Pick the staging webhook host")).toBeNull();
+    });
+
+    it("goes back to All once the filtered category's last row is answered", async () => {
+      const page = attentionPage(settling(fixture, (itemId) => itemId === "task:staging-host"));
+      const filters = await page.findByRole("group", { name: "Filter" });
+      fireEvent.click(within(filters).getByRole("button", { name: /Task/ }));
+      expect(await paneTitle(page)).toBe("Pick the staging webhook host");
+      const pane = await paneOf(page);
+      fireEvent.change(within(pane).getByRole("textbox"), { target: { value: "hooks.staging" } });
+      fireEvent.click(within(pane).getByRole("button", { name: "Send reply" }));
+      await vi.waitFor(() => expect(replyCalls(page)).toHaveLength(1));
+      await page.experimental_invalidateRpc(["attention"]);
+      await vi.waitFor(() =>
+        expect(buttons(page.getByRole("group", { name: "Filter" }))).toEqual([
+          "All 3",
+          "Blocking 1",
+          "Reviews 2",
+        ]),
+      );
+      const all = page.getByRole("button", { name: /All/ });
+      expect(all.getAttribute("aria-pressed")).toBe("true");
+      expect(page.getByRole("region", { name: "Blocking" })).toBeTruthy();
+      expect(await paneTitle(page)).toBe("Retry policy");
+      expect((await rowFor(page, "Retry policy")).getAttribute("aria-current")).toBe("true");
     });
 
     it("keeps the draft and says why when the reply is refused", async () => {
-      const page = renderSlot(
-        panel("attention"),
-        { subPath: "" },
-        { rpc: rpcFor(fixture, "live") },
-      );
-      const row = await taskRow(page);
-      fireEvent.click(within(row).getByRole("button", { name: "Reply" }));
-      const box = within(row).getByRole("textbox") as HTMLTextAreaElement;
+      const page = attentionPage(rpcFor(fixture, "live"));
+      const pane = await taskPane(page);
+      const box = within(pane).getByRole("textbox") as HTMLTextAreaElement;
       fireEvent.change(box, { target: { value: "refuse" } });
-      fireEvent.click(within(row).getByRole("button", { name: "Send reply" }));
-      expect((await within(row).findByRole("alert")).textContent).toContain("changed since");
+      fireEvent.click(within(pane).getByRole("button", { name: "Send reply" }));
+      expect((await within(pane).findByRole("alert")).textContent).toContain("changed since");
       expect(box.value).toBe("refuse");
+      expect(await paneTitle(page)).toBe("Pick the staging webhook host");
     });
 
-    it("offers no reply once Pi stopped, only the thread", async () => {
-      const saved = settleSnapshot(fixture, NOW);
-      const page = renderSlot(panel("attention"), { subPath: "" }, { rpc: rpcFor(saved, "saved") });
-      const row = await taskRow(page);
-      expect(within(row).queryByRole("button", { name: "Reply" })).toBeNull();
-      fireEvent.click(within(row).getByRole("button", { name: "Thread" }));
-      expect(page.inspection.navigateCalls).toEqual([{ method: "toThread", threadId: THREAD }]);
+    it("reads a long reason in full, line breaks kept, while the reply box is open", async () => {
+      const reason = [
+        "Tell me which host staging webhooks should post to.",
+        "",
+        ...Array.from({ length: 30 }, (_, n) => `Option ${n + 1}: hooks-${n + 1}.staging.example`),
+        "The last line must still be here.",
+      ].join("\n");
+      const todo = fixture.views.find((view) => view.id === "todo.attention")!;
+      const model = todo.model as AttentionModel;
+      const long = withViews(
+        ["todo.attention"],
+        [{ ...todo, model: { ...model, items: [{ ...model.items[0]!, reason }] } } as ViewEntry],
+      );
+      const page = attentionPage(rpcFor(long, "live"));
+      const pane = await taskPane(page);
+      const shown = pane.querySelector<HTMLElement>('[data-pi-surface="attention-reason"]')!;
+      expect(shown.textContent).toBe(reason);
+      expect(shown.className).toContain("whitespace-pre-wrap");
+      expect(shown.className).not.toMatch(/truncate|line-clamp/);
+      expect(within(pane).getByRole("textbox")).toBeTruthy();
     });
+  });
+
+  it("shows the list, then the pane in its place with Back, at a narrow width", async () => {
+    observeWidth(480);
+    const page = attentionPage(rpcFor(fixture, "live"));
+    const task = await rowFor(page, "Pick the staging webhook host");
+    // Only the list: no pane, nothing highlighted.
+    expect(page.container.querySelector('[data-pi-surface="attention-pane"]')).toBeNull();
+    expect(page.container.querySelector("[aria-current]")).toBeNull();
+    fireEvent.click(task);
+    const pane = await paneOf(page);
+    expect(await paneTitle(page)).toBe("Pick the staging webhook host");
+    expect(page.queryByRole("group", { name: "Filter" })).toBeNull();
+    expect(within(pane).getByRole("textbox")).toBeTruthy();
+    fireEvent.click(within(pane).getByRole("button", { name: "Back" }));
+    expect(await page.findByRole("group", { name: "Filter" })).toBeTruthy();
+    expect(page.container.querySelector('[data-pi-surface="attention-pane"]')).toBeNull();
+  });
+
+  it("puts the list and the pane side by side from 720px", async () => {
+    observeWidth(720);
+    const page = attentionPage(rpcFor(fixture, "live"));
+    expect(await page.findByRole("group", { name: "Filter" })).toBeTruthy();
+    expect(await paneTitle(page)).toBe("Retry policy");
   });
 
   it("says so when nothing needs the user, and badges nothing", async () => {
