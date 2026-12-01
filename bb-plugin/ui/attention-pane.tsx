@@ -1,10 +1,12 @@
 // The Attention page's reading pane: the selected row in full, its actions, and
 // the reply box docked at the bottom so the ask stays in view while you answer.
+// The row's detail, inline and loaded, is drawn by attention-detail.tsx.
 // A blocking row's questionnaire is answered in the pane (attention-questions.tsx).
 import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import type { ThreadAttentionRow } from "../contract.ts";
+import { AttentionDetail, type DetailLoads } from "./attention-detail.tsx";
 import { AttentionQuestions } from "./attention-questions.tsx";
 import { ReplyBox } from "./attention-reply.tsx";
 import {
@@ -43,19 +45,22 @@ function StatePills({ row }: { row: ThreadAttentionRow }) {
 }
 
 /**
- * One row in full: category, session and state; the title; the whole reason with
- * its line breaks; a blocking row's questions; then what the row offers. Keyed
+ * One row in full: category, session and state; the title; its detail (or the
+ * whole reason with its line breaks) and what it loads; a blocking row's questions; then what the row offers. Keyed
  * by the row, so a note, a draft or an answer never carries over to the next one.
  */
 export function AttentionPane({
   row,
   now,
   actions,
+  details,
   onBack,
 }: {
   row: ThreadAttentionRow;
   now: number;
   actions: AttentionActions;
+  /** The page's loaded details, kept across selections. */
+  details: DetailLoads;
   /** At narrow widths the pane stands in for the list; Back returns to it. */
   onBack?: () => void;
 }) {
@@ -108,14 +113,7 @@ export function AttentionPane({
           <LineText line={row.title} />
         </h2>
         {when ? <p className="text-xs text-muted-foreground">{when}</p> : null}
-        {row.reason ? (
-          <p
-            className="whitespace-pre-wrap break-words text-sm text-foreground"
-            data-pi-surface="attention-reason"
-          >
-            {row.reason}
-          </p>
-        ) : null}
+        <AttentionDetail row={row} details={details} openUrl={actions.onOpenUrl} />
         {blocking ? <AttentionQuestions row={row} actions={actions} /> : null}
         <div className="flex flex-wrap items-center gap-2">
           {row.link ? (

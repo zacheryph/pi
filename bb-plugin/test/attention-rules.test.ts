@@ -3,10 +3,12 @@ import type { ThreadAttentionRow } from "../contract.ts";
 import {
   canAnswer,
   canDismiss,
+  canLoadDetail,
   canReply,
   categoryIcon,
   categoryLabel,
   categoryName,
+  detailKey,
   meta,
   owedText,
 } from "../ui/attention-rules.ts";
@@ -45,6 +47,41 @@ describe("canReply", () => {
 
   it("offers none on a blocking row, whose questions are answered in their form", () => {
     expect(canReply(row({ kind: "blocking", category: "question" }))).toBe(false);
+  });
+});
+
+describe("canLoadDetail", () => {
+  const loadable = (overrides: Partial<ThreadAttentionRow> = {}) =>
+    row({ loadDetail: { action: "todo.inspect", args: { id: "task-1" } }, ...overrides });
+
+  it("loads a row's detail when it has loadDetail and its Pi runs", () => {
+    expect(canLoadDetail(loadable())).toBe(true);
+    expect(canLoadDetail(loadable({ source: "fixture" }))).toBe(true);
+    expect(canLoadDetail(loadable({ kind: "blocking", reply: undefined }))).toBe(true);
+  });
+
+  it("loads nothing without loadDetail, while reconnecting, or once Pi stopped", () => {
+    expect(canLoadDetail(row())).toBe(false);
+    expect(canLoadDetail(loadable({ connected: false }))).toBe(false);
+    expect(canLoadDetail(loadable({ source: "saved", connected: false }))).toBe(false);
+    expect(canLoadDetail(loadable({ source: "saved" }))).toBe(false);
+  });
+});
+
+describe("detailKey", () => {
+  it("tells rows apart by thread, key and revision", () => {
+    const one = detailKey(row({ rev: "1" }));
+    expect(detailKey(row({ rev: "1" }))).toBe(one);
+    expect(detailKey(row({ rev: "2" }))).not.toBe(one);
+    expect(detailKey(row({ rev: undefined }))).not.toBe(one);
+    expect(detailKey(row({ rev: "1", threadId: "thr_other" }))).not.toBe(one);
+    expect(detailKey(row({ rev: "1", key: "todo.attention/task-2" }))).not.toBe(one);
+  });
+
+  it("keeps ids with separators apart", () => {
+    expect(detailKey({ threadId: "a/b", key: "c", rev: "d" })).not.toBe(
+      detailKey({ threadId: "a", key: "b/c", rev: "d" }),
+    );
   });
 });
 

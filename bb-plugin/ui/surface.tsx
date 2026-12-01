@@ -198,13 +198,16 @@ function BlockView({ block, openUrl }: { block: Block; openUrl?: (url: string) =
 export function DetailView({
   content,
   openUrl,
+  className = "py-1 pl-5 text-xs",
 }: {
   content: DetailContent;
   openUrl?: (url: string) => void;
+  /** Inset and text size; an explorer row's detail sits indented under its label. */
+  className?: string;
 }) {
   const blocks: readonly Block[] = typeof content === "string" ? [{ text: content }] : content;
   return (
-    <div className="flex min-w-0 flex-col gap-1 py-1 pl-5 text-xs" data-pi-surface="detail">
+    <div className={`flex min-w-0 flex-col gap-1 ${className}`} data-pi-surface="detail">
       {blocks.map((block, index) => (
         <BlockView key={index} block={block} {...(openUrl ? { openUrl } : {})} />
       ))}

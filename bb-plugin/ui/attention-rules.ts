@@ -73,6 +73,18 @@ export const canAnswer = (row: ThreadAttentionRow): boolean =>
   row.kind === "blocking" && row.connected && (row.source === "live" || row.source === "fixture");
 
 /**
+ * Whether the pane can load the row's detail: it has a `loadDetail` action and
+ * its Pi runs and is connected. A saved row never has one, since settling drops
+ * it, and a reconnecting one has nothing to ask yet.
+ */
+export const canLoadDetail = (row: ThreadAttentionRow): boolean =>
+  !!row.loadDetail && row.connected && (row.source === "live" || row.source === "fixture");
+
+/** A loaded detail's identity: the row in its thread at its revision, so a new revision loads again. */
+export const detailKey = (row: Pick<ThreadAttentionRow, "threadId" | "key" | "rev">): string =>
+  JSON.stringify([row.threadId, row.key, row.rev ?? null]);
+
+/**
  * Whether the user can dismiss the row: an owed row with a `dismiss` action, or
  * a saved one, which lost its action with Pi and queues for when Pi is back.
  */
