@@ -18,6 +18,8 @@ import type {
 import type { AttentionModel } from "pi-surface/attention";
 import { threadAttention } from "../attention.ts";
 import { fixtureResponder, fixtureSnapshot } from "../fixture.ts";
+import { AttentionDetail, useDetailLoads } from "../ui/attention-detail.tsx";
+import type { AttentionActions } from "../ui/attention-rules.ts";
 import { duration } from "../ui/format.ts";
 import { toAnswer } from "../ui/questionnaire.tsx";
 import { RowBadge } from "../ui/row-badge.tsx";
@@ -1330,6 +1332,34 @@ describe("attention", () => {
       expect(inline(pane)).toBeTruthy();
       expect(loading(pane)).toBeNull();
       expect(requestCalls(page)).toEqual([]);
+    });
+
+    it("sends a failed load once while the host hands over new actions on every render", async () => {
+      const row = threadAttention({
+        threadId: THREAD,
+        snapshot: fixture,
+        source: "live",
+        connected: true,
+      }).rows.find((candidate) => candidate.itemId === "task:staging-host")!;
+      const onRequest = vi.fn(() => Promise.reject(new Error("Pi refused.")));
+      // Fresh functions each time, as a host whose rpc or navigate change identity would give.
+      const fresh = (): AttentionActions => ({
+        onThread: () => {},
+        onOpenUrl: () => {},
+        onDismiss: () => Promise.resolve(false),
+        onReply: () => Promise.resolve(),
+        onRequest,
+      });
+      function Pane({ actions }: { actions: AttentionActions }) {
+        const details = useDetailLoads(actions);
+        return <AttentionDetail row={row} details={details} openUrl={actions.onOpenUrl} />;
+      }
+      const view = render(<Pane actions={fresh()} />);
+      expect((await view.findByRole("alert")).textContent).toBe("Pi refused.");
+      for (let n = 0; n < 3; n++) view.rerender(<Pane actions={fresh()} />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(view.getByRole("alert").textContent).toBe("Pi refused.");
+      expect(onRequest).toHaveBeenCalledTimes(1);
     });
 
     it("keeps a loaded detail by row and revision: selecting it again asks nothing, a new revision asks again", async () => {

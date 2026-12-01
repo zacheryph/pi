@@ -3,7 +3,7 @@
 // runs. Loads are kept by row and revision for as long as the page is open, so
 // selecting a row again shows what it loaded, and a new revision loads afresh.
 import { isDetailContent } from "pi-surface/model";
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import type { DetailContent, SurfaceRequest, ThreadAttentionRow } from "../contract.ts";
 import { canLoadDetail, detailKey, type AttentionActions } from "./attention-rules.ts";
 import { DetailView } from "./surface.tsx";
@@ -27,34 +27,37 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
 export function useDetailLoads(actions: AttentionActions): DetailLoads {
   const cache = useRef(new Map<string, LoadedDetail>());
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const load = useCallback(
-    (row: ThreadAttentionRow) => {
-      const ref = row.loadDetail;
-      if (!ref || !canLoadDetail(row)) return;
-      const key = detailKey(row);
-      const known = cache.current.get(key);
-      if (known && known.state !== "error") return;
-      const settle = (value: LoadedDetail) => {
-        cache.current.set(key, value);
-        redraw();
-      };
-      settle({ state: "loading" });
-      // zod's JSON type is mutable; the arguments are JSON either way.
-      const request = (
-        ref.args === undefined ? { action: ref.action } : { action: ref.action, args: ref.args }
-      ) as SurfaceRequest;
-      void actions.onRequest(row, request).then(
-        (content) =>
-          settle(
-            isDetailContent(content)
-              ? { state: "done", content }
-              : { state: "error", message: `Action "${ref.action}" returned no detail.` },
-          ),
-        (error: unknown) => settle({ state: "error", message: errorMessage(error) }),
-      );
-    },
-    [actions],
-  );
+  // The latest actions, so `load` keeps one identity: a host that hands the page
+  // new functions on every render must not send a load again (a failed one in a loop).
+  const latest = useRef(actions);
+  useLayoutEffect(() => {
+    latest.current = actions;
+  });
+  const load = useCallback((row: ThreadAttentionRow) => {
+    const ref = row.loadDetail;
+    if (!ref || !canLoadDetail(row)) return;
+    const key = detailKey(row);
+    const known = cache.current.get(key);
+    if (known && known.state !== "error") return;
+    const settle = (value: LoadedDetail) => {
+      cache.current.set(key, value);
+      redraw();
+    };
+    settle({ state: "loading" });
+    // zod's JSON type is mutable; the arguments are JSON either way.
+    const request = (
+      ref.args === undefined ? { action: ref.action } : { action: ref.action, args: ref.args }
+    ) as SurfaceRequest;
+    void latest.current.onRequest(row, request).then(
+      (content) =>
+        settle(
+          isDetailContent(content)
+            ? { state: "done", content }
+            : { state: "error", message: `Action "${ref.action}" returned no detail.` },
+        ),
+      (error: unknown) => settle({ state: "error", message: errorMessage(error) }),
+    );
+  }, []);
   const get = useCallback((row: ThreadAttentionRow) => cache.current.get(detailKey(row)), []);
   return { get, load };
 }
