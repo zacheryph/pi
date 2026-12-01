@@ -1,0 +1,224 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  .wrap {
+    font: 14px/1.45 var(--font-sans);
+    color: var(--foreground);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cap {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .user {
+    align-self: flex-end;
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+    padding: 6px 12px;
+    border-radius: var(--radius);
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--card-foreground);
+    overflow: hidden;
+  }
+  .hd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .hd b {
+    font-weight: 600;
+  }
+  .hd .m {
+    color: var(--muted-foreground);
+  }
+  .sp {
+    flex: 1;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 3px 9px;
+    font-size: 12px;
+    background: var(--background);
+    color: var(--foreground);
+    white-space: nowrap;
+  }
+  .btn.p {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: var(--primary);
+  }
+  .bd {
+    padding: 6px 12px 10px;
+  }
+  .sec {
+    display: grid;
+    grid-template-columns: 108px 1fr;
+    gap: 2px 10px;
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--border);
+  }
+  .sec:last-child {
+    border-bottom: 0;
+  }
+  .lab {
+    font-weight: 600;
+    font-size: 13px;
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .lab i {
+    font-style: normal;
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    transform: translateY(-1px);
+  }
+  .row {
+    grid-column: 2;
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .row .k {
+    font-weight: 600;
+  }
+  .mut {
+    color: var(--muted-foreground);
+  }
+  .ok {
+    color: var(--success);
+  }
+  .warn {
+    color: var(--warning-text);
+  }
+  .bad {
+    color: var(--destructive-text);
+  }
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .chip {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .ft {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted-foreground);
+    background: var(--surface-recessed);
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    overflow: hidden;
+    font-size: 12px;
+  }
+  .seg span {
+    padding: 2px 8px;
+  }
+  .seg .on {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+</style>
+<div class="wrap">
+  <div class="user">/standup --since yesterday</div>
+  <div class="card">
+    <div class="hd">
+      <span>☰</span><b>Standup</b><span class="m">· Webhook retry queue · feat/retry-worker</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="on">Card</span><span>Markdown</span></span>
+      <span class="btn p">Copy</span>
+    </div>
+    <div class="bd">
+      <div class="sec">
+        <div class="lab">
+          <span class="dot" style="background: var(--attention)"></span>Needs you <i>2</i>
+        </div>
+        <div class="row">
+          Review <a>acme/webhooks#212</a> <span class="chip">· stale, head moved</span>
+        </div>
+        <div class="row">Reply: pick the staging webhook host</div>
+      </div>
+      <div class="sec">
+        <div class="lab">
+          <span class="dot" style="background: var(--brand)"></span>Doing <i>1</i>
+        </div>
+        <div class="row"><span class="k">worker</span> Move retries into the queue worker</div>
+        <div class="row chip">
+          agent a3f2b1c4 running · feat/retry-worker uncommitted · <a>PR #212</a>
+          <span class="bad">checks failing</span>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="lab">
+          <span class="dot" style="background: var(--warning)"></span>Blocked <i>1</i>
+        </div>
+        <div class="row">
+          <span class="k">tests</span> Retry and dead-letter tests <span class="mut">← worker</span>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="lab">
+          <span class="dot" style="background: var(--muted-foreground)"></span>Next <i>2</i>
+        </div>
+        <div class="row">
+          <span class="k">metrics</span> Emit retry metrics
+          <span class="mut">· <span class="k">docs</span> Document the retry policy</span>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="lab">
+          <span class="dot" style="background: var(--success)"></span>Done <i>3</i>
+        </div>
+        <div class="row">
+          <span class="ok">✓</span><span class="k">schema</span> <span class="ok">✓</span
+          ><span class="k">backoff</span> <a>PR #214</a> approved <span class="ok">✓</span
+          ><span class="k">dead-letter</span>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="lab">
+          <span class="dot" style="background: var(--border)"></span>Stash <i>4</i>
+        </div>
+        <div class="row chip">auth-findings@abc12 · retry-plan@9f0e1 · +2 — 25.3 KiB</div>
+      </div>
+    </div>
+    <div class="ft">
+      Snapshot · Tue 14:32 · since yesterday 09:00 <span class="sp"></span><span>Refresh</span
+      ><span>·</span><span>Open Pi tab</span>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,183 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  .wrap {
+    font: 14px/1.45 var(--font-sans);
+    color: var(--foreground);
+  }
+  .cap {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 10px;
+  }
+  .pane {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+    padding: 16px;
+  }
+  h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .sub {
+    color: var(--muted-foreground);
+    margin: 2px 0 14px;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .t {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 8px 10px;
+    background: var(--card);
+  }
+  .t .n {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+  .t .l {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .t.sel {
+    outline: 2px solid var(--ring);
+    outline-offset: -1px;
+  }
+  .t .h {
+    font-size: 12px;
+    margin-top: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 4px;
+  }
+  .sp {
+    flex: 1;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 3px 9px;
+    font-size: 12px;
+    background: var(--card);
+  }
+  .btn.p {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: var(--primary);
+  }
+  .mut {
+    color: var(--muted-foreground);
+  }
+  .ok {
+    color: var(--success);
+  }
+  .warn {
+    color: var(--warning-text);
+  }
+  .bad {
+    color: var(--destructive-text);
+  }
+  .line {
+    padding: 4px 0;
+    display: flex;
+    gap: 8px;
+  }
+  .k {
+    font-weight: 600;
+  }
+  .secT {
+    margin-top: 14px;
+    font-weight: 600;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--muted-foreground);
+  }
+  .badge {
+    font-size: 12px;
+    background: var(--secondary);
+    border-radius: 999px;
+    padding: 0 7px;
+  }
+  .ghost {
+    opacity: 0.45;
+  }
+</style>
+<div class="wrap">
+  <div class="pane">
+    <h3>Webhook retry queue</h3>
+    <div class="sub">Running bash · orchestrate · Claude Opus · context 42%</div>
+    <div class="tiles">
+      <div class="t sel">
+        <div class="n" style="color: var(--attention)">2</div>
+        <div class="l">Needs you</div>
+        <div class="h">Review #212 (stale)</div>
+      </div>
+      <div class="t">
+        <div class="n">1</div>
+        <div class="l">Doing</div>
+        <div class="h">worker · <span class="bad">CI ✗</span></div>
+      </div>
+      <div class="t">
+        <div class="n warn">1</div>
+        <div class="l">Blocked</div>
+        <div class="h">tests ← worker</div>
+      </div>
+      <div class="t">
+        <div class="n">2</div>
+        <div class="l">Next</div>
+        <div class="h">metrics, docs</div>
+      </div>
+      <div class="t">
+        <div class="n ok">3</div>
+        <div class="l">Done today</div>
+        <div class="h">schema, backoff, …</div>
+      </div>
+    </div>
+    <div class="bar">
+      <span class="mut" style="font-size: 12px"
+        >Filtered to <b>Needs you</b> · click a tile again to clear</span
+      >
+      <span class="sp"></span>
+      <span class="btn">Since: today ▾</span>
+      <span class="btn p">Copy standup</span>
+    </div>
+    <div class="line">
+      <span>⟟</span
+      ><span
+        >Review <u>acme/webhooks#212</u> <span class="mut">· head moved since handoff</span></span
+      >
+    </div>
+    <div class="line">
+      <span>⏸</span
+      ><span>Pick the staging webhook host <span class="mut">· raised 7m ago</span></span>
+    </div>
+    <div class="ghost">
+      <div class="secT">Todos <span class="badge">7</span></div>
+      <div class="line">
+        <span class="ok">✓</span
+        ><span><span class="k">schema</span>: Add the delivery_attempts table</span>
+      </div>
+      <div class="secT">Subagents <span class="badge">3</span></div>
+      <div class="line"><span>›</span><span>explore — Map every webhook delivery path</span></div>
+    </div>
+  </div>
+</div>
