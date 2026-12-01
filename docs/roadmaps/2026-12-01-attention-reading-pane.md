@@ -1,6 +1,6 @@
 # An Attention page you can read
 
-Status: chosen · Updated: 2026-12-01
+Status: done · Updated: 2026-12-01
 
 Option B of the Attention page concepts: an inbox list beside a reading pane.
 The concept page with all four mockups is a private artifact owned by the
@@ -152,6 +152,15 @@ no run-time imports; bb card content uses bb's 12px inset and is checked with
   `reason`; they could show `detail` later.
 - A review's title stays `Review owner/repo#n` everywhere; the pane shows the
   PR title from `detail`.
+- A stopped Pi's saved snapshot drops form views when it settles, so a blocking
+  questionnaire row from a stopped Pi never reaches the page. The read-only
+  "stopped" questionnaire state exists only in tests; the reconnecting case is
+  real.
+- The pane's cache of loaded details is not evicted while the page stays open.
+  The entries are small, so eviction was judged not worth it.
+- A pi-subagent test (`extensions/pi-subagent/test/restore-sdk.test.ts`, "does
+  not hold the parent's startup past the bound") timed out once in CI at its
+  15 s wait on an unrelated PR and passed on re-run.
 
 **Not examined:**
 
@@ -253,6 +262,7 @@ changes except imports.
 `attention-rules.ts`.
 **Ships alone:** yes · **Rollback:** revert the commit
 **Depends on:** — · **Size:** S
+**Landed:** https://github.com/zacheryph/pi/pull/289 · 659eb99 · 2026-12-01
 
 ### The change, first slice
 
@@ -281,6 +291,7 @@ draft, selection moves on, narrow mode with a stubbed `ResizeObserver`).
 threshold against bb's real panel.
 **Ships alone:** yes · **Rollback:** revert; step 1's list comes back
 **Depends on:** 1 · **Size:** M
+**Landed:** https://github.com/zacheryph/pi/pull/292 · d77273d · 2026-12-01
 
 ### 3. Share the form answer request between server and page
 
@@ -294,6 +305,7 @@ into a module with no session imports (next to `openQuestionnaires` in
 helpers' tests if any.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** — · **Size:** S
+**Landed:** https://github.com/zacheryph/pi/pull/288 · cb36b70 · 2026-12-01
 
 ### 4. Answer questionnaires in the reading pane
 
@@ -313,6 +325,7 @@ open the thread and see no form left (`QuestionBridge.sync` aborts it,
 `bb-plugin/questions.ts:60-75`).
 **Ships alone:** yes · **Rollback:** revert; blocking rows go back to "Answer in thread"
 **Depends on:** 2, 3 · **Size:** M
+**Landed:** https://github.com/zacheryph/pi/pull/294 · f272699 · 2026-12-01
 
 ### Make it easy, the seam
 
@@ -338,6 +351,7 @@ embedded `attentionRows`.
 **Ships alone:** yes (no producer sets the fields yet)
 **Rollback:** revert; no producer depends on it until step 7
 **Depends on:** — · **Size:** S
+**Landed:** https://github.com/zacheryph/pi/pull/290 · 61a686f · 2026-12-01
 
 ### The change, widened
 
@@ -357,6 +371,7 @@ detail and no loading.
 `bb-screenshot` of the fixture.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 2, 5 · **Size:** S
+**Landed:** https://github.com/zacheryph/pi/pull/295 · bca6b9b · 2026-12-01
 
 ### 7. Send a waiting task's whole message and its history
 
@@ -374,6 +389,7 @@ still shows.
 breaks and its `loadDetail` resolves to blocks.
 **Ships alone:** yes · **Rollback:** revert; the pane falls back to `reason`
 **Depends on:** 5 (6 to see it in bb) · **Size:** S
+**Landed:** https://github.com/zacheryph/pi/pull/291 · 74c7c6d · 2026-12-01
 
 ### 8. Describe a review request's pull request in full
 
@@ -391,6 +407,7 @@ limit, an old entry); extend `test/scenarios/review-request.test.ts`.
 **Ships alone:** yes · **Rollback:** revert; entries with long reasons fail the
 old check and are skipped, so revert only before agents write them
 **Depends on:** 5 (6 to see it in bb) · **Size:** S
+**Landed:** https://github.com/zacheryph/pi/pull/293 · 7b5756c · 2026-12-01
 
 ### Clean up
 
@@ -406,13 +423,16 @@ Changelogs are left to the weekly workflow.
 **Verification:** Look at the image; `npm run precommit`.
 **Ships alone:** yes · **Rollback:** revert
 **Depends on:** 2–8 · **Size:** S
+**Landed:** this pull request · 2026-12-01
 
 ## Open questions
 
-None block a step. To verify while working:
+None remain. What was found while working:
 
-- The 720px threshold against bb's real panel widths (step 2).
-- That the form bb raised in the composer closes promptly when the pane
-  answers it (step 4).
-- That step 8 lands before agents write long review notes, or its rollback
-  drops those entries (step 8).
+- The 720px threshold was checked in real bb: a 1024px window gives a 704px
+  page (narrow, list then pane), a 1280px window a 960px page (side by side).
+  The user confirmed 720px.
+- Answering in the pane closed the composer's form 437 ms after Send in an end
+  to end run, and no form was left after a reload.
+- Step 8 landed, so the 2,000-character review note limit is live; reverting
+  it now would drop review requests with longer notes.
