@@ -10,6 +10,7 @@ import {
   isAttentionUrl,
   isDeliverySnapshot,
   isViewModel,
+  MAX_ATTENTION_DETAIL,
   MAX_ATTENTION_ID,
   MAX_ATTENTION_ITEMS,
   MAX_ATTENTION_REASON,
@@ -104,6 +105,15 @@ describe("attention model", () => {
       ["bad dismiss args", set(attention, ["items", 0, "dismiss", "args"], Number.NaN)],
       ["bad reply", set(attention, ["items", 0, "reply"], { action: "" })],
       ["live false", set(attention, ["items", 0, "live"], false)],
+      ["detail not content", set(attention, ["items", 0, "detail"], 42)],
+      ["detail bad block", set(attention, ["items", 0, "detail"], [{ heading: 1 }])],
+      ["detail unknown block", set(attention, ["items", 0, "detail"], [{ table: [] }])],
+      ["detail bad field", set(attention, ["items", 0, "detail"], [{ fields: [["a"]] }])],
+      ["bad loadDetail", set(attention, ["items", 0, "loadDetail"], { action: "Load" })],
+      [
+        "loadDetail args",
+        set(attention, ["items", 0, "loadDetail"], { action: "git.load", args: Number.NaN }),
+      ],
     ];
     for (const [name, value] of bad) expect(isAttentionModel(value), name).toBe(false);
   });
@@ -128,6 +138,54 @@ describe("attention model", () => {
     const reason = "r".repeat(MAX_ATTENTION_REASON);
     expect(at(["reason"], reason)).toBe(true);
     expect(at(["reason"], `${reason}r`)).toBe(false);
+  });
+
+  it("takes an item's full detail and its loader, as either or both", () => {
+    const detail = [
+      { heading: "Question" },
+      { fields: [["Queue", [{ text: "SQS", bold: true }, " or Redis"]] as const] },
+      { text: "Which one?", tone: "accent" as const },
+      { bullets: ["cheap", "fast"] },
+      { lines: ["a", "b"], numbered: true },
+    ];
+    const loadDetail = { action: "git.attention-detail", args: { id: "x" } };
+    const at = (extra: Partial<AttentionItem>) =>
+      isAttentionModel({ items: [review("x", extra)], total: 1 });
+    expect(at({ detail })).toBe(true);
+    expect(at({ detail: "Plain text detail" })).toBe(true);
+    expect(at({ loadDetail })).toBe(true);
+    expect(at({ loadDetail: { action: "git.attention-detail" } })).toBe(true);
+    expect(at({ detail, loadDetail })).toBe(true);
+  });
+
+  it("bounds an item's detail by every block's text together", () => {
+    const at = (detail: unknown) =>
+      isAttentionModel(set(attention, ["items", 0, "detail"], detail));
+    const full = "d".repeat(MAX_ATTENTION_DETAIL);
+    expect(at(full)).toBe(true);
+    expect(at(`${full}d`)).toBe(false);
+    expect(at([{ text: full }])).toBe(true);
+    expect(at([{ text: `${full}d` }])).toBe(false);
+    // Ten characters of each kind of block, filled to the bound with a text block.
+    const parts = [
+      { heading: "h".repeat(10) },
+      { fields: [["l".repeat(4), ["v".repeat(3), { text: "w".repeat(3) }]]] },
+      { bullets: ["b".repeat(5), "c".repeat(5)] },
+      { lines: ["x".repeat(5), "y".repeat(5)] },
+    ];
+    const rest = MAX_ATTENTION_DETAIL - 40;
+    expect(at([...parts, { text: "t".repeat(rest) }])).toBe(true);
+    expect(at([...parts, { text: "t".repeat(rest + 1) }])).toBe(false);
+    for (const [index, grow] of [
+      [0, { heading: "h".repeat(11) }],
+      [1, { fields: [["l".repeat(5), ["v".repeat(3), { text: "w".repeat(3) }]]] }],
+      [1, { fields: [["l".repeat(4), ["v".repeat(3), { text: "w".repeat(4) }]]] }],
+      [2, { bullets: ["b".repeat(5), "c".repeat(6)] }],
+      [3, { lines: ["x".repeat(6), "y".repeat(5)] }],
+    ] as const) {
+      const grown = parts.map((part, i) => (i === index ? grow : part));
+      expect(at([...grown, { text: "t".repeat(rest) }]), JSON.stringify(grow)).toBe(false);
+    }
   });
 
   it("takes only https links a browser can parse, within the bound", () => {
@@ -271,6 +329,35 @@ describe("settling an attention view", () => {
     );
     const model = settled.views[0]!.model as AttentionModel;
     expect(model.items[0]!.title).toEqual(["Waiting ", { text: "01:00" }]);
+    expect(settleSnapshot(settled, SINCE + 1)).toEqual(settled);
+  });
+
+  it("keeps an item's detail, settling its spans, and drops its loader", () => {
+    const detailed: AttentionModel = {
+      items: [
+        review("x", {
+          detail: [
+            { heading: "Waiting" },
+            { fields: [["For", [{ text: "01:00", since: SINCE, live: true }]]] },
+          ],
+          loadDetail: { action: "git.attention-detail", args: { id: "x" } },
+        }),
+        review("y", { detail: "Plain", loadDetail: { action: "git.attention-detail" } }),
+      ],
+      total: 2,
+    };
+    const snapshot: DeliverySnapshot = {
+      id: "1",
+      views: [{ id: "git.attention", kind: "attention", title: "Git", model: detailed }],
+    };
+    const settled = settleSnapshot(snapshot, SINCE);
+    expect(isDeliverySnapshot(settled)).toBe(true);
+    const [x, y] = (settled.views[0]!.model as AttentionModel).items;
+    expect(x!.detail).toEqual([{ heading: "Waiting" }, { fields: [["For", [{ text: "01:00" }]]] }]);
+    expect(y!.detail).toBe("Plain");
+    expect(x!.loadDetail).toBeUndefined();
+    expect(y!.loadDetail).toBeUndefined();
+    expect("loadDetail" in x!).toBe(false);
     expect(settleSnapshot(settled, SINCE + 1)).toEqual(settled);
   });
 

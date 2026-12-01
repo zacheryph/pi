@@ -248,6 +248,37 @@ describe("attentionRows", () => {
     });
   });
 
+  it("copies an item's detail and its loader onto the row", () => {
+    const detail = [{ heading: "Question" }, { text: "SQS or Redis?" }];
+    const loadDetail = { action: "todo.attention-detail", args: { key: "a" } };
+    const list = attentionRows({
+      views: [
+        attentionView("todo.attention", [
+          item("a", T, { detail, loadDetail }),
+          item("b", T + 1, { detail: "" }),
+          item("c", T + 2),
+        ]),
+      ],
+    });
+    expect(list.rows[0]).toMatchObject({ key: "todo.attention/a", detail, loadDetail });
+    // An empty string is still the producer's detail; an item without one leaves it out.
+    expect(list.rows[1]!.detail).toBe("");
+    expect("detail" in list.rows[2]!).toBe(false);
+    expect("loadDetail" in list.rows[2]!).toBe(false);
+
+    const settled = attentionRows(
+      settleSnapshot(
+        {
+          id: "1",
+          views: [attentionView("todo.attention", [item("a", T, { detail, loadDetail })])],
+        },
+        T + 60_000,
+      ),
+    );
+    expect(settled.rows[0]!.detail).toEqual(detail);
+    expect("loadDetail" in settled.rows[0]!).toBe(false);
+  });
+
   it("drops a link that is not https, keeping the row", () => {
     const links = [
       "http://github.com/acme",
@@ -283,6 +314,10 @@ describe("attentionRows", () => {
           [
             item("pr:1", T, { state: "stale", link: { url: "https://ok.dev/1", label: "1" } }),
             item("pr:2", T, { link: { url: "http://ok.dev/2", label: "2" } }),
+            item("pr:3", T + 1, {
+              detail: [{ heading: "Why" }, { text: "Because" }],
+              loadDetail: { action: "git.attention-detail", args: { id: "pr:3" } },
+            }),
           ],
           5,
         ),
