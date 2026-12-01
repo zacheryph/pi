@@ -12,7 +12,7 @@
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error"
   },
-  "ignorePatterns": ["**/dist/**", "**/coverage/**", "bb-plugin/**"],
+  "ignorePatterns": ["**/dist/**", "**/coverage/**", "bb-plugin/**", "bb-ideas/**"],
   "overrides": [
     {
       "files": ["**/*.ts"],

@@ -30,12 +30,12 @@ npm run setup:pi
 ```
 
 Pi then loads files straight from the checkout: edit, then `/reload` in Pi.
-`npm run setup:bb` also builds and installs the [bb plugin](bb-plugin/README.md)
-into an already installed bb. Both use the Pi installed in this checkout, not
+`npm run setup:bb` also builds and installs the bb plugins, [Pi surface](bb-plugin/README.md)
+and [Ideas](bb-ideas/README.md), into an already installed bb. Both use the Pi installed in this checkout, not
 whichever `pi` is on PATH; plain `npm install` never touches your Pi or bb
 settings. After pulling, run `npm run deps` if dependencies changed (it installs
-the root workspaces and `bb-plugin/`, which is not a workspace), then `/reload`
-in Pi; changes under `bb-plugin/` or `packages/pi-surface/` need `npm run setup:bb`
+the root workspaces and the bb plugins, which are not workspaces), then `/reload`
+in Pi; changes under `bb-plugin/`, `bb-ideas/` or `packages/pi-surface/` need `npm run setup:bb`
 again, because bb runs a built copy of the plugin. An already prepared checkout can also be registered with
 `pi install /absolute/path/to/checkout`.
 
@@ -75,6 +75,7 @@ place.
 | [**pi-system-insights**](extensions/pi-system-insights/README.md) | Read-only views of the system prompt, tools and skills the model actually has, and the core session view every UI reads.                     | `/system:prompt`, `/system:tools`, `/system:skills` |
 | [**pi-dashboard**](extensions/pi-dashboard/README.md)             | A local web page of every running session: status, tasks, agents, stash, Git. Answer questions from the browser.                             | `/dashboard`, `http://127.0.0.1:7317/`              |
 | [**pi-bb**](extensions/pi-bb/README.md)                           | Everything above inside [bb](https://getbb.app): cards above the composer, a Pi tab, a sessions page. Pairs with the bb plugin.              | [`bb-plugin/`](bb-plugin/README.md), `/bb`          |
+| [**bb Ideas**](bb-ideas/README.md)                                | Capture an idea anywhere in bb with ⌘I, for the project in view or none, and keep it on an Ideas page. A bb plugin of its own; needs no Pi.  | [`bb-ideas/`](bb-ideas/README.md)                   |
 
 ### Skills
 

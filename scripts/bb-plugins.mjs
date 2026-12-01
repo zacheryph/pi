@@ -7,4 +7,7 @@
  * @typedef {{ dir: string, reaches: string[] }} BbPlugin
  * @type {readonly BbPlugin[]}
  */
-export const BB_PLUGINS = Object.freeze([{ dir: "bb-plugin", reaches: ["pi-surface"] }]);
+export const BB_PLUGINS = Object.freeze([
+  { dir: "bb-plugin", reaches: ["pi-surface"] },
+  { dir: "bb-ideas", reaches: [] },
+]);
