@@ -81,7 +81,7 @@ function StartBody({
         <p className="text-sm text-muted-foreground">This idea already has a thread.</p>
         <Button size="sm" onClick={() => navigate.toThread(idea.threadId!)}>
           <Icon name="ArrowUpRight" aria-hidden />
-          Open thread
+          Open Thread
         </Button>
       </div>
     );
@@ -127,7 +127,7 @@ function StartBody({
         <div className="flex gap-2">
           {!tagged ? (
             <Button size="sm" variant="ghost" onClick={() => setChosen(null)}>
-              Choose another project
+              Choose Another Project
             </Button>
           ) : null}
           <Button size="sm" variant="outline" onClick={onBack}>
@@ -194,7 +194,7 @@ function ProjectPicker({
               className="w-full justify-start"
               onClick={() => onPick(personalProjectId)}
             >
-              No project
+              No Project
             </Button>
           </li>
         ) : null}

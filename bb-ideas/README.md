@@ -7,7 +7,7 @@ provider.
 
 ![The capture form over a thread, with the thread's unfinished reply still in its composer](../docs/images/bb/ideas-capture.png)
 
-![The Ideas page: three ideas not yet started, each with its project and a Start Thread or Choose project… button](../docs/images/bb/ideas-page.png)
+![The Ideas page: three ideas not yet started, each with its project and a Start Thread or Choose Project… button](../docs/images/bb/ideas-page.png)
 
 ![Starting a thread from an idea: bb's composer seeded with the idea, edited, on the idea's project](../docs/images/bb/ideas-start.png)
 
@@ -23,11 +23,11 @@ the rest of the repository.
 | Press **Mod+Shift+I** | The same form with no project selected.                                                                                                                          |
 | Type and press Enter  | The idea is saved; Shift+Enter adds a line. Cancel or Escape closes the form. Either way, an unfinished reply in the composer stays as it was.                   |
 | Press **Mod+Enter**   | **Start Thread** in the form: the idea is saved and its start view opens, as below.                                                                              |
-| Open **Ideas**        | **Not started** lists ideas newest first, each with its project's current name; **Started** lists ideas with a thread. The page has its own **New idea** button. |
+| Open **Ideas**        | **Not started** lists ideas newest first, each with its project's current name; **Started** lists ideas with a thread. The page has its own **New Idea** button. |
 | **Start Thread**      | bb's composer opens on the idea's project with the idea as its prompt. Edit the prompt, project, model or environment; nothing is sent until you submit.         |
-| **Choose project…**   | For an idea with no project, or one bb no longer lists: pick a project (or No project) first, then the composer opens.                                           |
+| **Choose Project…**   | For an idea with no project, or one bb no longer lists: pick a project (or **No Project**) first, then the composer opens.                                       |
 | Submit                | The thread starts, bb opens it, and the idea moves to **Started** in every open client. A failed start keeps the idea and your edited prompt.                    |
-| **Open thread**       | On a started idea: opens its thread. A started idea cannot start a second thread.                                                                                |
+| **Open Thread**       | On a started idea: opens its thread. A started idea cannot start a second thread.                                                                                |
 | Open the palette      | Both commands are listed as "Ideas: new idea for this project" and "Ideas: new idea without a project". Rebind them in Settings → Keyboard.                      |
 
 On Windows and Linux, a browser may open its developer tools on Ctrl+Shift+I
@@ -52,7 +52,7 @@ archived) is the last step of
   after bb made the thread is recovered from it: by a lookup of this plugin's
   newest threads when spawn fails, by the `thread.created` event, and at load.
   When bb cannot say whether the thread exists, the idea stays **Starting…**;
-  after two minutes the page offers **Check again**, which records the thread
+  after two minutes the page offers **Check Again**, which records the thread
   or frees the idea.
 - **Projects.** An idea keeps bb's project id; the page shows the project's
   current name. An idea captured on a thread in bb's personal project is saved
@@ -62,7 +62,7 @@ archived) is the last step of
   `projects` (bb's projects without the personal one, plus the personal
   project's id for No project), `create` (refuses blank text; text is trimmed
   and at most 4,000 characters), `start` (the composer's request, forwarded to
-  `threads.spawn`) and `recover` (Check again). Every change invalidates
+  `threads.spawn`) and `recover` (Check Again). Every change invalidates
   `ideas`, so every open client updates.
 - **Frontend** (`app.tsx`): two app commands, one app overlay holding the
   capture form, and the `ideas` navigation panel. The commands and the page's
