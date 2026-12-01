@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import type { ThreadAttentionRow } from "../contract.ts";
+import {
+  canDismiss,
+  canReply,
+  categoryIcon,
+  categoryLabel,
+  categoryName,
+  meta,
+  owedText,
+} from "../ui/attention-rules.ts";
+
+const NOW = Date.UTC(2026, 11, 1, 12);
+const MINUTE = 60_000;
+
+/** An owed task row from a running Pi, with a reply and a dismiss action. */
+const row = (overrides: Partial<ThreadAttentionRow> = {}): ThreadAttentionRow => ({
+  key: "todo.attention/task-1",
+  kind: "owed",
+  viewId: "todo.attention",
+  itemId: "task-1",
+  category: "task",
+  title: { text: "Fix the login" },
+  state: "ready",
+  threadId: "thr_live",
+  source: "live",
+  connected: true,
+  reply: { action: "todo.reply", args: { id: "task-1" } },
+  dismiss: { action: "todo.dismiss", args: { id: "task-1" } },
+  ...overrides,
+});
+
+describe("canReply", () => {
+  it("offers a reply on an owed row with a reply action whose Pi runs", () => {
+    expect(canReply(row())).toBe(true);
+    expect(canReply(row({ source: "fixture" }))).toBe(true);
+  });
+
+  it("offers none without a reply action, while reconnecting, or once Pi stopped", () => {
+    expect(canReply(row({ reply: undefined }))).toBe(false);
+    expect(canReply(row({ connected: false }))).toBe(false);
+    expect(canReply(row({ source: "saved" }))).toBe(false);
+  });
+
+  it("offers none on a blocking row, which is answered in its thread", () => {
+    expect(canReply(row({ kind: "blocking", category: "question" }))).toBe(false);
+  });
+});
+
+describe("canDismiss", () => {
+  it("offers a dismissal on an owed row with a dismiss action", () => {
+    expect(canDismiss(row())).toBe(true);
+    expect(canDismiss(row({ dismiss: undefined }))).toBe(false);
+  });
+
+  it("offers one on a saved row, which queues it for when Pi is back", () => {
+    expect(canDismiss(row({ source: "saved", dismiss: undefined, connected: false }))).toBe(true);
+  });
+
+  it("offers none on a blocking row", () => {
+    expect(canDismiss(row({ kind: "blocking", category: "question" }))).toBe(false);
+    expect(canDismiss(row({ kind: "blocking", source: "saved" }))).toBe(false);
+  });
+});
+
+describe("categories", () => {
+  it("gives each known category its icon and any other a generic one", () => {
+    expect(categoryIcon("question")).toBe("MessageQuestion");
+    expect(categoryIcon("waiting")).toBe("Info");
+    expect(categoryIcon("review")).toBe("GitPullRequest");
+    expect(categoryIcon("findings")).toBe("ListTodo");
+    expect(categoryIcon("task")).toBe("Pause");
+    expect(categoryIcon("deploy")).toBe("AlertCircle");
+  });
+
+  it("names a known category in the singular and the plural", () => {
+    expect(categoryName("review")).toEqual(["review", "reviews"]);
+    expect(categoryName("waiting")).toEqual(["dialog", "dialogs"]);
+    expect(categoryName("deploy")).toBeUndefined();
+    expect(categoryLabel("review", 1)).toBe("review");
+    expect(categoryLabel("review", 2)).toBe("reviews");
+    expect(categoryLabel("findings", 1)).toBe("finding");
+  });
+
+  it("lets a category the plugin does not know name itself", () => {
+    expect(categoryLabel("deploy", 1)).toBe("deploy");
+    expect(categoryLabel("deploy", 3)).toBe("deploy");
+  });
+});
+
+describe("owedText", () => {
+  it("counts owed rows of one known kind by their name", () => {
+    expect(owedText([row({ category: "review" })])).toBe("1 review");
+    expect(owedText([row({ category: "review" }), row({ category: "review" })])).toBe("2 reviews");
+  });
+
+  it("says how many need you when the kinds are mixed or unknown", () => {
+    expect(owedText([row({ category: "review" }), row()])).toBe("2 need you");
+    expect(owedText([row({ category: "deploy" })])).toBe("1 need you");
+  });
+
+  it("counts only owed rows, and nothing without one", () => {
+    expect(owedText([row({ kind: "blocking", category: "question" }), row()])).toBe("1 task");
+    expect(owedText([row({ kind: "blocking", category: "question" })])).toBeUndefined();
+    expect(owedText([])).toBeUndefined();
+  });
+});
+
+describe("meta", () => {
+  it("says when an owed row was raised and a blocking one asked", () => {
+    expect(meta(row({ since: NOW - 6 * MINUTE }), NOW)).toBe("Raised 6m ago");
+    expect(meta(row({ kind: "blocking", since: NOW - 42_000 }), NOW)).toBe("Asked 42s ago");
+  });
+
+  it("adds the state of the row's Pi", () => {
+    expect(meta(row({ since: NOW - MINUTE, source: "saved", connected: false }), NOW)).toBe(
+      "Raised 1m ago · Pi stopped, no updates since",
+    );
+    expect(meta(row({ connected: false }), NOW)).toBe("reconnecting");
+    expect(meta(row({ source: "fixture" }), NOW)).toBe("fixture");
+    expect(meta(row({ source: "fixture", connected: false }), NOW)).toBe("reconnecting");
+  });
+
+  it("is empty for a live row with no time", () => {
+    expect(meta(row(), NOW)).toBe("");
+  });
+});
