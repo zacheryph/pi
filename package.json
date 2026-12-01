@@ -25,6 +25,7 @@
     "extensions/pi-attention"
   ],
   "scripts": {
+    "setup": "node scripts/bundle.mjs setup",
     "deps": "node scripts/bundle.mjs deps",
     "setup:pi": "node scripts/bundle.mjs setup:pi",
     "setup:bb": "node scripts/bundle.mjs setup:bb",
