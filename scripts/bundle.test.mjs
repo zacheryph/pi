@@ -12,6 +12,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+
+/** The repository as these tests were written for it: bb-plugin only. */
+const ONE_PLUGIN = [{ dir: "bb-plugin", reaches: ["pi-surface"] }];
 import { dependencyCommands, installBundle, installCommands } from "./bundle.mjs";
 
 function fixture(t) {
@@ -52,7 +55,7 @@ if(process.env.BUNDLE_TEST_FAIL && process.argv.includes('--include=dev')) proce
   delete process.env.BUNDLE_TEST_FAIL;
   try {
     assert.equal(existsSync(join(root, "node_modules")), false);
-    installBundle("bb", root);
+    installBundle("bb", root, ONE_PLUGIN);
     const calls = readFileSync(log, "utf8").trim().split("\n").map(JSON.parse);
     assert.deepEqual(calls, [
       { tool: "npm", args: ["install", "--ignore-scripts"], cwd: root },
@@ -62,7 +65,7 @@ if(process.env.BUNDLE_TEST_FAIL && process.argv.includes('--include=dev')) proce
     ]);
     writeFileSync(log, "");
     process.env.BUNDLE_TEST_FAIL = "1";
-    assert.throws(() => installBundle("bb", root), /status 23/);
+    assert.throws(() => installBundle("bb", root, ONE_PLUGIN), /status 23/);
     assert.equal(readFileSync(log, "utf8").trim().split("\n").length, 3);
   } finally {
     for (const [key, value] of Object.entries(previous)) {
@@ -74,7 +77,7 @@ if(process.env.BUNDLE_TEST_FAIL && process.argv.includes('--include=dev')) proce
 
 void test("deps installs the root workspaces and bb-plugin from its lockfile, and nothing else", () => {
   const root = join(tmpdir(), "pi-deps");
-  assert.deepEqual(dependencyCommands(root), [
+  assert.deepEqual(dependencyCommands(root, ONE_PLUGIN), [
     { file: "npm", args: ["install", "--ignore-scripts"], cwd: root },
     { file: "npm", args: ["ci", "--include=dev"], cwd: join(root, "bb-plugin") },
   ]);
