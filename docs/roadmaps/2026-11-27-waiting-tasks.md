@@ -1,6 +1,8 @@
 # Tasks that wait on you, and an end to review flags
 
-Status: chosen · Updated: 2026-11-27
+Status: done · Updated: 2026-12-01
+
+All six steps landed on 2026-11-27 (#229–#232, #236, #237).
 
 Follows [the attention queue](2026-11-26-attention.md) and replaces its step 10. The
 attention item contract, the `git.attention` producer and the bb Attention
@@ -207,6 +209,8 @@ regenerate the README images.
 **Rollback:** revert; old review entries are still in the session files.
 **Depends on:** none · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/231 · 70983cc · 2026-11-27
+
 ### 2. Let an attention item take a reply
 
 **Type:** contract
@@ -228,6 +232,12 @@ text.
 **Rollback:** revert; producers do not exist yet.
 **Depends on:** none · **Size:** S
 
+**Landed:** https://github.com/zacheryph/pi/pull/229 · a34ffae · 2026-11-27
+
+**Found:** the dashboard shows Reply only while the session is live, and the
+hub's `offeredActions` had to include each item's `reply` action, or the hub
+would refuse the send. `open` and `dismiss` are still not offered there.
+
 ### 3. Reply from bb, or open the thread
 
 **Type:** contract (consumer)
@@ -245,6 +255,14 @@ saved offers Open thread only.
 **Ships alone:** yes.
 **Rollback:** revert.
 **Depends on:** 2 · **Size:** S
+
+**Landed:** https://github.com/zacheryph/pi/pull/230 · 79274d4 · 2026-11-27
+
+**Found:** a row with neither a link nor `reply` keeps its existing **Thread**
+button rather than a new "Open thread" one. The context card gets no text box
+(see Open questions). Category `task` gets the Pause icon and its own filter
+chip, and the reply goes through a new `reply` RPC that shares `dismiss`'s
+revision check.
 
 ### The change
 
@@ -273,6 +291,12 @@ widget with a waiting task.
 **Ships alone:** yes: without step 5 it is a visible status, with no attention.
 **Rollback:** revert; a session that saved `waiting` replays it as `pending`.
 **Depends on:** 1 (same files) · **Size:** M
+
+**Landed:** https://github.com/zacheryph/pi/pull/232 · 3c74553 · 2026-11-27
+
+**Found:** only moving a task into `waiting` needs a message; a task already
+waiting can be edited or moved on without one. The parent's check of delegated
+writes refuses `waiting` too. The widget header reads `1 waiting on you`.
 
 ### 5. Waiting tasks as attention items that you can answer
 
@@ -308,6 +332,15 @@ the thread and see Open thread only.
 `waiting` and the agent moves them on.
 **Depends on:** 2, 3, 4 · **Size:** M
 
+**Landed:** https://github.com/zacheryph/pi/pull/237 · 0c4c3ae · 2026-11-27
+
+**Found:** the item's reason is the task's latest message since it started
+waiting; a note added meanwhile updates the reason but keeps `rev`, so a reply
+already on its way is not refused. Any change by the user that takes a task
+out of `waiting` (a reply, `/todo:update` or removing it) completes the work
+item. After a reload an item is adopted again only while its task still waits
+at the same `rev`; any other is cancelled, and nothing is reported lost.
+
 ### 6. The orchestrate agent and the skills use `waiting`
 
 **Type:** the change
@@ -328,11 +361,23 @@ Tests that assert on the prompt text follow.
 **Rollback:** revert the text.
 **Depends on:** 4 · **Size:** S
 
-Start with step 1. It is safe to start today, and step 2 can run beside it.
+**Landed:** https://github.com/zacheryph/pi/pull/236 · 0cb7c58 · 2026-11-27
+
+**Found:** execute-roadmap also sets a step `waiting` when it is still blocked
+after two repair rounds or a BLOCKED verdict, and for a new-friction finding.
+The review stage message was renamed `review requested: <url>`.
+
+**Later:** stage messages on tasks were removed altogether by the linked
+delegation roadmap's step 13 (#261, 2026-11-29); task links show the pull
+request instead.
 
 ## Open questions
 
-- How bb best fits a text box into an Attention row and the context card;
-  settle with a screenshot in step 3.
-- Whether an open root work item affects anything at the end of a run beyond
-  the dashboard's "waiting on" list; check in step 5 before relying on it.
+Both are answered:
+
+- **The text box in bb:** it opens inside the Attention page row. The context
+  card has none: a row there with no link opens the Attention page (step 3,
+  #230).
+- **An open root work item at the end of a run:** it changes nothing. The root
+  host only lists it (the dashboard's "waiting on") and wakes on its message
+  (step 5, #237).
