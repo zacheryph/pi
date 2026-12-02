@@ -11,11 +11,6 @@ import {
   materializeProviderImage,
   renderProviderImageOutputAsAssistantMarkdown,
 } from "../provider-image-output.js";
-import {
-  createPiExtensionHost,
-  type PiExtensionEventOutput,
-  type PiExtensionHost,
-} from "./extensions/index.js";
 import type { PiAgentMessage, PiImageContent, PiTextContent } from "./rpc-types.js";
 import {
   extractTextFromToolResult,
@@ -69,9 +64,8 @@ export function getUserMessageText(content: string | (PiTextContent | PiImageCon
   return textParts.join("\n\n");
 }
 
-export class PiHistoryMapper {
+class PiHistoryMapper {
   private readonly pendingToolCalls = new Map<string, PiTrackedToolCall>();
-  private readonly hydrations: Promise<AgentStreamEvent[]>[] = [];
   private userIndex = 0;
   private assistantIndex = 0;
   private customIndex = 0;
@@ -80,7 +74,6 @@ export class PiHistoryMapper {
     private readonly provider: string,
     private readonly userEntries: readonly PiCapturedUserMessageEntry[] = [],
     private readonly hooks: PiHistoryMapperHooks = {},
-    private readonly extensionHost: PiExtensionHost = createPiExtensionHost(),
   ) {}
 
   async mapMessages(messages: readonly PiAgentMessage[]): Promise<AgentStreamEvent[]> {
@@ -110,10 +103,6 @@ export class PiHistoryMapper {
     return events;
   }
 
-  async hydrate(): Promise<AgentStreamEvent[]> {
-    return (await Promise.all(this.hydrations)).flat();
-  }
-
   private mapUserMessage(message: Extract<PiAgentMessage, { role: "user" }>): AgentStreamEvent[] {
     const text = getUserMessageText(message.content);
     this.userIndex += 1;
@@ -137,29 +126,23 @@ export class PiHistoryMapper {
   private mapCustomMessage(
     message: Extract<PiAgentMessage, { role: "custom" }>,
   ): AgentStreamEvent[] {
-    const extensionMapping = this.extensionHost.mapCustomMessage(message);
-    const extensionEvents = this.extensionEvents(extensionMapping);
-    if (message.display === false) return extensionEvents;
+    if (message.display === false) return [];
     const text = getUserMessageText(message.content);
-    const mappedEvent = text ? this.hooks.mapCustomMessage?.(text, this.provider) : null;
+    if (!text) return [];
+    const mappedEvent = this.hooks.mapCustomMessage?.(text, this.provider);
     if (mappedEvent) {
-      return [...extensionEvents, mappedEvent];
+      return [mappedEvent];
     }
     return [
-      ...extensionEvents,
-      ...(text
-        ? [
-            {
-              type: "timeline",
-              provider: this.provider,
-              item: mapCustomMessageToToolCall(
-                message,
-                text,
-                `${this.provider}-custom-${++this.customIndex}`,
-              ),
-            } as AgentStreamEvent,
-          ]
-        : []),
+      {
+        type: "timeline",
+        provider: this.provider,
+        item: mapCustomMessageToToolCall(
+          message,
+          text,
+          `${this.provider}-custom-${++this.customIndex}`,
+        ),
+      },
     ];
   }
 
@@ -190,14 +173,7 @@ export class PiHistoryMapper {
       if (content.type === "toolCall") {
         const tracked = parseToolArgs(content.name, content.arguments);
         this.pendingToolCalls.set(content.id, tracked);
-        const mapping = this.extensionHost.mapToolCall({
-          callId: content.id,
-          toolName: tracked.toolName,
-          args: tracked.args,
-          status: "running",
-          result: null,
-        });
-        const detail = this.mapToolDetail(content.id, tracked, null, mapping?.detail);
+        const detail = this.mapToolDetail(content.id, tracked, null);
         if (!detail) {
           continue;
         }
@@ -207,13 +183,12 @@ export class PiHistoryMapper {
           item: {
             type: "tool_call",
             callId: this.resolveToolCallId(content.id, tracked),
-            name: mapping?.name ?? tracked.toolName,
+            name: tracked.toolName,
             status: "running",
             detail,
             error: null,
           },
         });
-        events.push(...this.extensionEvents(mapping));
       }
     }
     return events;
@@ -230,14 +205,7 @@ export class PiHistoryMapper {
     // each one as an assistant_message markdown image after the tool_call (mirroring the live
     // path and the Claude provider, upstream #1717).
     const { images, result: splitResult } = splitPiToolResultImages(result);
-    const mapping = this.extensionHost.mapToolCall({
-      callId: message.toolCallId,
-      toolName: tracked.toolName,
-      args: tracked.args,
-      status: message.isError ? "failed" : "completed",
-      result: splitResult,
-    });
-    const detail = this.mapToolDetail(message.toolCallId, tracked, splitResult, mapping?.detail);
+    const detail = this.mapToolDetail(message.toolCallId, tracked, splitResult);
     if (!detail) {
       return [];
     }
@@ -254,21 +222,14 @@ export class PiHistoryMapper {
         provider: this.provider,
         item: toToolResultTimelineItem({
           callId: this.resolveToolCallId(message.toolCallId, tracked),
-          name: mapping?.name ?? tracked.toolName,
+          name: tracked.toolName,
           isError: Boolean(message.isError),
           detail,
           errorText: extractTextFromToolResult(splitResult) ?? "Tool call failed",
         }),
       },
       ...imageEvents,
-      ...this.extensionEvents(mapping),
     ];
-  }
-
-  private extensionEvents(mapping: PiExtensionEventOutput | undefined): AgentStreamEvent[] {
-    if (!mapping) return [];
-    this.hydrations.push(mapping.hydration);
-    return mapping.events;
   }
 
   private mapBashExecutionMessage(
@@ -302,12 +263,9 @@ export class PiHistoryMapper {
     toolCallId: string,
     toolCall: PiTrackedToolCall,
     result: PiToolResult,
-    extensionDetail?: ToolCallDetail,
   ): ToolCallDetail | null {
     const hook = this.hooks.mapToolDetail;
-    return hook
-      ? hook(toolCall, result, { toolCallId })
-      : (extensionDetail ?? mapToolDetail(toolCall, result));
+    return hook ? hook(toolCall, result, { toolCallId }) : mapToolDetail(toolCall, result);
   }
 }
 
@@ -316,11 +274,9 @@ export async function* streamPiHistory(
   messages: PiAgentMessage[],
   userEntries: readonly PiCapturedUserMessageEntry[] = [],
   hooks: PiHistoryMapperHooks = {},
-  // At most eight 2 MiB child files per replay; remaining cards keep their summaries.
-  extensionHost: PiExtensionHost = createPiExtensionHost(undefined, undefined, 16 * 1024 * 1024),
   signal?: AbortSignal,
 ): AsyncGenerator<AgentStreamEvent, PiHistoryReplay> {
-  const mapper = new PiHistoryMapper(provider, userEntries, hooks, extensionHost);
+  const mapper = new PiHistoryMapper(provider, userEntries, hooks);
   const turns = piReplayedTurns();
   const replay: PiHistoryReplay = { lastReply: null };
   // Each finished turn's metrics follow its rows, as they do live.
@@ -339,10 +295,6 @@ export async function* streamPiHistory(
   }
   yield* turnCompleted(turns.end());
   replay.lastReply = turns.lastReply;
-  for (const event of await mapper.hydrate()) {
-    if (signal?.aborted) return replay;
-    yield event;
-  }
   return replay;
 }
 

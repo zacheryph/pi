@@ -22,8 +22,6 @@ import type { AgentSession, AgentSessionConfig, AgentStreamEvent } from "../../a
 import { PiProviderOptionsSchema, PiRpcAgentClient, PiRpcAgentSession } from "./agent.js";
 import { PiCliRuntime } from "./cli-runtime.js";
 import { FakePi } from "./test-utils/fake-pi.js";
-import { createPiExtensionHost } from "./extensions/index.js";
-import { PiExtensionHost } from "./extensions/host.js";
 import type { PiModel, PiThinkingLevel } from "./rpc-types.js";
 import type { PiUsagePollScheduler } from "./usage-poller.js";
 import { isolatePaseoHome } from "../../../../test-utils/isolated-paseo-home.js";
@@ -426,103 +424,6 @@ class SessionEvents {
 }
 
 describe("PiRpcAgentSession", () => {
-  test("completes a turn and answers a dialog when an adapter throws", async () => {
-    const { pi, session, events } = await createSession();
-    Object.assign(session, {
-      extensionHost: createPiExtensionHost(undefined, [
-        {
-          id: "throwing-test-adapter",
-          createSession: () => ({
-            mapToolCall: () => {
-              throw new Error("tool failed");
-            },
-            onToolStart: () => {
-              throw new Error("start failed");
-            },
-            onToolEnd: () => {
-              throw new Error("end failed");
-            },
-            mapDialog: () => {
-              throw new Error("dialog failed");
-            },
-            respondToPermission: () => {
-              throw new Error("response failed");
-            },
-          }),
-        },
-      ]),
-    });
-    const fakeSession = pi.latestSession();
-    await session.startTurn("run");
-    fakeSession.emit({
-      type: "tool_execution_start",
-      toolCallId: "x",
-      toolName: "other",
-      args: {},
-    });
-    fakeSession.emit({
-      type: "tool_execution_end",
-      toolCallId: "x",
-      toolName: "other",
-      result: { content: [{ type: "text", text: "ok" }] },
-      isError: false,
-    });
-    fakeSession.emit({
-      type: "extension_ui_request",
-      id: "ui-1",
-      method: "select",
-      title: "Pick",
-      options: ["A", "B"],
-    });
-    const permission = await events.nextPermissionRequest();
-    expect(permission.request.kind).toBe("question");
-    await session.respondToPermission("ui-1", {
-      behavior: "allow",
-      updatedInput: { answers: { Response: "B" } },
-    });
-    expect(fakeSession.extensionUiResponses).toEqual([{ id: "ui-1", response: { value: "B" } }]);
-    fakeSession.finishTurn();
-    await events.nextTurnCompletion();
-    expect(events.timelineItems()).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          type: "tool_call",
-          name: "other",
-          status: "completed",
-          detail: expect.objectContaining({ type: "unknown" }),
-        }),
-      ]),
-    );
-  });
-
-  test("close resolves after rejected child hydration", async () => {
-    const { pi, session } = await createSession();
-    Object.assign(session, {
-      extensionHost: new PiExtensionHost(
-        [
-          {
-            id: "child-test",
-            createSession: () => ({
-              mapToolCall: () => ({ childSessions: [{ id: "child-1", file: "unused" }] }),
-            }),
-          },
-        ],
-        undefined,
-        2 * 1024 * 1024,
-        async () => {
-          throw new Error("read failed");
-        },
-      ),
-    });
-    await session.startTurn("run");
-    pi.latestSession().emit({
-      type: "tool_execution_start",
-      toolCallId: "x",
-      toolName: "other",
-      args: {},
-    });
-    await expect(session.close()).resolves.toBeUndefined();
-  });
   test("bridges Pi RPC select extension UI requests through question permissions", async () => {
     const { pi, session, events } = await createSession();
     const fakeSession = pi.latestSession();
@@ -642,85 +543,6 @@ describe("PiRpcAgentSession", () => {
     expect(fakeSession.extensionUiResponses).toEqual([
       { id: "comment-1", response: { value: "" } },
     ]);
-  });
-
-  test("combines Pi ask_user select and optional comment into one permission", async () => {
-    const { pi, session, events } = await createSession();
-    const fakeSession = pi.latestSession();
-
-    fakeSession.emit({
-      type: "tool_execution_start",
-      toolCallId: "tool-1",
-      toolName: "ask_user",
-      args: {
-        question: "Pick one",
-        options: ["A", "B"],
-        allowComment: true,
-        allowFreeform: false,
-      },
-    });
-    fakeSession.emit({
-      type: "extension_ui_request",
-      id: "select-1",
-      method: "select",
-      title: "Pick one",
-      options: ["A", "B"],
-    });
-
-    const permission = await events.nextPermissionRequest();
-    expect(permission.request).toMatchObject({
-      id: "select-1",
-      name: "Pi ask_user",
-      kind: "question",
-      title: "Pick one",
-      input: {
-        questions: [
-          {
-            question: "Pick one",
-            header: "Response",
-            options: [{ label: "A" }, { label: "B" }],
-            multiSelect: false,
-          },
-          {
-            question: "Optional comment",
-            header: "Comment",
-            options: [],
-            multiSelect: false,
-            placeholder: "Optional comment (press Enter to skip)...",
-            allowEmpty: true,
-          },
-        ],
-      },
-      metadata: {
-        combinedAskUser: "ask_user_select_optional_comment",
-        answerHeader: "Response",
-        commentHeader: "Comment",
-      },
-    });
-
-    await session.respondToPermission("select-1", {
-      behavior: "allow",
-      updatedInput: { answers: { Response: "B", Comment: "Looks good" } },
-    });
-
-    expect(fakeSession.extensionUiResponses).toEqual([
-      { id: "select-1", response: { value: "B" } },
-    ]);
-    expect(session.getPendingPermissions()).toEqual([]);
-
-    fakeSession.emit({
-      type: "extension_ui_request",
-      id: "comment-1",
-      method: "input",
-      title: "Pick one\n\nSelected option:\n- B",
-      placeholder: "Optional comment (press Enter to skip)...",
-    });
-
-    expect(fakeSession.extensionUiResponses).toEqual([
-      { id: "select-1", response: { value: "B" } },
-      { id: "comment-1", response: { value: "Looks good" } },
-    ]);
-    expect(session.getPendingPermissions()).toEqual([]);
   });
 
   test("cancels Pi RPC extension UI dialogs when question permission is denied", async () => {

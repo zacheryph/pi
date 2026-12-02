@@ -83,11 +83,6 @@ import {
   type ProviderImageOutput,
 } from "../provider-image-output.js";
 import { PiCliRuntime } from "./cli-runtime.js";
-import {
-  createPiExtensionHost,
-  piExtensionRuntimeBridge,
-  type PiExtensionEventOutput,
-} from "./extensions/index.js";
 import { resolveResumeProcessCwd } from "../resume-process-cwd.js";
 import { revertPiConversation } from "./rewind.js";
 import {
@@ -699,7 +694,6 @@ function createPiPaseoExtensionFile({
 	    pi.registerMcpServer(name, config);
 	  }
 	  const submittedUserMessages = [];
-	  ${piExtensionRuntimeBridge}
 
 	  function emitSubmittedUserEntries(ctx) {
 	    const entries = ctx.sessionManager.getEntries();
@@ -1192,7 +1186,6 @@ export class PiRpcAgentSession implements AgentSession {
   private readonly subscribers = new Set<(event: AgentStreamEvent) => void>();
   private readonly activeToolCalls = new Map<string, PiTrackedToolCall>();
   private readonly pendingExtensionUiRequests = new Map<string, AgentPermissionRequest>();
-  private readonly extensionHost: ReturnType<typeof createPiExtensionHost>;
   private activeTurnId: string | null = null;
   private activeClientMessageId: string | null = null;
   private activeAssistantMessageId: string | null = null;
@@ -1230,7 +1223,6 @@ export class PiRpcAgentSession implements AgentSession {
   private closed = false;
   private runtimeDead = false;
   private readonly closeController = new AbortController();
-  private readonly pendingExtensionHydrations = new Set<Promise<void>>();
   private pendingOutput: Promise<void> | null = null;
   // Pi publishes the terminal before acknowledging abort. Autonomous runs have no
   // turn ID; retain their errors too until the cancellation request settles.
@@ -1262,10 +1254,6 @@ export class PiRpcAgentSession implements AgentSession {
     this.closeAfterHistory = options.closeAfterHistory ?? false;
     this.extensionTimeoutMs = options.extensionTimeoutMs ?? DEFAULT_PI_EXTENSION_RESULT_TIMEOUT_MS;
     this.logger = options.logger;
-    this.extensionHost = createPiExtensionHost(this.logger);
-    this.extensionHost.follow((event) => {
-      if (!this.closeController.signal.aborted) this.emit(event);
-    });
     this.usagePoller = new PiUsagePoller({
       scheduler: options.usagePollScheduler,
       readStats: () => this.runtimeSession.getSessionStats(),
@@ -1483,8 +1471,6 @@ export class PiRpcAgentSession implements AgentSession {
         history.messages,
         history.userEntries,
         {},
-        // At most eight 2 MiB child files per replay; later cards retain their summaries.
-        createPiExtensionHost(this.logger, undefined, 16 * 1024 * 1024),
         this.closeController.signal,
       );
       this.lastReply ??= replay.lastReply;
@@ -1538,12 +1524,10 @@ export class PiRpcAgentSession implements AgentSession {
     }
     this.pendingExtensionUiRequests.delete(requestId);
 
-    const mapped = this.extensionHost.respondToPermission(request, response);
-    for (const reply of mapped?.responses ?? [
-      { id: requestId, response: buildExtensionUiResponse(request, response) },
-    ]) {
-      this.runtimeSession.respondToExtensionUiRequest(reply.id, reply.response);
-    }
+    this.runtimeSession.respondToExtensionUiRequest(
+      requestId,
+      buildExtensionUiResponse(request, response),
+    );
     this.emit({
       type: "permission_resolved",
       provider: this.provider,
@@ -1672,7 +1656,6 @@ export class PiRpcAgentSession implements AgentSession {
       this.activeTurnId ||
       this.pendingExtensionUiRequests.size ||
       this.pendingExtensionResults.size ||
-      this.pendingExtensionHydrations.size ||
       this.pendingOutput ||
       this.pendingSteerSubmissions.length ||
       this.pendingNoTurnOutputs.length ||
@@ -1689,12 +1672,11 @@ export class PiRpcAgentSession implements AgentSession {
     }
     this.closed = true;
     this.closeController.abort();
-    this.extensionHost.close();
     this.usagePoller.close();
     try {
       await this.runtimeSession.close();
     } finally {
-      await Promise.all([this.pendingOutput, ...this.pendingExtensionHydrations]);
+      await this.pendingOutput;
       this.rejectAllExtensionResults(new Error("Pi session closed"));
       this.cleanup?.();
     }
@@ -1819,24 +1801,6 @@ export class PiRpcAgentSession implements AgentSession {
       if (this.pendingOutput === pending) this.pendingOutput = null;
       return undefined;
     });
-  }
-
-  private emitExtensionOutput(output: PiExtensionEventOutput | undefined, turnId?: string): void {
-    if (!output || this.closed) return;
-    for (const event of output.events) {
-      this.emit(event.type === "timeline" ? { ...event, turnId } : event);
-    }
-    const pending = output.hydration
-      .then((events) => {
-        if (this.closeController.signal.aborted) return;
-        for (const event of events) this.emit(event);
-        return undefined;
-      })
-      .catch((error) => {
-        this.logger.warn({ err: error }, "Pi extension hydration failed");
-      });
-    this.pendingExtensionHydrations.add(pending);
-    void pending.then(() => this.pendingExtensionHydrations.delete(pending));
   }
 
   private currentTurnIdForEvent(): string | undefined {
@@ -2165,11 +2129,6 @@ export class PiRpcAgentSession implements AgentSession {
   ): void {
     const message = optionalString(event.message);
     if (event.method === "notify" && message) {
-      const extensionMapping = this.extensionHost.mapRuntimeNotification(message);
-      if (extensionMapping) {
-        this.emitExtensionOutput(extensionMapping, this.currentTurnIdForEvent());
-        return;
-      }
       if (
         this.handleSubmittedUserEntryMarker(message) ||
         this.handleEntryCaptureMarker(message) ||
@@ -2189,16 +2148,10 @@ export class PiRpcAgentSession implements AgentSession {
       return;
     }
 
-    const mapped = this.extensionHost.mapDialog(event, this.provider);
-    if (mapped?.type === "response") {
-      this.runtimeSession.respondToExtensionUiRequest(event.id, mapped.response);
-      return;
-    }
-    if (mapped?.type === "deferred") return;
-    const request =
-      mapped?.type === "permission"
-        ? mapped.request
-        : mapExtensionUiRequestToPermission(event, { provider: this.provider, label: "Pi" });
+    const request = mapExtensionUiRequestToPermission(event, {
+      provider: this.provider,
+      label: "Pi",
+    });
     if (!request) {
       return;
     }
@@ -2354,25 +2307,6 @@ export class PiRpcAgentSession implements AgentSession {
         this.turnMeter.toolStarted(event.toolCallId, Date.now());
         const toolCall = parseToolArgs(event.toolName, event.args);
         this.activeToolCalls.set(event.toolCallId, toolCall);
-        const request = this.extensionHost.onToolStart(
-          {
-            callId: event.toolCallId,
-            toolName: event.toolName,
-            args: toolCall.args,
-            status: "running",
-            result: null,
-          },
-          this.provider,
-        );
-        if (request) {
-          this.pendingExtensionUiRequests.set(request.id, request);
-          this.emit({
-            type: "permission_requested",
-            provider: this.provider,
-            request,
-            turnId: this.currentTurnIdForEvent(),
-          });
-        }
         this.emitToolCallEvent(event.toolCallId, toolCall, "running", null, null);
         return;
       }
@@ -2463,13 +2397,6 @@ export class PiRpcAgentSession implements AgentSession {
     const { images, result } = splitPiToolResultImages(parseToolResult(event.result));
     const error = event.isError ? result : null;
     const status = event.isError ? "failed" : "completed";
-    this.extensionHost.onToolEnd({
-      callId: event.toolCallId,
-      toolName: toolCall.toolName,
-      args: toolCall.args,
-      status,
-      result,
-    });
     this.emitToolCallEvent(event.toolCallId, toolCall, status, result, error);
     if (images.length === 0) return;
     const turnId = this.currentTurnIdForEvent();
@@ -2608,8 +2535,6 @@ export class PiRpcAgentSession implements AgentSession {
       return;
     }
     if (event.message.role === "custom") {
-      const customMapping = this.extensionHost.mapCustomMessage(event.message);
-      this.emitExtensionOutput(customMapping, turnId);
       const text = getUserMessageText(event.message.content);
       if (event.message.display !== false && text) {
         this.emit({
@@ -2638,21 +2563,14 @@ export class PiRpcAgentSession implements AgentSession {
     error: unknown,
   ): boolean {
     const turnId = this.currentTurnIdForEvent();
-    const mapping = this.extensionHost.mapToolCall({
-      callId: toolCallId,
-      toolName: toolCall.toolName,
-      args: toolCall.args,
-      status,
-      result,
-    });
-    const detail = mapping?.detail ?? mapToolDetail(toolCall, result);
+    const detail = mapToolDetail(toolCall, result);
     if (!detail) {
       return false;
     }
     const baseItem = {
       type: "tool_call" as const,
       callId: toolCallId,
-      name: mapping?.name ?? toolCall.toolName,
+      name: toolCall.toolName,
       detail,
     };
     const item =
@@ -2663,7 +2581,6 @@ export class PiRpcAgentSession implements AgentSession {
       turnId,
       item,
     });
-    this.emitExtensionOutput(mapping, turnId);
     return true;
   }
 
