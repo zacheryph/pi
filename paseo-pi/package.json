@@ -8,6 +8,9 @@
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "pi-surface": "file:../packages/pi-surface"
+  },
   "devDependencies": {
     "@getpaseo/client": "0.18.2",
     "@getpaseo/plugin": "0.18.2",

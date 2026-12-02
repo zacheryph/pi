@@ -208,14 +208,16 @@ export class PiChannel {
   }
 }
 
-/** A session's channel, logging what happens on it. */
+/** A session's channel, logging what happens on it, then passing messages and its end on. */
 export function openSessionChannel(
   sessionId: string,
   logger: Logger,
+  handlers: Pick<PiChannelHandlers, "onMessage" | "onClose"> = {},
   options?: PiChannelOptions,
 ): PiChannel {
   return new PiChannel(
     {
+      onMessage: (message) => handlers.onMessage?.(message),
       onHello: (hello) =>
         logger.info(
           {
@@ -233,6 +235,7 @@ export function openSessionChannel(
             { sessionId, reason },
             "Pi channel: Pi switched sessions before the provider's hello arrived; the session that follows has no channel",
           );
+        handlers.onClose?.(reason, close);
       },
       onRefused: (why) => logger.warn({ sessionId, why }, "Pi channel: refused a connection"),
     },

@@ -1,4 +1,6 @@
 import { connect } from "node:net";
+import type { ActionBus } from "pi-surface/actions";
+import { viewRegistry } from "pi-surface/views";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PiChannel } from "../server/channel.js";
@@ -8,10 +10,12 @@ import {
   CHANNEL_TOKEN_ENV,
   type CloseMessage,
   type ExtensionHello,
+  type ExtensionMessage,
   type SessionEndReason,
   type SessionStartReason,
 } from "../shared/channel-protocol.js";
 import personalPiChannel, { type ChannelPiApi, type ChannelSessionContext } from "./index.js";
+import { testBus } from "./test-utils/bus.js";
 
 const channels: PiChannel[] = [];
 afterEach(() => {
@@ -23,8 +27,10 @@ function openChannel() {
   const closes: Array<SessionEndReason | "lost"> = [];
   const closeMessages: Array<CloseMessage | undefined> = [];
   const refusals: string[] = [];
+  const messages: ExtensionMessage[] = [];
   const channel = new PiChannel({
     onHello: (hello) => hellos.push(hello),
+    onMessage: (message) => messages.push(message),
     onClose: (reason, close) => {
       closes.push(reason);
       closeMessages.push(close);
@@ -32,17 +38,18 @@ function openChannel() {
     onRefused: (why) => refusals.push(why),
   });
   channels.push(channel);
-  return { channel, hellos, closes, closeMessages, refusals };
+  return { channel, hellos, closes, closeMessages, refusals, messages };
 }
 
 type Env = Record<string, string | undefined>;
 
 /** One copy of the extension, as Pi loads it for one session, on the process environment `env`. */
-function load(env: Env, warnings: string[] = []) {
+function load(env: Env, warnings: string[] = [], bus: ActionBus = testBus()) {
   const starts: Array<(event: { reason: SessionStartReason }, ctx: ChannelSessionContext) => void> =
     [];
   const shutdowns: Array<(event: { reason: SessionEndReason }) => void> = [];
   const pi = {
+    events: bus,
     on(event: string, handler: never) {
       if (event === "session_start") starts.push(handler);
       if (event === "session_shutdown") shutdowns.push(handler);
@@ -53,6 +60,7 @@ function load(env: Env, warnings: string[] = []) {
     env,
     pid: 7,
     warn: (message) => warnings.push(message),
+    viewDelayMs: 10,
     connect: (address) => {
       const socket = connect(address);
       socket.on("data", () => (answered += 1));
@@ -164,6 +172,63 @@ describe("the internal extension", () => {
     await vi.waitFor(() => expect(closes).toEqual(["reload"]));
     expect(closeMessages).toEqual([{ type: "close", reason: "reload", handover: false }]);
     expect(hellos).toHaveLength(1);
+  });
+
+  it("sends every view once the provider answers, then each changed view on its own", async () => {
+    const { channel, messages } = openChannel();
+    const env: Env = { ...channel.env };
+    const bus = testBus();
+    const views = viewRegistry(bus);
+    let rows = ["write tests"];
+    const model = () => ({ title: "Tasks", rows: rows.map((left) => ({ left })) });
+    views.define({ id: "todo.widget", kind: "widget", title: "Tasks", model });
+    views.define({ id: "stash.widget", kind: "widget", title: "Stash", model: () => undefined });
+    const root = load(env, [], bus);
+    root.start("rpc", "root");
+    await vi.waitFor(() => expect(messages).toHaveLength(1));
+    expect(messages[0]).toEqual({
+      type: "views",
+      views: [
+        { id: "stash.widget", kind: "widget", title: "Stash", model: null },
+        { id: "todo.widget", kind: "widget", title: "Tasks", model: model() },
+      ],
+    });
+
+    rows = ["write tests", "ship"];
+    views.changed("todo.widget");
+    views.changed("todo.widget");
+    views.changed("stash.widget");
+    await vi.waitFor(() => expect(messages).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages.slice(1)).toEqual([
+      {
+        type: "view",
+        id: "todo.widget",
+        view: { id: "todo.widget", kind: "widget", title: "Tasks", model: model() },
+      },
+    ]);
+
+    // Nothing after the session ends.
+    root.shutdown("quit");
+    rows = [];
+    views.changed("todo.widget");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages).toHaveLength(2);
+  });
+
+  it("sends no views before the provider has answered", async () => {
+    const { channel, messages, refusals } = openChannel();
+    const env: Env = { ...channel.env, [CHANNEL_TOKEN_ENV]: "not-the-token" };
+    const bus = testBus();
+    viewRegistry(bus).define({
+      id: "todo.widget",
+      kind: "widget",
+      title: "Tasks",
+      model: () => ({ title: "Tasks", rows: [] }),
+    });
+    load(env, [], bus).start("rpc", "root");
+    await vi.waitFor(() => expect(refusals).toHaveLength(1));
+    expect(messages).toEqual([]);
   });
 
   it("stays dormant when Pi was not started with a channel", () => {

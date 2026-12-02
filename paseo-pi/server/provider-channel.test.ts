@@ -3,12 +3,16 @@ import { setImmediate as nextTick } from "node:timers/promises";
 import { PROVIDER_CAPABILITIES, type ProviderEvent } from "@getpaseo/plugin/server/provider";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 
+import { viewRegistry } from "pi-surface/views";
+
 import personalPiChannel, { type ChannelPiApi, type ChannelSessionContext } from "../pi/index.js";
+import { testBus } from "../pi/test-utils/bus.js";
 import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
 import type { Logger } from "./logger.js";
 import type { PiRuntime, PiStartSessionInput } from "./runtime.js";
 import { createPersonalPiProvider } from "./provider.js";
 import { FakePi } from "./test-utils/fake-pi.js";
+import { createViewStore, type ViewStore } from "./views.js";
 import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
 
 isolatePaseoHome();
@@ -30,9 +34,14 @@ function recordingLogger() {
 }
 
 /** A connection on `runtime`, and the `session.open` it was sent; nothing waits for the open. */
-async function sendOpen(runtime: PiRuntime, extensionPath: string | null) {
+async function sendOpen(runtime: PiRuntime, extensionPath: string | null, views?: ViewStore) {
   const { logger, lines } = recordingLogger();
-  const provider = createPersonalPiProvider({ runtime, logger, extensionPath });
+  const provider = createPersonalPiProvider({
+    runtime,
+    logger,
+    extensionPath,
+    ...(views ? { views } : {}),
+  });
   const connection = await provider.connect({ versions: [1], capabilities: PROVIDER_CAPABILITIES });
   onTestFinished(() => connection.close());
   const events: ProviderEvent[] = [];
@@ -59,9 +68,9 @@ async function sendOpen(runtime: PiRuntime, extensionPath: string | null) {
   return { connection, events, lines, until };
 }
 
-async function openSession(extensionPath: string | null) {
+async function openSession(extensionPath: string | null, views?: ViewStore) {
   const pi = new FakePi();
-  const opened = await sendOpen(pi, extensionPath);
+  const opened = await sendOpen(pi, extensionPath, views);
   await opened.until("session.ready");
   return { pi, ...opened, env: pi.recordedLaunches[0]?.env ?? {} };
 }
@@ -74,14 +83,17 @@ function socketOf(env: Record<string, string> | undefined): string {
 }
 
 /** The internal extension as Pi would run it for the session Paseo started, in RPC mode. */
-function runExtension(env: Record<string, string | undefined>) {
+function runExtension(env: Record<string, string | undefined>, bus = testBus()) {
   let start: ((event: { reason: "startup" }, ctx: ChannelSessionContext) => void) | undefined;
+  let shutdown: ((event: { reason: "quit" }) => void) | undefined;
   const pi = {
+    events: bus,
     on(event: string, handler: never) {
       if (event === "session_start") start = handler;
+      if (event === "session_shutdown") shutdown = handler;
     },
   } as ChannelPiApi;
-  personalPiChannel(pi, { env: { ...env } });
+  personalPiChannel(pi, { env: { ...env }, viewDelayMs: 10 });
   start?.(
     { reason: "startup" },
     {
@@ -93,6 +105,7 @@ function runExtension(env: Record<string, string | undefined>) {
       },
     },
   );
+  return { quit: () => shutdown?.({ reason: "quit" }) };
 }
 
 describe("the session's channel", () => {
@@ -106,7 +119,9 @@ describe("the session's channel", () => {
     runExtension(env);
     runExtension(env);
     await vi.waitFor(() =>
-      expect(lines.filter((line) => line.message?.startsWith("Pi channel"))).toEqual([
+      expect(
+        lines.filter((line) => line.level !== "debug" && line.message?.startsWith("Pi channel")),
+      ).toEqual([
         {
           level: "info",
           message: "Pi channel: hello",
@@ -151,6 +166,33 @@ describe("the session's channel", () => {
     expect(second).not.toBe(first);
     await vi.waitFor(() => expect(existsSync(first)).toBe(false));
     expect(existsSync(second)).toBe(true);
+  });
+
+  test("keeps the session's views by agent, as its extension sends them, until it closes", async () => {
+    const store = createViewStore();
+    const { connection, env } = await openSession("/plugin/pi/index.ts", store);
+    expect(store.list()).toEqual([{ sessionId: "session-1", agentId: "agent-1", views: [] }]);
+    const bus = testBus();
+    const views = viewRegistry(bus);
+    let text = "write tests";
+    const model = () => ({ title: "Tasks", rows: [{ left: text }] });
+    views.define({ id: "todo.widget", kind: "widget", title: "Tasks", model });
+    const extension = runExtension(env, bus);
+    const todo = () => ({ id: "todo.widget", kind: "widget", title: "Tasks", model: model() });
+    await vi.waitFor(() =>
+      expect(store.list({ agentId: "agent-1" })).toEqual([
+        { sessionId: "session-1", agentId: "agent-1", views: [todo()] },
+      ]),
+    );
+    text = "ship it";
+    views.changed("todo.widget");
+    await vi.waitFor(() => expect(store.get("session-1", "todo.widget")).toEqual(todo()));
+
+    // The connection's end leaves the session no views; its close forgets it.
+    extension.quit();
+    await vi.waitFor(() => expect(store.list()[0]?.views).toEqual([]));
+    await connection.send({ type: "session.close", requestId: "close-1", sessionId: "session-1" });
+    await vi.waitFor(() => expect(store.list()).toEqual([]));
   });
 
   test("starts Pi without a channel when there is no internal extension", async () => {

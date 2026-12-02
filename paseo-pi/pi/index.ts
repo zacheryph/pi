@@ -4,6 +4,8 @@
  * Pi runs: the terminal and other hosts never see it. It connects to the
  * provider's private channel (`shared/channel-protocol.ts`) for as long as the
  * session lasts: `hello` on `session_start`, `close` on `session_shutdown`.
+ * Once the provider has answered, it sends the session's pi-surface views over
+ * it, every view at once and then each changed view on its own (`views.ts`).
  *
  * Only the session Paseo started connects. Subagent children run in the same
  * process and may load this extension too: they run in print mode, not RPC,
@@ -13,6 +15,8 @@
  */
 import { connect, type Socket } from "node:net";
 
+import type { ActionBus } from "pi-surface/actions";
+
 import {
   CHANNEL_ENV,
   CHANNEL_PROTOCOL_VERSION,
@@ -21,9 +25,11 @@ import {
   lineReader,
   parseProviderMessage,
   type ExtensionHello,
+  type ExtensionMessage,
   type SessionEndReason,
   type SessionStartReason,
 } from "../shared/channel-protocol.js";
+import { sendViews, type ViewSender, type ViewTimers } from "./views.js";
 
 /** What this extension needs of a session's context: the part of Pi's `ExtensionContext` it reads. */
 export interface ChannelSessionContext {
@@ -37,6 +43,8 @@ export interface ChannelSessionContext {
 
 /** What this extension needs of Pi's `ExtensionAPI`. */
 export interface ChannelPiApi {
+  /** The session's bus, where pi-surface views live. */
+  events: ActionBus;
   on(
     event: "session_start",
     handler: (event: { reason: SessionStartReason }, ctx: ChannelSessionContext) => void,
@@ -55,6 +63,9 @@ export interface ChannelDependencies {
    * never stdout, which is Pi's RPC output.
    */
   warn?: (message: string) => void;
+  /** How long a view's announcements are coalesced. Default `VIEW_DELAY_MS` (250 ms). */
+  viewDelayMs?: number;
+  viewTimers?: ViewTimers;
 }
 
 interface Link {
@@ -68,11 +79,19 @@ function openLink(input: {
   address: string;
   hello: ExtensionHello;
   connect: (address: string) => Socket;
+  /** The provider accepted the connection: `send` writes to it until it ends. */
+  onAccepted(send: (message: ExtensionMessage) => void): void;
+  /** The connection ended, from either side. */
+  onEnded(): void;
 }): Link {
   const socket = input.connect(input.address);
   let next: string | undefined;
   // Pi's RPC output is stdout, so nothing here may print; a lost channel only loses the extras.
   socket.on("error", () => undefined);
+  socket.once("close", () => input.onEnded());
+  const send = (message: ExtensionMessage) => {
+    if (!socket.destroyed && socket.writable) socket.write(encodeMessage(message));
+  };
   // The channel never keeps Pi running on its own.
   socket.unref();
   const reader = lineReader({
@@ -84,7 +103,9 @@ function openLink(input: {
         socket.destroy();
         return;
       }
+      const first = next === undefined;
       next = message.next;
+      if (first) input.onAccepted(send);
     },
   });
   socket.on("data", (chunk: Buffer) => reader.push(chunk));
@@ -93,6 +114,7 @@ function openLink(input: {
     address: input.address,
     next: () => next,
     close(reason, handover) {
+      input.onEnded();
       if (socket.destroyed) return;
       socket.end(
         encodeMessage({ type: "close", reason, ...(handover === undefined ? {} : { handover }) }),
@@ -123,9 +145,33 @@ export default function personalPiChannel(
     if (!address || !token) return;
     link?.close("reload");
     const file = ctx.sessionManager.getSessionFile();
+    const bus = pi.events;
+    // This connection's own: a later connection's views never stop with this one.
+    let ended = false;
+    let views: ViewSender | undefined;
     link = openLink({
       address,
       connect: dial,
+      onAccepted: (send) => {
+        if (ended) return;
+        try {
+          views = sendViews({
+            bus,
+            send,
+            ...(dependencies.viewDelayMs === undefined
+              ? {}
+              : { delayMs: dependencies.viewDelayMs }),
+            ...(dependencies.viewTimers ? { timers: dependencies.viewTimers } : {}),
+          });
+        } catch (error) {
+          warn(`Personal Pi: could not read the session's views: ${String(error)}`);
+        }
+      },
+      onEnded: () => {
+        if (ended) return;
+        ended = true;
+        views?.dispose();
+      },
       hello: {
         type: "hello",
         version: CHANNEL_PROTOCOL_VERSION,

@@ -60,6 +60,7 @@ describe("parsing", () => {
       { type: "view", id: "todo.widget", view },
       { type: "view", id: "todo.widget", view: null },
       { type: "views", views: [view] },
+      { type: "views", views: [{ ...view, error: "Too large to send" }] },
       { type: "action.result", requestId: "r", ok: true, result: 1 },
       { type: "action.result", requestId: "r", ok: false, error: "no" },
       { type: "form", form: null },
@@ -81,6 +82,11 @@ describe("parsing", () => {
       line({ type: "close", reason: "new", handover: "yes" }),
       line({ type: "action", requestId: "r", action: "a.b" }),
       line({ type: "view", id: "x", view: { id: "x" } }),
+      line({ type: "view", id: "x", view: { id: "y", kind: "widget", title: "", model: null } }),
+      line({
+        type: "views",
+        views: [{ id: "x", kind: "widget", title: "", model: null, error: 1 }],
+      }),
     ]) {
       expect(parseExtensionMessage(bad)).toBeUndefined();
     }

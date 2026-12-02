@@ -18,7 +18,7 @@ export const HOST_PLUGINS = Object.freeze([
   { dir: "bb-plugin", host: "bb", reaches: ["pi-surface"] },
   { dir: "bb-ideas", host: "bb", reaches: [] },
   { dir: "bb-personal-pi", host: "bb", reaches: [] },
-  { dir: "paseo-pi", host: "paseo", reaches: [] },
+  { dir: "paseo-pi", host: "paseo", reaches: ["pi-surface"] },
 ]);
 
 /**

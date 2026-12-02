@@ -34,7 +34,13 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   `agents.providers.personal-pi.command` of Paseo's `config.json`. Paseo
   compiles the plugin itself: it has no build step and no runtime
   dependencies beyond what Paseo supplies (`@getpaseo/plugin`, zod). Pi loads
-  `pi/index.ts` from this checkout, so install the plugin from its directory.
+  `pi/index.ts` from this checkout, so install the plugin from its directory:
+  it imports [pi-surface](../packages/pi-surface/README.md), the one
+  repository package the plugin reaches, from the checkout's `node_modules`.
+- **What a client calls:** plugin RPC `views.list` and the subscription
+  `views.watch` give every Personal Pi session's pi-surface views (todos,
+  subagents, stash, Git, attention, counts), live; see
+  [Views](#views) below.
 
 **A plugin reload stops every Personal Pi session.** Reinstalling, updating or
 reloading the plugin (`paseo plugin reload personal-pi`) ends its process, and
@@ -175,12 +181,16 @@ sequenceDiagram
   closure; nothing goes on `globalThis`.
 - **The protocol** is line-delimited JSON, versioned
   (`CHANNEL_PROTOCOL_VERSION`), one message per line of at most 8 MiB. Beside
-  `hello` and `close`, it defines the messages the next steps use: `view` and
-  `views` (pi-surface views, extension → provider), `action` and `form.answer`
-  (provider → extension) and their `action.result`, and `form`.
+  `hello` and `close`, it carries `view` and `views` (pi-surface views,
+  extension → provider; see [Views](#views)), and defines the messages the
+  next steps use: `action` and `form.answer` (provider → extension) and their
+  `action.result`, and `form`.
 - **Logs:** `paseo plugin logs personal-pi` shows `Pi channel: hello` and
-  `Pi channel: closed` for each session, and `refused a connection` for a bad
-  token.
+  `Pi channel: closed` for each session, `refused a connection` for a bad
+  token, and `a view has no model` for a view that failed or was too large.
+  With `PERSONAL_PI_DEBUG=1` in the daemon's environment it also shows each
+  `Pi channel: views` and `Pi channel: view` message, with its view id and
+  size.
 
 **How the provider finds `pi/index.ts`.** Paseo evaluates the compiled server
 bundle from a string, so it has no `__dirname` or `import.meta.url`, and the
@@ -193,6 +203,56 @@ directory, so this is the directory Paseo runs the plugin from
 the plugin's log and starts Pi without the extension. Loading the extension
 from the bundle's `pi.extensions` instead would put a Paseo-only file in every
 Pi; a setting or launch variable would have to be kept in step by hand.
+
+### Views
+
+The extension sends the session's [pi-surface](../packages/pi-surface/README.md)
+views to the provider one view at a time (`pi/views.ts`), reading them with
+`listViews`, `readView` and `onViewChanged` on Pi's bus, the same bus the
+bundle's extensions publish on:
+
+```mermaid
+sequenceDiagram
+  participant B as Bundle extensions (pi.events)
+  participant X as pi/index.ts
+  participant P as Provider (server/views.ts)
+  participant C as A Paseo client
+  P->>X: hello {next}
+  X->>P: views [every view]
+  C->>P: views.watch {agentId}
+  P->>C: views (what the session holds now)
+  B-->>X: view changed: todo.widget (×4 in one burst)
+  Note over X: 250 ms after the first: read once, send if it differs
+  X->>P: view todo.widget
+  P->>C: view todo.widget
+```
+
+- **On connect**, once the provider's `hello` arrived, every view goes in one
+  `views` message (as many as fit a line; any others follow as `view`
+  messages). It replaces whatever the provider held for the session.
+- **On change**, each view is coalesced on its own: the announcements it
+  makes within 250 ms of its first become one read, and a `view` message only
+  when what it shows differs from what was sent last (the extension keeps a
+  digest per view). A view that announces without changing costs one read and
+  no message; a removed view is sent as `view: null`.
+- **Entries** are `{ id, kind, title, model }`, with `model: null` while a
+  view shows nothing. A view whose model throws, is malformed or is over
+  pi-surface's `MAX_VIEW_BYTES` (256 KiB) of JSON travels as
+  `{ …, model: null, error }`, and the plugin logs it. A view of a kind this
+  copy of pi-surface does not know is left out.
+- **The provider** keeps the latest entry of every view per session, in
+  memory, with Paseo's agent id (`PASEO_AGENT_ID`): `views` replaces a
+  session's views, `view` one of them, the end of the session's current
+  connection empties them until its successor sends `views`, and the session's
+  close forgets them. One store serves every connection and the RPC.
+
+The plugin RPC (contracts in `shared/views-rpc.ts`), both taking an optional
+`{ agentId?, sessionId? }` filter:
+
+| Name          | Kind         | Answers                                                                                                                                                                                   |
+| ------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `views.list`  | RPC          | `{ sessions: [{ sessionId, agentId, views }] }`, views by id                                                                                                                              |
+| `views.watch` | subscription | first `{ type: "views", sessionId, agentId, views }` per session, then `views` (replaced), `{ type: "view", sessionId, agentId, id, view }` (`null`: removed) and `{ type: "closed", … }` |
 
 ## Tests
 
@@ -209,10 +269,15 @@ interrupt, commands), usage and metrics, failures, persistence and replay. The
 channel has its own tests: `shared/channel-protocol.test.ts` (messages and line
 framing), `server/channel.test.ts` (tokens, refusals, successors, close),
 `pi/index.test.ts` (the extension: one connection, no child, hand-over on
-reload) and `server/provider-channel.test.ts` (a session's launch carries its
-channel, which closes with the session or a failed open). The bundle scenario
-`test/scenarios/paseo-channel.test.ts` runs the extension with real subagents
-and checks that only the root session connects. The other tests are Paseo's own
+reload, views once answered) and `server/provider-channel.test.ts` (a
+session's launch carries its channel, which closes with the session or a
+failed open, and its views reach the store). Views have `pi/views.test.ts`
+(every view on connect, coalescing per view, unchanged and removed views,
+errors and limits) and `server/views.test.ts` (the store, the channel's
+views and the RPC). The bundle scenarios `test/scenarios/paseo-channel.test.ts`
+and `paseo-views.test.ts` run the extension with the real bundle: only the root
+session connects, and changing one todo, then one stash entry, sends one
+message per view that changed and none for the other producer's. The other tests are Paseo's own
 tests of the core, kept with it. To see it in a real Paseo, use the
 `paseo-screenshot` skill:
 

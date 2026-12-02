@@ -35,6 +35,7 @@ import { toDiagnosticErrorMessage } from "./diagnostics.js";
 import { SessionEventMapper, toJson, toProviderModel } from "./events.js";
 import { consoleLogger, type Logger } from "./logger.js";
 import type { PiRuntime } from "./runtime.js";
+import { channelViews, createViewStore, type ViewStore } from "./views.js";
 
 export const PROVIDER_ID = "personal-pi";
 export const PROVIDER_LABEL = "Personal Pi";
@@ -85,11 +86,17 @@ export interface PersonalPiProviderOptions {
    * found through Paseo's config (`extension-path.ts`).
    */
   extensionPath?: string | null;
+  /**
+   * Where each session's pi-surface views go, as its channel sends them; the plugin's RPC reads
+   * the same store. Default: a store of this provider's own.
+   */
+  views?: ViewStore;
 }
 
 export function createPersonalPiProvider(
   options: PersonalPiProviderOptions = {},
 ): ProviderRegistration {
+  const views = options.views ?? createViewStore();
   return {
     id: PROVIDER_ID,
     label: PROVIDER_LABEL,
@@ -106,6 +113,7 @@ export function createPersonalPiProvider(
         launch: request.launch,
         logger,
         runtime: options.runtime,
+        views,
         extensionPath:
           options.extensionPath === undefined ? findExtension(logger) : options.extensionPath,
       });
@@ -125,9 +133,10 @@ function createConnection(input: {
   launch: ProviderLaunch | undefined;
   logger: Logger;
   runtime: PiRuntime | undefined;
+  views: ViewStore;
   extensionPath: string | null;
 }): ProviderConnection {
-  const { capabilities, logger, extensionPath } = input;
+  const { capabilities, logger, extensionPath, views } = input;
   const launchArgv = (launch: ProviderLaunch): [string, ...string[]] => {
     const argv: [string, ...string[]] = [launch.command, ...launch.args];
     return extensionPath ? withExtension(argv, extensionPath) : argv;
@@ -151,18 +160,35 @@ function createConnection(input: {
   let closing = false;
   // Each session's private channel to the internal extension (`channel.ts`).
   const channels = new Map<string, PiChannel>();
-  /** Close the session's channel, or only `which` when given and still the session's. */
+  /**
+   * Close the session's channel, or only `which` when given and still the session's, and forget
+   * the session's views with it.
+   */
   const closeChannel = (sessionId: string, which?: PiChannel) => {
     const channel = which ?? channels.get(sessionId);
-    channel?.close();
-    if (channels.get(sessionId) === channel) channels.delete(sessionId);
+    if (!channel) return;
+    channel.close();
+    if (channels.get(sessionId) !== channel) return;
+    channels.delete(sessionId);
+    views.close(sessionId);
   };
-  const openChannel = (sessionId: string): Record<string, string> => {
+  const openChannel = (sessionId: string, agentId: string | null): Record<string, string> => {
     if (!extensionPath) return {};
     // One channel per session: an earlier one for the same id never outlives its replacement.
     closeChannel(sessionId);
-    const channel = openSessionChannel(sessionId, logger);
+    const viewsOf = channelViews({ store: views, sessionId, logger });
+    // Only the session's current channel speaks for it.
+    const current = () => channels.get(sessionId) === channel;
+    const channel: PiChannel = openSessionChannel(sessionId, logger, {
+      onMessage: (message) => {
+        if (current()) viewsOf.message(message);
+      },
+      onClose: () => {
+        if (current()) viewsOf.ended();
+      },
+    });
     channels.set(sessionId, channel);
+    views.open(sessionId, agentId);
     return channel.env;
   };
   let closed = false;
@@ -184,7 +210,7 @@ function createConnection(input: {
   async function openSession(request: Extract<ProviderInput, { type: "session.open" }>) {
     const { sessionId, config } = request;
     const data = request.persistence ? readPersistence(request.persistence) : null;
-    const channelEnv = openChannel(sessionId);
+    const channelEnv = openChannel(sessionId, config.env.PASEO_AGENT_ID || null);
     const session = data
       ? await client.resumeSession(
           persistenceHandle(data),

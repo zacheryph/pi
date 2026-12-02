@@ -60,22 +60,41 @@ export interface ProviderHello {
   next: string;
 }
 
-/** One pi-surface view: its definition and current model (`null` while it shows nothing). */
+/**
+ * The largest view model, as UTF-8 JSON, either side passes on: pi-surface's `MAX_VIEW_BYTES`
+ * (`pi/index.test.ts` keeps the two equal). A larger model travels as an `error` entry.
+ */
+export const MAX_CHANNEL_VIEW_BYTES = 256 * 1024;
+/** The longest `error` a view entry carries, in UTF-16 units. */
+export const MAX_VIEW_ERROR_LENGTH = 500;
+
+/**
+ * One pi-surface view: its definition and current model (`null` while it shows nothing). A view
+ * whose model could not be read or sent carries `error` instead, with `model: null`.
+ */
 export interface ChannelView {
   id: string;
   kind: string;
   title: string;
   model: JsonValue;
+  error?: string;
 }
 
-/** Extension → provider: one view changed (`view: null` when it was removed). */
+/**
+ * Extension → provider: one view changed (`view: null` when it was removed). Sent once per view
+ * for each burst of announcements, and only when the view's entry changed.
+ */
 export interface ViewMessage {
   type: "view";
   id: string;
   view: ChannelView | null;
 }
 
-/** Extension → provider: every view the session defines, on connect. */
+/**
+ * Extension → provider: every view the session defines, once the provider has accepted the
+ * connection. It replaces whatever the provider held for the session; views that did not fit
+ * one line follow at once as `view` messages.
+ */
 export interface ViewsMessage {
   type: "views";
   views: ChannelView[];
@@ -154,7 +173,8 @@ const isView = (value: unknown): value is ChannelView =>
   isText(value.id) &&
   isText(value.kind) &&
   typeof value.title === "string" &&
-  "model" in value;
+  "model" in value &&
+  (value.error === undefined || isText(value.error));
 
 function parse(line: string): Fields | undefined {
   try {
@@ -182,7 +202,7 @@ export function parseExtensionMessage(line: string): ExtensionMessage | undefine
         ? (m as unknown as ExtensionHello)
         : undefined;
     case "view":
-      return isText(m.id) && (m.view === null || isView(m.view))
+      return isText(m.id) && (m.view === null || (isView(m.view) && m.view.id === m.id))
         ? (m as unknown as ViewMessage)
         : undefined;
     case "views":

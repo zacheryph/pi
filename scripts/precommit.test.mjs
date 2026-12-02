@@ -62,7 +62,7 @@ void test("bb-plugin changes run bb-plugin's own checks, not workspace tests", (
   ]);
 });
 
-void test("a pi-surface change tests every workspace and bb-plugin", () => {
+void test("a pi-surface change tests every workspace and the plugins that reach it", () => {
   assert.deepEqual(labels(["packages/pi-surface/src/session.ts"]), [
     "npm run check",
     "script tests",
@@ -71,6 +71,8 @@ void test("a pi-surface change tests every workspace and bb-plugin", () => {
     "npm run verify:bundle",
     "bb-plugin: npm run typecheck",
     "bb-plugin: npm test",
+    "paseo-pi: npm run typecheck",
+    "paseo-pi: npm test",
   ]);
 });
 
