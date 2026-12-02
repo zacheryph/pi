@@ -7,6 +7,7 @@ import {
   CHANNEL_ENV,
   CHANNEL_TOKEN_ENV,
   parseProviderMessage,
+  type CloseMessage,
   type ExtensionHello,
   type ExtensionMessage,
   type SessionEndReason,
@@ -23,12 +24,22 @@ function open(options?: PiChannelOptions) {
   const hellos: ExtensionHello[] = [];
   const messages: ExtensionMessage[] = [];
   const closes: Array<SessionEndReason | "lost"> = [];
+  const closeMessages: Array<CloseMessage | undefined> = [];
   const refusals: string[] = [];
+  /** Hellos and closes in the order the channel reported them. */
+  const timeline: string[] = [];
   const channel = new PiChannel(
     {
-      onHello: (hello) => hellos.push(hello),
+      onHello: (hello) => {
+        hellos.push(hello);
+        timeline.push(`hello:${hello.reason}`);
+      },
       onMessage: (message) => messages.push(message),
-      onClose: (reason) => closes.push(reason),
+      onClose: (reason, close) => {
+        closes.push(reason);
+        closeMessages.push(close);
+        timeline.push(`close:${reason}`);
+      },
       onRefused: (why) => refusals.push(why),
     },
     options,
@@ -36,7 +47,7 @@ function open(options?: PiChannelOptions) {
   channels.push(channel);
   const address = channel.env[CHANNEL_ENV]!;
   const token = channel.env[CHANNEL_TOKEN_ENV]!;
-  return { channel, address, token, hellos, messages, closes, refusals };
+  return { channel, address, token, hellos, messages, closes, closeMessages, refusals, timeline };
 }
 
 /** The provider's hello in what a connection received. */
@@ -102,8 +113,20 @@ describe("PiChannel", () => {
     expect(refusals).toEqual(["its token is wrong or already used"]);
   });
 
-  it("replaces a connection whose successor arrives before its close", async () => {
-    const { channel, address, token, hellos, closes } = open();
+  it("reports a close at once, before the socket ends, with what the extension said", async () => {
+    const { channel, address, token, closes, closeMessages } = open();
+    const first = dial(address, helloWith(token));
+    await vi.waitFor(() => expect(channel.connected).toBe(true));
+    first.send({ type: "close", reason: "reload", handover: false });
+    await vi.waitFor(() => expect(closes).toEqual(["reload"]));
+    expect(closeMessages).toEqual([{ type: "close", reason: "reload", handover: false }]);
+    expect(channel.connected).toBe(false);
+    await first.closed;
+    expect(closes).toEqual(["reload"]);
+  });
+
+  it("never reports a close after the hello of the successor that replaced it", async () => {
+    const { channel, address, token, hellos, timeline } = open();
     const first = dial(address, helloWith(token));
     await vi.waitFor(() => expect(first.received()).not.toBe(""));
     // Pi ends one copy and starts the next at once: which line the provider reads first varies.
@@ -111,22 +134,30 @@ describe("PiChannel", () => {
     const second = dial(address, helloWith(welcome(first.received()).next, { reason: "new" }));
     await first.closed;
     await vi.waitFor(() => expect(second.received()).not.toBe(""));
-    await vi.waitFor(() => expect(closes).toEqual(["new"]));
     expect(hellos.map((hello) => hello.reason)).toEqual(["startup", "new"]);
+    // Either the close came first, or the successor replaced the first copy and its end goes unreported.
+    expect([
+      ["hello:startup", "close:new", "hello:new"],
+      ["hello:startup", "hello:new"],
+    ]).toContainEqual(timeline);
     expect(channel.connected).toBe(true);
   });
 
-  it("ends a replaced connection that never said close, and ignores what it sends", async () => {
+  it("ends a replaced connection without reporting it, and ignores what it sends", async () => {
     const { channel, address, token, messages, closes } = open();
     const first = dial(address, helloWith(token));
     await vi.waitFor(() => expect(first.received()).not.toBe(""));
     const second = dial(address, helloWith(welcome(first.received()).next));
     await vi.waitFor(() => expect(second.received()).not.toBe(""));
     first.send({ type: "views", views: [] });
+    first.send({ type: "close", reason: "new" });
     await first.closed;
-    await vi.waitFor(() => expect(closes).toEqual(["lost"]));
     expect(messages).toEqual([]);
+    expect(closes).toEqual([]);
     expect(channel.connected).toBe(true);
+    // The successor's own end is reported.
+    second.socket.destroy();
+    await vi.waitFor(() => expect(closes).toEqual(["lost"]));
   });
 
   it("refuses a first line that is not a hello, or another protocol version", async () => {

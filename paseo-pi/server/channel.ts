@@ -21,6 +21,7 @@ import {
   encodeMessage,
   lineReader,
   parseExtensionMessage,
+  type CloseMessage,
   type ExtensionHello,
   type ExtensionMessage,
   type ProviderMessage,
@@ -38,8 +39,12 @@ export interface PiChannelHandlers {
   onHello(hello: ExtensionHello): void;
   /** Any later message on the current connection but `close`. */
   onMessage?(message: ExtensionMessage): void;
-  /** The current connection ended: with the extension's `close`, or `lost` without one. */
-  onClose?(reason: SessionEndReason | "lost"): void;
+  /**
+   * The current connection ended: with the extension's `close`, or `lost` without one. A
+   * connection a successor replaced before it ended is not the current one, so its end is not
+   * reported: the successor's `onHello` came first and the channel is live again.
+   */
+  onClose?(reason: SessionEndReason | "lost", close?: CloseMessage): void;
   /** A connection was turned away before or at its `hello`. */
   onRefused?(why: string): void;
 }
@@ -126,7 +131,6 @@ export class PiChannel {
     }
     this.pending.add(socket);
     let state: "hello" | "live" | "closing" | "done" = "hello";
-    let closeReason: SessionEndReason | undefined;
     const refuse = (why: string) => {
       state = "done";
       socket.destroy();
@@ -140,10 +144,11 @@ export class PiChannel {
     socket.once("close", () => {
       clearTimeout(timer);
       this.pending.delete(socket);
-      const wasLive = state === "live" || state === "closing";
       state = "done";
-      if (this.current === socket) this.current = null;
-      if (wasLive && !this.closed) this.handlers.onClose?.(closeReason ?? "lost");
+      // Still current: it ended without a `close` and no successor has taken over.
+      if (this.current !== socket) return;
+      this.current = null;
+      if (!this.closed) this.handlers.onClose?.("lost");
     });
     const reader = lineReader({
       maxBytes: this.options.maxLineBytes,
@@ -168,8 +173,11 @@ export class PiChannel {
         if (!message || message.type === "hello") return;
         if (message.type === "close") {
           state = "closing";
-          closeReason = message.reason;
           socket.end();
+          // The extension has ended: the channel is free for its successor from this line on.
+          if (this.current !== socket) return;
+          this.current = null;
+          this.handlers.onClose?.(message.reason, message);
           return;
         }
         // A replaced connection is a copy of the extension Pi has already ended.
@@ -191,8 +199,8 @@ export class PiChannel {
     const next = newToken();
     this.token = Buffer.from(next);
     this.pending.delete(socket);
-    // A successor that arrives before its predecessor's close replaces it. Ending (not
-    // destroying) the predecessor still reads the close it may have sent.
+    // A successor that arrives before its predecessor's close replaces it, and the
+    // predecessor's end goes unreported: the channel is live again with the successor.
     const previous = this.current;
     this.current = socket;
     previous?.end();
@@ -218,7 +226,14 @@ export function openSessionChannel(
           },
           "Pi channel: hello",
         ),
-      onClose: (reason) => logger.info({ sessionId, reason }, "Pi channel: closed"),
+      onClose: (reason, close) => {
+        logger.info({ sessionId, reason }, "Pi channel: closed");
+        if (close?.handover === false)
+          logger.warn(
+            { sessionId, reason },
+            "Pi channel: Pi switched sessions before the provider's hello arrived; the session that follows has no channel",
+          );
+      },
       onRefused: (why) => logger.warn({ sessionId, why }, "Pi channel: refused a connection"),
     },
     options,

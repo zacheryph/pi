@@ -151,15 +151,19 @@ function createConnection(input: {
   let closing = false;
   // Each session's private channel to the internal extension (`channel.ts`).
   const channels = new Map<string, PiChannel>();
+  /** Close the session's channel, or only `which` when given and still the session's. */
+  const closeChannel = (sessionId: string, which?: PiChannel) => {
+    const channel = which ?? channels.get(sessionId);
+    channel?.close();
+    if (channels.get(sessionId) === channel) channels.delete(sessionId);
+  };
   const openChannel = (sessionId: string): Record<string, string> => {
     if (!extensionPath) return {};
+    // One channel per session: an earlier one for the same id never outlives its replacement.
+    closeChannel(sessionId);
     const channel = openSessionChannel(sessionId, logger);
     channels.set(sessionId, channel);
     return channel.env;
-  };
-  const closeChannel = (sessionId: string) => {
-    channels.get(sessionId)?.close();
-    channels.delete(sessionId);
   };
   let closed = false;
 
@@ -342,11 +346,13 @@ function createConnection(input: {
     const open = sessions.get(sessionId);
     if (!open) return;
     sessions.delete(sessionId);
+    // The channel this session had: an open for the same id may start while Pi stops.
+    const channel = channels.get(sessionId);
     open.unsubscribe();
     try {
       await open.session.close();
     } finally {
-      closeChannel(sessionId);
+      if (channel) closeChannel(sessionId, channel);
     }
     emit({ type: "session.closed", sessionId });
   }

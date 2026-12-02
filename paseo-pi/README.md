@@ -161,7 +161,13 @@ sequenceDiagram
   and logged. The provider's `hello` carries the next one: a reload, `/new`,
   `/resume` or a fork ends the extension and starts a new copy of it in the
   same Pi process, and the old copy leaves that token in the environment for
-  the new one, which connects with it and takes it out again.
+  the new one, which connects with it and takes it out again. Should Pi switch
+  before the provider's `hello` arrives, the old copy has no token to leave:
+  its `close` says so (`handover: false`), and both sides warn, the provider
+  in the plugin's log and the extension on Pi's stderr.
+- **A connection ends** when the extension's `close` arrives, or when its
+  socket closes without one (`lost`). A copy that a successor replaced before
+  its `close` was read ends unreported: the successor's `hello` came first.
 - **Only the session Paseo started connects.** Subagent children run in the
   same process and don't load `--extension` paths at all. Even when one loads
   the extension (from settings), it runs in print mode, not RPC, and the token

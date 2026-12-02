@@ -50,13 +50,18 @@ export interface ChannelDependencies {
   /** Opens the socket. Default `node:net`'s `connect`. */
   connect?: (address: string) => Socket;
   pid?: number;
+  /**
+   * Where a warning goes. Default: Pi's stderr, which the provider keeps for its diagnostics;
+   * never stdout, which is Pi's RPC output.
+   */
+  warn?: (message: string) => void;
 }
 
 interface Link {
   readonly address: string;
   /** The token the provider handed this connection for its successor, once it answered. */
   next(): string | undefined;
-  close(reason: SessionEndReason): void;
+  close(reason: SessionEndReason, handover?: boolean): void;
 }
 
 function openLink(input: {
@@ -87,8 +92,11 @@ function openLink(input: {
   return {
     address: input.address,
     next: () => next,
-    close(reason) {
-      if (!socket.destroyed) socket.end(encodeMessage({ type: "close", reason }));
+    close(reason, handover) {
+      if (socket.destroyed) return;
+      socket.end(
+        encodeMessage({ type: "close", reason, ...(handover === undefined ? {} : { handover }) }),
+      );
     },
   };
 }
@@ -99,6 +107,8 @@ export default function personalPiChannel(
 ): void {
   const env = dependencies.env ?? process.env;
   const dial = dependencies.connect ?? ((address: string) => connect(address));
+  const warn =
+    dependencies.warn ?? ((message: string) => void process.stderr.write(`${message}\n`));
   let link: Link | undefined;
 
   pi.on("session_start", (event, ctx) => {
@@ -135,13 +145,21 @@ export default function personalPiChannel(
     const ending = link;
     link = undefined;
     if (!ending) return;
-    ending.close(event.reason);
+    if (event.reason === "quit") {
+      ending.close(event.reason);
+      return;
+    }
     // A reload, `/new`, `/resume` or a fork starts a new copy of this extension in this
     // process at once: leave it the provider's next token, which it takes on its start.
     const next = ending.next();
-    if (event.reason !== "quit" && next) {
+    ending.close(event.reason, Boolean(next));
+    if (next) {
       env[CHANNEL_ENV] = ending.address;
       env[CHANNEL_TOKEN_ENV] = next;
+    } else {
+      warn(
+        `Personal Pi: the session ended (${event.reason}) before the provider's hello arrived; the session that follows has no channel.`,
+      );
     }
   });
 }

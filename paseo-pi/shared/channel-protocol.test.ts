@@ -64,6 +64,7 @@ describe("parsing", () => {
       { type: "action.result", requestId: "r", ok: false, error: "no" },
       { type: "form", form: null },
       { type: "close", reason: "quit" },
+      { type: "close", reason: "reload", handover: false },
     ]) {
       expect(parseExtensionMessage(line(message))).toEqual(message);
     }
@@ -77,6 +78,7 @@ describe("parsing", () => {
       line({ ...hello, reason: "later" }),
       line({ ...hello, session: { id: "s" } }),
       line({ type: "close", reason: "bored" }),
+      line({ type: "close", reason: "new", handover: "yes" }),
       line({ type: "action", requestId: "r", action: "a.b" }),
       line({ type: "view", id: "x", view: { id: "x" } }),
     ]) {

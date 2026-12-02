@@ -116,6 +116,12 @@ export interface FormAnswerMessage {
 export interface CloseMessage {
   type: "close";
   reason: SessionEndReason;
+  /**
+   * For any reason but `quit`: whether this copy left the provider's next token for the copy
+   * that follows it in the same Pi process. False when Pi ended the session before the
+   * provider's `hello` arrived, so the session that follows has no channel.
+   */
+  handover?: boolean;
 }
 
 /** What the extension sends. */
@@ -190,7 +196,10 @@ export function parseExtensionMessage(line: string): ExtensionMessage | undefine
     case "form":
       return "form" in m ? (m as unknown as FormMessage) : undefined;
     case "close":
-      return END_REASONS.includes(m.reason as string) ? (m as unknown as CloseMessage) : undefined;
+      return END_REASONS.includes(m.reason as string) &&
+        (m.handover === undefined || typeof m.handover === "boolean")
+        ? (m as unknown as CloseMessage)
+        : undefined;
     default:
       return undefined;
   }

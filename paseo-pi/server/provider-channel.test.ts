@@ -129,6 +129,30 @@ describe("the session's channel", () => {
     await vi.waitFor(() => expect(existsSync(address!)).toBe(false));
   });
 
+  test("a session opened again while its Pi stops gets a channel of its own, which stays", async () => {
+    const pi = new FakePi();
+    const { connection, until, events } = await sendOpen(pi, "/plugin/pi/index.ts");
+    await until("session.ready");
+    const first = socketOf(pi.recordedLaunches[0]?.env);
+    // Paseo may open the id again while the first Pi is still stopping.
+    await connection.send({ type: "session.close", requestId: "close-1", sessionId: "session-1" });
+    await connection.send({
+      type: "session.open",
+      requestId: "open-2",
+      sessionId: "session-1",
+      config: { cwd: "/work", env: {}, mcpServers: {}, settings: {}, persist: true },
+      history: "skip",
+    });
+    await vi.waitFor(() =>
+      expect(events.filter((event) => event.type === "session.ready")).toHaveLength(2),
+    );
+    await vi.waitFor(() => expect(events.map((event) => event.type)).toContain("session.closed"));
+    const second = socketOf(pi.recordedLaunches[1]?.env);
+    expect(second).not.toBe(first);
+    await vi.waitFor(() => expect(existsSync(first)).toBe(false));
+    expect(existsSync(second)).toBe(true);
+  });
+
   test("starts Pi without a channel when there is no internal extension", async () => {
     const { env } = await openSession(null);
     expect(env[CHANNEL_ENV]).toBeUndefined();

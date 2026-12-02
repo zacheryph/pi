@@ -6,6 +6,7 @@ import { dial, helloWith } from "../server/test-utils/channel-client.js";
 import {
   CHANNEL_ENV,
   CHANNEL_TOKEN_ENV,
+  type CloseMessage,
   type ExtensionHello,
   type SessionEndReason,
   type SessionStartReason,
@@ -20,20 +21,24 @@ afterEach(() => {
 function openChannel() {
   const hellos: ExtensionHello[] = [];
   const closes: Array<SessionEndReason | "lost"> = [];
+  const closeMessages: Array<CloseMessage | undefined> = [];
   const refusals: string[] = [];
   const channel = new PiChannel({
     onHello: (hello) => hellos.push(hello),
-    onClose: (reason) => closes.push(reason),
+    onClose: (reason, close) => {
+      closes.push(reason);
+      closeMessages.push(close);
+    },
     onRefused: (why) => refusals.push(why),
   });
   channels.push(channel);
-  return { channel, hellos, closes, refusals };
+  return { channel, hellos, closes, closeMessages, refusals };
 }
 
 type Env = Record<string, string | undefined>;
 
 /** One copy of the extension, as Pi loads it for one session, on the process environment `env`. */
-function load(env: Env) {
+function load(env: Env, warnings: string[] = []) {
   const starts: Array<(event: { reason: SessionStartReason }, ctx: ChannelSessionContext) => void> =
     [];
   const shutdowns: Array<(event: { reason: SessionEndReason }) => void> = [];
@@ -47,6 +52,7 @@ function load(env: Env) {
   personalPiChannel(pi, {
     env,
     pid: 7,
+    warn: (message) => warnings.push(message),
     connect: (address) => {
       const socket = connect(address);
       socket.on("data", () => (answered += 1));
@@ -132,13 +138,32 @@ describe("the internal extension", () => {
     await vi.waitFor(() =>
       expect(hellos.map((hello) => hello.reason)).toEqual(["startup", "reload"]),
     );
-    expect(closes).toEqual(["reload"]);
+    // The close is reported unless the successor's hello was read first and replaced it.
+    expect([[], ["reload"]]).toContainEqual(closes);
     expect(env).toEqual({});
 
     // Neither token works a second time.
     await dial(channel.env[CHANNEL_ENV]!, helloWith(first)).closed;
     expect(refusals).toEqual(["its token is wrong or already used"]);
     expect(channel.connected).toBe(true);
+  });
+
+  it("says so, on both sides, when Pi switches sessions before the provider's hello arrived", async () => {
+    const { channel, hellos, closes, closeMessages } = openChannel();
+    const env: Env = { ...channel.env };
+    const warnings: string[] = [];
+    const before = load(env, warnings);
+    before.start("rpc", "root");
+    // Pi reloads at once: the provider has not answered yet.
+    before.shutdown("reload");
+    expect(before.answered()).toBe(false);
+    expect(env).toEqual({});
+    expect(warnings).toEqual([
+      "Personal Pi: the session ended (reload) before the provider's hello arrived; the session that follows has no channel.",
+    ]);
+    await vi.waitFor(() => expect(closes).toEqual(["reload"]));
+    expect(closeMessages).toEqual([{ type: "close", reason: "reload", handover: false }]);
+    expect(hellos).toHaveLength(1);
   });
 
   it("stays dormant when Pi was not started with a channel", () => {
