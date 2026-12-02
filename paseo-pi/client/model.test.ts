@@ -1,0 +1,204 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyViewsEvent,
+  detailArgs,
+  detailBlocks,
+  emptyText,
+  explorerStatus,
+  explorerTabs,
+  firstLineNumber,
+  initialTab,
+  itemDetail,
+  lineText,
+  NO_VIEWS,
+  tabItems,
+  titleText,
+  toneColor,
+  viewRows,
+  type ExplorerModel,
+  type PanelView,
+} from "./model.js";
+
+const todos: ExplorerModel = {
+  title: "Todos",
+  noun: ["task", "tasks"],
+  items: [
+    { id: "a", label: "a: First", badge: { text: "done", tone: "success" } },
+    { id: "b", label: [{ text: "b", tone: "accent" }, ": Second"] },
+    { id: "c", label: "c: Third", marked: true },
+  ],
+  tabs: [
+    { label: "All", ids: ["a", "b", "c"] },
+    { label: "Recent", ids: ["c", "gone", "a"], emptyText: "Nothing recent" },
+    { label: "None", ids: [] },
+  ],
+  initialTab: 1,
+  marker: { label: "flagged" },
+  loadDetail: { action: "todo.inspect", args: { scope: "all" } },
+};
+
+const view = (id: string, kind: string, title: string, model: unknown, error?: string) =>
+  ({ id, kind, title, model, ...(error ? { error } : {}) }) satisfies PanelView;
+
+describe("viewRows", () => {
+  it("lists explorers, known ones first, then detail views, and skips other kinds", () => {
+    const rows = viewRows([
+      view("zeta.explorer", "explorer", "Zeta", { title: "Zeta", items: [] }),
+      view("help.detail", "detail", "Help", {
+        title: { label: "Help", detail: "keys" },
+        content: "x",
+      }),
+      view("todo.widget", "widget", "Todos", { title: "Todos", rows: [] }),
+      view("stash.explorer", "explorer", "Stash", {
+        title: "Stash",
+        noun: ["entry", "entries"],
+        items: [{ id: "s", label: "s" }],
+      }),
+      view("todo.explorer", "explorer", "Todos", todos),
+      view("alpha.explorer", "explorer", "Alpha", null),
+    ]);
+    expect(rows.map((row) => [row.id, row.meta])).toEqual([
+      ["todo.explorer", "3 tasks"],
+      ["stash.explorer", "1 entry"],
+      ["alpha.explorer", "Nothing to show"],
+      ["zeta.explorer", "No items"],
+      ["help.detail", "Help / keys"],
+    ]);
+  });
+
+  it("lists a view that failed or cannot be read with why", () => {
+    const rows = viewRows([
+      view("big.explorer", "explorer", "Big", null, "Too large to keep: 300 KB, over 256 KB."),
+      view("odd.explorer", "explorer", "Odd", { title: "Odd", items: [{ label: "no id" }] }),
+      view("odd.detail", "detail", "Odd detail", { content: 3 }),
+    ]);
+    expect(rows.map((row) => [row.id, row.failed, row.meta])).toEqual([
+      ["big.explorer", true, "Too large to keep: 300 KB, over 256 KB."],
+      ["odd.explorer", true, "Unreadable view"],
+      ["odd.detail", true, "Unreadable view"],
+    ]);
+  });
+});
+
+describe("applyViewsEvent", () => {
+  const one = view("todo.explorer", "explorer", "Todos", todos);
+  const two = view("stash.explorer", "explorer", "Stash", { title: "Stash", items: [] });
+
+  it("takes a session's views, then changes and removals of one view", () => {
+    let state = applyViewsEvent(NO_VIEWS, { type: "views", sessionId: "s1", views: [one] });
+    state = applyViewsEvent(state, { type: "view", sessionId: "s1", id: two.id, view: two });
+    expect(state.views.map((v) => v.id)).toEqual(["todo.explorer", "stash.explorer"]);
+    state = applyViewsEvent(state, { type: "view", sessionId: "s1", id: one.id, view: null });
+    expect(state).toEqual({ sessionId: "s1", views: [two] });
+  });
+
+  it("follows the newest session and ignores the others' events", () => {
+    let state = applyViewsEvent(NO_VIEWS, { type: "views", sessionId: "old", views: [one] });
+    state = applyViewsEvent(state, { type: "views", sessionId: "new", views: [two] });
+    state = applyViewsEvent(state, { type: "view", sessionId: "old", id: one.id, view: one });
+    state = applyViewsEvent(state, { type: "closed", sessionId: "old" });
+    expect(state).toEqual({ sessionId: "new", views: [two] });
+    expect(applyViewsEvent(state, { type: "closed", sessionId: "new" })).toBe(NO_VIEWS);
+  });
+});
+
+describe("explorers", () => {
+  it("opens on the model's tab and lists a tab's items in its order", () => {
+    expect(initialTab(todos)).toBe(1);
+    expect(initialTab({ ...todos, initialTab: 9 })).toBe(2);
+    expect(tabItems(todos, 1).map((item) => item.id)).toEqual(["c", "a"]);
+    expect(tabItems(todos, 2)).toEqual([]);
+  });
+
+  it("gives an explorer without tabs one tab of every item", () => {
+    const plain: ExplorerModel = { title: "Plain", items: todos.items };
+    expect(explorerTabs(plain)).toEqual([{ label: "All", ids: ["a", "b", "c"] }]);
+    expect(initialTab(plain)).toBe(0);
+    expect(tabItems(plain, 0)).toBe(plain.items);
+  });
+
+  it("counts what a tab shows and what is marked", () => {
+    expect(explorerStatus(todos, 0)).toBe("3 tasks · 1 flagged");
+    expect(explorerStatus(todos, 1)).toBe("2 of 3 tasks · 1 flagged");
+    expect(explorerStatus({ title: "One", items: [todos.items[0]!] }, 0)).toBe("1 item");
+  });
+
+  it("says why a tab is empty", () => {
+    expect(emptyText(todos, 1)).toBe("Nothing recent");
+    expect(emptyText(todos, 2)).toBe("No tasks");
+    expect(emptyText({ ...todos, emptyText: "Nothing yet" }, 2)).toBe("Nothing yet");
+  });
+
+  it("opens an item through the view's action only when the panel can run one", () => {
+    const item = { id: "a", label: "a", detail: "Inline" };
+    expect(itemDetail(todos, item, true)).toEqual({ kind: "action", action: todos.loadDetail });
+    expect(itemDetail(todos, item, false)).toEqual({
+      kind: "blocks",
+      blocks: [{ text: "Inline" }],
+    });
+    expect(itemDetail(todos, { id: "b", label: "b" }, false)).toEqual({ kind: "unavailable" });
+    expect(itemDetail({ title: "x", items: [] }, { id: "b", label: "b" }, true)).toEqual({
+      kind: "none",
+    });
+    expect(detailArgs(todos.loadDetail!, "a")).toEqual({ scope: "all", id: "a" });
+    expect(detailArgs({ action: "stash.inspect" }, "s")).toEqual({ id: "s" });
+  });
+});
+
+describe("text", () => {
+  it("reads lines and titles as text", () => {
+    expect(lineText([{ text: "b", tone: "accent" }, ": Second"])).toBe("b: Second");
+    expect(lineText("plain")).toBe("plain");
+    expect(titleText({ label: "Git", detail: "main" })).toBe("Git / main");
+    expect(titleText({ label: "Git" })).toBe("Git");
+  });
+
+  it("colors a tone from the theme", () => {
+    const colors = {
+      foreground: "fg",
+      foregroundMuted: "muted",
+      accent: "accent",
+      statusSuccess: "ok",
+      statusWarning: "warn",
+      statusDanger: "bad",
+    };
+    expect(
+      (
+        ["default", "accent", "muted", "dim", "success", "warning", "error", undefined] as const
+      ).map((tone) => toneColor(tone, colors)),
+    ).toEqual(["fg", "accent", "muted", "muted", "ok", "warn", "bad", "fg"]);
+  });
+});
+
+describe("detailBlocks", () => {
+  it("keeps the blocks it knows and drops malformed ones", () => {
+    expect(detailBlocks("Just text")).toEqual([{ text: "Just text" }]);
+    expect(
+      detailBlocks([
+        { heading: "Task" },
+        { fields: [["Status", { text: "done", tone: "success" }]] },
+        { fields: [["Broken"]] },
+        { bullets: ["one", "two"] },
+        { lines: ["a", "b"], numbered: 10 },
+        { text: "Note", tone: "muted" },
+        { image: "x" },
+        "loose",
+      ]),
+    ).toEqual([
+      { heading: "Task" },
+      { fields: [["Status", { text: "done", tone: "success" }]] },
+      { bullets: ["one", "two"] },
+      { lines: ["a", "b"], numbered: 10 },
+      { text: "Note", tone: "muted" },
+    ]);
+    expect(detailBlocks(42)).toEqual([]);
+  });
+
+  it("numbers preformatted lines from where the block says", () => {
+    expect(firstLineNumber({ numbered: true })).toBe(1);
+    expect(firstLineNumber({ numbered: 12 })).toBe(12);
+    expect(firstLineNumber({ numbered: false })).toBeNull();
+    expect(firstLineNumber({})).toBeNull();
+  });
+});

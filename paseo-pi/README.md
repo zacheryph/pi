@@ -20,7 +20,10 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   errors, compactions, each turn's stats and the context meter. Its model and
   thinking pickers list Pi's models and switch the running session. Close
   it, or let Paseo stop it when idle, and opening it again resumes the same
-  Pi session and replays its history, turn stats included.
+  Pi session and replays its history, turn stats included. A **Pi** pill
+  above its composer opens the [Pi panel](#the-pi-panel): the session's
+  todos, subagents, stash, pull requests and worktrees, and any other
+  explorer or detail view the bundle publishes, live while it is open.
 - **What you type:** messages with images (sent to Pi as images when the
   model takes them, as file paths when it does not), a message while a turn
   runs (Pi takes it into the turn), Stop, and `/compact [instructions]` and
@@ -32,9 +35,10 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
 - **What runs:** `pi --mode rpc --extension <plugin>/pi/index.ts` on the
   daemon's host, from `PATH`, or the command in
   `agents.providers.personal-pi.command` of Paseo's `config.json`. Paseo
-  compiles the plugin's server bundle (`index.server.ts`, `server/`,
-  `shared/`) itself: it has no build step and no runtime dependencies beyond
-  what Paseo supplies (`@getpaseo/plugin`, zod). The Pi extension is another
+  compiles the plugin's server and client bundles (`index.server.ts`,
+  `server/`, `index.client.tsx`, `client/`, `shared/`) itself: it has no build
+  step and no runtime dependencies beyond what Paseo supplies
+  (`@getpaseo/plugin`, zod, and React and React Native for the client). The Pi extension is another
   matter: Pi loads `pi/index.ts` from this checkout, so install the plugin from
   its directory. The extension imports
   [pi-surface](../packages/pi-surface/README.md), the one repository package
@@ -48,7 +52,8 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   answers them with `forms.answer`. See [Views](#views) and
   [Actions and forms](#actions-and-forms) below. The views live in the plugin's
   process, so a plugin reload ends every `views.watch` subscription with it:
-  a client subscribes again once the plugin is back.
+  a client subscribes again once the plugin is back. The
+  [Pi panel](#the-pi-panel) is one such client.
 
 **A plugin reload stops every Personal Pi session.** Reinstalling, updating or
 reloading the plugin (`paseo plugin reload personal-pi`) ends its process, and
@@ -68,8 +73,10 @@ plugin API leaves:
 
 Not there yet (the next steps of the
 [roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): Pi's own commands in the
-slash menu, rewinding and importing Pi sessions, and the bundle's todos,
-subagents and attention in Paseo's own displays.
+slash menu, rewinding and importing Pi sessions, the bundle's todos,
+subagents and attention in Paseo's own displays, and the item details Pi loads
+on request (todos, stash entries), which the Pi panel opens once actions run
+from Paseo.
 
 ## How it works
 
@@ -91,6 +98,8 @@ subagents and attention in Paseo's own displays.
   tree capture for history and rewind).
 - `server/agent-types.ts`: the types the core speaks, the part of Paseo's
   daemon-internal `agent-sdk-types.ts` it still uses.
+- `index.client.tsx` and `client/`: the plugin's client, the
+  [Pi panel](#the-pi-panel).
 - `pi/index.ts`: Personal Pi's own Pi extension, which Pi starts with, and
   `server/channel.ts`: the provider's end of the private channel to it.
   `shared/channel-protocol.ts` is their protocol; see
@@ -340,6 +349,39 @@ can happen to a session; `code` says what went wrong:
 | `timeout`     | Pi did not answer within 30 s; the action may still have run                                         |
 | `lost`        | the connection to Pi ended before it answered; the action may have run                               |
 
+### The Pi panel
+
+![The Pi panel beside a Personal Pi agent, on its Subagents explorer with one subagent opened](../docs/images/paseo/pi-panel.png)
+
+An agent panel (`addAgentPanel`, id `pi`) that browses one agent's explorer and
+detail views:
+
+- **The first page** lists the session's explorers (todos, subagents, stash,
+  pull requests and worktrees first, any other by title), then its detail
+  views, each with its count ("7 tasks", "No worktrees") or why it cannot be
+  shown.
+- **An explorer** shows its tabs, notices, a count and its items, each with
+  its label and badge in Paseo's colors. An item opens in place into its
+  detail: fields, text, bullets and preformatted lines. **A detail view** opens
+  into its content. Which view is open is kept with the tab.
+- **Live:** while open, the panel holds a `views.watch` subscription for its
+  agent (`{ agentId }`), which sends the views the session has now, then each
+  change, so a todo that moves shows at once. No `views.list` call and no
+  channel round trip is needed: pi-surface's `readView` takes no parameters,
+  so the provider's stored model is what a read would return. Items whose
+  details the view loads through an action (`loadDetail`: todos, stash
+  entries) say so; they open once actions run from Paseo, through the
+  panel's `loadDetail` option (`client/panel.tsx`).
+- **Where it opens:** Paseo lists agent panels in no menu, so the client puts a
+  **Pi** pill above the composer of every Personal Pi agent (it follows the
+  host's agents with `paseo.agents.list` and `subscribe`, `client/agents.ts`),
+  and the Command Center has **Open the Pi panel** for the focused agent. On
+  another provider's agent neither opens it, and the panel itself says it
+  shows only Personal Pi agents.
+- **Layout:** React Native with the theme's colors, inset 16 on phones and 24
+  on desktop, and no wider than Paseo's chat column (820). On a phone the
+  panel takes the screen like any tab.
+
 ## Tests
 
 ```bash
@@ -374,7 +416,11 @@ stash entry, sends one message per view that changed and none for the other
 producer's; a dismissal and a reply to a waiting task sent through the
 channel change the session; and a pi-ask questionnaire goes to Pi's dialogs
 with no client answering forms, to Paseo with one, and back to the dialogs
-when that client leaves. The other tests are Paseo's own
+when that client leaves. The client has `client/model.test.ts` (which views
+the panel lists and how, tabs, counts, details and live events) and
+`client/agents.test.ts` (which agents get the pill); `npm run typecheck`
+checks the client with its own `tsconfig.client.json`, against React Native's
+types. The other tests are Paseo's own
 tests of the core, kept with it. To see it in a real Paseo, use the
 `paseo-screenshot` skill:
 
