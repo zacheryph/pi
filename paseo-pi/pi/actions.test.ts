@@ -1,9 +1,19 @@
 import { actionRegistry } from "pi-surface/actions";
 import { viewRegistry } from "pi-surface/views";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import type { ActionResultMessage } from "../shared/channel-protocol.js";
-import { MAX_ACTION_ERROR_LENGTH, errorText, findQuestionnaire, serveRequests } from "./actions.js";
+import {
+  MAX_CHANNEL_LINE_BYTES,
+  MAX_CHANNEL_VIEW_BYTES,
+  type ActionResultMessage,
+} from "../shared/channel-protocol.js";
+import {
+  MAX_ACTION_ERROR_LENGTH,
+  MAX_ACTION_RESULT_BYTES,
+  errorText,
+  findQuestionnaire,
+  serveRequests,
+} from "./actions.js";
 import { testBus } from "./test-utils/bus.js";
 
 const questionnaire = (id: string) => ({
@@ -127,6 +137,29 @@ describe("the provider's requests", () => {
       },
     ]);
     expect(calls).toEqual([]);
+  });
+
+  it("answers a result too large to send with an error, not silence", async () => {
+    const bus = testBus();
+    actionRegistry(bus).define({ id: "big.read", title: "Read", handler: () => "x".repeat(2048) });
+    actionRegistry(bus).define({ id: "small.read", title: "Read", handler: () => "x".repeat(10) });
+    const sent: ActionResultMessage[] = [];
+    const server = serveRequests({ bus, send: (m) => sent.push(m), maxResultBytes: 1024 });
+    server.handle({ type: "action", requestId: "r1", action: "big.read" });
+    server.handle({ type: "action", requestId: "r2", action: "small.read" });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.sort((a, b) => a.requestId.localeCompare(b.requestId))).toEqual([
+      {
+        type: "action.result",
+        requestId: "r1",
+        ok: false,
+        error: "The action ran, but its result is too large to send: 3 KB, over 1 KB.",
+      },
+      { type: "action.result", requestId: "r2", ok: true, result: "x".repeat(10) },
+    ]);
+    // By default, a view's limit: far under the channel's line limit.
+    expect(MAX_ACTION_RESULT_BYTES).toBe(MAX_CHANNEL_VIEW_BYTES);
+    expect(MAX_ACTION_RESULT_BYTES * 4).toBeLessThan(MAX_CHANNEL_LINE_BYTES);
   });
 
   it("answers nothing once disposed", async () => {

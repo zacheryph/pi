@@ -19,7 +19,7 @@ extensions and real subagents, no API key or network.
 | `scenarios/context-cards.test.ts`   | One `todo`, `stash`, `git` and `subagent` card each, written once after compaction.          |
 | `scenarios/paseo-channel.test.ts`   | paseo-pi's internal extension across pi-subagent: the root session connects once, no child.  |
 | `scenarios/paseo-views.test.ts`     | paseo-pi's views across pi-todo and pi-stash: one message per changed view, none unchanged.  |
-| `scenarios/paseo-actions.test.ts`   | paseo-pi's actions and forms: a dismissal (pi-git), a reply (pi-todo), a pi-ask answer.      |
+| `scenarios/paseo-actions.test.ts`   | paseo-pi's actions and forms: a dismissal, a reply, pi-ask in Paseo only while answered.     |
 
 Assert on what the model was sent (`requests()`) and on tool runs
 (`toolRuns()`, or `childRuns` for a subagent's transcript), not on extension

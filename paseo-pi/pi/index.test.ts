@@ -232,8 +232,8 @@ describe("the internal extension", () => {
     expect(messages).toEqual([]);
   });
 
-  it("answers forms and runs the provider's actions while connected, and stops when it ends", async () => {
-    const { channel, messages } = openChannel();
+  it("runs the provider's actions, and answers forms only while the provider says so", async () => {
+    const { channel, messages, hellos } = openChannel();
     const env: Env = { ...channel.env };
     const bus = testBus();
     actionRegistry(bus).define({
@@ -241,10 +241,10 @@ describe("the internal extension", () => {
       title: "Reply",
       handler: (args) => ({ got: args ?? null }),
     });
-    expect(listFormConsumers(bus)).toEqual([]);
     const root = load(env, [], bus);
     root.start("rpc", "root");
-    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+    await vi.waitFor(() => expect(root.answered()).toBe(true));
+    expect(hellos).toHaveLength(1);
 
     channel.send({ type: "action", requestId: "r1", action: "todo.unblock", args: { text: "8" } });
     await vi.waitFor(() =>
@@ -252,6 +252,17 @@ describe("the internal extension", () => {
         { type: "action.result", requestId: "r1", ok: true, result: { got: { text: "8" } } },
       ]),
     );
+    // Connected, but no client answers forms: pi-ask keeps to Pi's dialogs.
+    expect(listFormConsumers(bus)).toEqual([]);
+
+    channel.send({ type: "forms", answer: true });
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+    // Told twice, it still advertises once.
+    channel.send({ type: "forms", answer: true });
+    channel.send({ type: "forms", answer: false });
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));
+    channel.send({ type: "forms", answer: true });
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
 
     root.shutdown("quit");
     expect(listFormConsumers(bus)).toEqual([]);
@@ -261,7 +272,10 @@ describe("the internal extension", () => {
     const { channel } = openChannel();
     const env: Env = { ...channel.env };
     const bus = testBus();
-    load(env, [], bus).start("rpc", "root");
+    const root = load(env, [], bus);
+    root.start("rpc", "root");
+    await vi.waitFor(() => expect(root.answered()).toBe(true));
+    channel.send({ type: "forms", answer: true });
     await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
     channel.close();
     await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));

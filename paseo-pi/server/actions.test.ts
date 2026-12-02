@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { manualTimers } from "../pi/test-utils/bus.js";
 import { actionsRun, formsAnswer } from "../shared/actions-rpc.js";
 import type { ProviderMessage } from "../shared/channel-protocol.js";
-import { createActionRouter, serveActions, type ActionsRpcServer } from "./actions.js";
+import { createActionRouter, formsOf, serveActions, type ActionsRpcServer } from "./actions.js";
+import { createViewStore } from "./views.js";
 
 /** A session whose channel records what it is sent; `connected: false` refuses every send. */
 function channel(connected = true) {
@@ -97,6 +98,11 @@ describe("the action router", () => {
     // Both names must agree.
     expect(await router.run({ agentId: "agent-1", sessionId: "s2" }, "a.b")).toMatchObject({
       code: "not-running",
+    });
+    expect(await router.run({ agentId: "agent-2", sessionId: "s1" }, "a.b")).toEqual({
+      ok: false,
+      code: "not-running",
+      error: "Session s1 is not agent agent-2's: it is agent agent-1's.",
     });
     router.close("s1");
     expect(await router.run({ sessionId: "s1" }, "a.b")).toEqual({
@@ -196,6 +202,19 @@ function rpcServer() {
     server,
     call: (name: string, input: unknown) =>
       handlers.get(name)!(contracts.get(name)!.input.parse(input)),
+    /** Subscribe as a client would: the events it hears, and its release. */
+    subscribe(name: string, input: unknown) {
+      const events: unknown[] = [];
+      const abort = new AbortController();
+      const handler = handlers.get(name) as (input: unknown, context: unknown) => unknown;
+      handler(contracts.get(name)!.input.parse(input), {
+        push: async (event: unknown) => {
+          if (!abort.signal.aborted) events.push(event);
+        },
+        signal: abort.signal,
+      });
+      return { events, release: () => abort.abort() };
+    },
   };
 }
 
@@ -205,7 +224,7 @@ describe("the actions RPC", () => {
     const one = channel();
     router.open("s1", "agent-1", one.send);
     const { server, call } = rpcServer();
-    serveActions(server, router);
+    serveActions(server, router, createViewStore());
 
     const ran = call("actions.run", { agentId: "agent-1", action: "todo.unblock", args: [1] });
     expect(one.sent.at(-1)).toMatchObject({ type: "action", action: "todo.unblock", args: [1] });
@@ -241,5 +260,139 @@ describe("the actions RPC", () => {
       questionnaireId: "q",
       cancel: true,
     });
+  });
+});
+
+describe("who answers forms", () => {
+  it("tells a session's connection when a client that answers its forms comes and goes", () => {
+    const router = createActionRouter();
+    const one = channel();
+    const two = channel();
+    router.open("s1", "agent-1", one.send);
+    router.open("s2", "agent-2", two.send);
+    router.connected("s1");
+    router.connected("s2");
+    // On connect, each hears that nobody answers yet.
+    expect(one.sent).toEqual([{ type: "forms", answer: false }]);
+    expect(two.sent).toEqual([{ type: "forms", answer: false }]);
+
+    const first = router.answerForms({ agentId: "agent-1" });
+    const second = router.answerForms({ agentId: "agent-1" });
+    expect(one.sent.at(-1)).toEqual({ type: "forms", answer: true });
+    expect(one.sent).toHaveLength(2);
+    expect(two.sent).toHaveLength(1);
+    expect(router.answersForms("s1")).toBe(true);
+    expect(router.answersForms("s2")).toBe(false);
+
+    // One of two leaving changes nothing; the last one leaving does.
+    first();
+    first();
+    expect(one.sent).toHaveLength(2);
+    second();
+    expect(one.sent.at(-1)).toEqual({ type: "forms", answer: false });
+
+    // A client that answers every session's forms.
+    const all = router.answerForms({});
+    expect(one.sent.at(-1)).toEqual({ type: "forms", answer: true });
+    expect(two.sent.at(-1)).toEqual({ type: "forms", answer: true });
+    all();
+  });
+
+  it("tells a connection that arrives later, and a successor, where forms go", () => {
+    const router = createActionRouter();
+    let connected = false;
+    const sent: ProviderMessage[] = [];
+    router.open("s1", "agent-1", (message) => {
+      if (connected) sent.push(message);
+      return connected;
+    });
+    router.answerForms({ sessionId: "s1" });
+    expect(sent).toEqual([]);
+    connected = true;
+    router.connected("s1");
+    expect(sent).toEqual([{ type: "forms", answer: true }]);
+    // A successor (a reload in Pi) hears it again; a lost connection's successor too.
+    router.connected("s1");
+    router.ended("s1");
+    router.connected("s1");
+    expect(sent).toEqual([
+      { type: "forms", answer: true },
+      { type: "forms", answer: true },
+      { type: "forms", answer: true },
+    ]);
+  });
+});
+
+describe("forms.watch", () => {
+  const form = (ids: string[]) => ({
+    id: "ask.questions",
+    kind: "form",
+    title: "Questions",
+    model: ids.length ? { questionnaires: ids.map((id) => ({ id, questions: [] })) } : null,
+  });
+
+  it("lists each session's open questionnaires, makes its subscriber their answerer, and stops", async () => {
+    const store = createViewStore();
+    const router = createActionRouter();
+    const one = channel();
+    store.open("s1", "agent-1");
+    router.open("s1", "agent-1", one.send);
+    router.connected("s1");
+    store.replace("s1", [form([])]);
+    const warnings: unknown[] = [];
+    const logger = {
+      debug: () => undefined,
+      info: () => undefined,
+      error: () => undefined,
+      warn: (context: object, message?: string) => void warnings.push([message, context]),
+    };
+    const { server, subscribe } = rpcServer();
+    serveActions(server, router, store, logger);
+
+    const watch = subscribe("forms.watch", { agentId: "agent-1" });
+    expect(one.sent.at(-1)).toEqual({ type: "forms", answer: true });
+    store.replace("s1", [form(["call-1"])]);
+    // A view that is not a form changes nothing the subscriber hears.
+    store.set("s1", "todo.widget", { id: "todo.widget", kind: "widget", title: "T", model: null });
+    store.set("s1", "ask.questions", form([]));
+    // A form that could not be sent: its questionnaires cannot be shown, and it is logged.
+    store.set("s1", "ask.questions", { ...form([]), error: "Too large to send: 300 KB." });
+    store.close("s1");
+    await new Promise((resolve) => setImmediate(resolve));
+    const base = { type: "forms", sessionId: "s1", agentId: "agent-1" };
+    expect(watch.events).toEqual([
+      { ...base, questionnaires: [] },
+      { ...base, questionnaires: [{ id: "call-1", questions: [] }] },
+      { ...base, questionnaires: [] },
+      {
+        ...base,
+        questionnaires: [],
+        errors: [{ id: "ask.questions", error: "Too large to send: 300 KB." }],
+      },
+      { type: "closed", sessionId: "s1", agentId: "agent-1" },
+    ]);
+    expect(warnings).toEqual([
+      [
+        "Pi channel: a form cannot be shown",
+        { sessionId: "s1", id: "ask.questions", error: "Too large to send: 300 KB." },
+      ],
+    ]);
+
+    store.open("s2", "agent-1");
+    router.open("s2", "agent-1", one.send);
+    expect(router.answersForms("s2")).toBe(true);
+    watch.release();
+    expect(router.answersForms("s2")).toBe(false);
+  });
+
+  it("reads questionnaires from every form view, and nothing from other kinds", () => {
+    expect(
+      formsOf([
+        form(["a", "b"]),
+        { id: "other.form", kind: "form", title: "O", model: { questionnaires: [{ id: "c" }] } },
+        { id: "x.widget", kind: "widget", title: "W", model: { questionnaires: [{ id: "d" }] } },
+        { id: "bad.form", kind: "form", title: "B", model: [1] },
+      ]).questionnaires,
+    ).toEqual([{ id: "a", questions: [] }, { id: "b", questions: [] }, { id: "c" }]);
   });
 });

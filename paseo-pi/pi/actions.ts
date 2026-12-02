@@ -7,26 +7,36 @@
  *   questionnaire by id in the form views it reads now and runs its `submit` with the answer,
  *   or its `cancel` for `answer: null`, so a client never handles the action references.
  *
- * Each request is answered once with `action.result`: the action's JSON result, or its error,
- * cut to `MAX_ACTION_ERROR_LENGTH`. Nothing is answered after `dispose`: the connection that
+ * Each request is answered once with `action.result`: the action's JSON result, up to
+ * `MAX_ACTION_RESULT_BYTES`, or its error, cut to `MAX_ACTION_ERROR_LENGTH`. Nothing is answered after `dispose`: the connection that
  * asked has ended, and the provider fails what it still waits on by itself.
  */
 import { dispatchAction, type ActionBus } from "pi-surface/actions";
 import { isFormAnswer, isFormModel, type FormQuestionnaire } from "pi-surface/form";
+import { utf8Bytes } from "pi-surface/bytes";
 import type { JsonObject, JsonValue as SurfaceJson } from "pi-surface/json";
 import { listViews, readView } from "pi-surface/views";
 
-import type {
-  ActionResultMessage,
-  JsonValue,
-  ProviderMessage,
+import {
+  MAX_CHANNEL_VIEW_BYTES,
+  type ActionResultMessage,
+  type JsonValue,
+  type ProviderMessage,
 } from "../shared/channel-protocol.js";
 
 /** The longest error an `action.result` carries, in UTF-16 units. */
 export const MAX_ACTION_ERROR_LENGTH = 500;
 
+/**
+ * The largest action result an `action.result` carries, as UTF-8 JSON: a view's limit, well
+ * under the channel's line limit. A larger result is answered as an error.
+ */
+export const MAX_ACTION_RESULT_BYTES = MAX_CHANNEL_VIEW_BYTES;
+
 /** The name this extension advertises as the session's form consumer. */
 export const FORM_CONSUMER = "paseo";
+
+const kb = (bytes: number) => `${Math.ceil(bytes / 1024)} KB`;
 
 export interface RequestServer {
   /** A message the provider sent after its `hello`; anything but a request is ignored. */
@@ -88,8 +98,11 @@ export function answerQuestionnaire(
 export function serveRequests(input: {
   bus: ActionBus;
   send(message: ActionResultMessage): void;
+  /** Largest result, as UTF-8 JSON, sent as is. Default `MAX_ACTION_RESULT_BYTES`. */
+  maxResultBytes?: number;
 }): RequestServer {
   const { bus, send } = input;
+  const maxResultBytes = input.maxResultBytes ?? MAX_ACTION_RESULT_BYTES;
   let disposed = false;
   const reply = (requestId: string, run: () => Promise<SurfaceJson | undefined>) => {
     let pending: Promise<SurfaceJson | undefined>;
@@ -102,6 +115,17 @@ export function serveRequests(input: {
     pending.then(
       (result) => {
         if (disposed) return;
+        const bytes = result === undefined ? 0 : utf8Bytes(JSON.stringify(result));
+        // A line the provider cannot read would leave it waiting until its timeout.
+        if (bytes > maxResultBytes) {
+          send({
+            type: "action.result",
+            requestId,
+            ok: false,
+            error: `The action ran, but its result is too large to send: ${kb(bytes)}, over ${kb(maxResultBytes)}.`,
+          });
+          return;
+        }
         send({
           type: "action.result",
           requestId,

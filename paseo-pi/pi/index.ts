@@ -6,9 +6,10 @@
  * session lasts: `hello` on `session_start`, `close` on `session_shutdown`.
  * Once the provider has answered, it sends the session's pi-surface views over
  * it, every view at once and then each changed view on its own (`views.ts`),
- * runs the actions and form answers the provider sends (`actions.ts`), and
- * advertises itself as the session's form consumer `paseo`, so pi-ask hands
- * its questionnaires to Paseo, until the connection ends.
+ * runs the actions and form answers the provider sends (`actions.ts`), and,
+ * while the provider says a Paseo client that answers forms is watching
+ * (`forms`), advertises itself as the session's form consumer `paseo`, so
+ * pi-ask hands its questionnaires to Paseo rather than to Pi's dialogs.
  *
  * Only the session Paseo started connects. Subagent children run in the same
  * process and may load this extension too: they run in print mode, not RPC,
@@ -32,6 +33,7 @@ import {
   type ExtensionHello,
   type ExtensionMessage,
   type FormAnswerMessage,
+  type FormsMessage,
   type SessionEndReason,
   type SessionStartReason,
 } from "../shared/channel-protocol.js";
@@ -89,7 +91,7 @@ function openLink(input: {
   /** The provider accepted the connection: `send` writes to it until it ends. */
   onAccepted(send: (message: ExtensionMessage) => void): void;
   /** A request the provider sent once it accepted the connection. */
-  onRequest(message: ActionMessage | FormAnswerMessage): void;
+  onRequest(message: ActionMessage | FormAnswerMessage | FormsMessage): void;
   /** The connection ended, from either side. */
   onEnded(): void;
 }): Link {
@@ -183,20 +185,33 @@ export default function personalPiChannel(
           warn(`Personal Pi: could not read the session's views: ${String(error)}`);
         }
         requests = serveRequests({ bus, send });
-        // Forms go to Paseo only while the provider can take their answers.
-        try {
-          revokeForms = advertiseFormConsumer(bus, { name: FORM_CONSUMER });
-        } catch (error) {
-          warn(`Personal Pi: could not offer to answer the session's forms: ${String(error)}`);
+      },
+      onRequest: (message) => {
+        if (ended) return;
+        if (message.type !== "forms") {
+          requests?.handle(message);
+          return;
+        }
+        // Forms go to Paseo only while a client that answers them watches this session:
+        // otherwise pi-ask asks through Pi's dialogs, which Paseo shows as permission requests.
+        if (!message.answer) {
+          revokeForms?.();
+          revokeForms = undefined;
+        } else if (!revokeForms) {
+          try {
+            revokeForms = advertiseFormConsumer(bus, { name: FORM_CONSUMER });
+          } catch (error) {
+            warn(`Personal Pi: could not offer to answer the session's forms: ${String(error)}`);
+          }
         }
       },
-      onRequest: (message) => requests?.handle(message),
       onEnded: () => {
         if (ended) return;
         ended = true;
         views?.dispose();
         requests?.dispose();
         revokeForms?.();
+        revokeForms = undefined;
       },
       hello: {
         type: "hello",

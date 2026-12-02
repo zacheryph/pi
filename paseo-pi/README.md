@@ -43,8 +43,9 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   `views.watch` give every Personal Pi session's pi-surface views (todos,
   subagents, stash, Git, attention, open questions, counts), live;
   `actions.run` runs an action in a session's Pi, such as dismissing or
-  replying to an attention item, and `forms.answer` answers or declines one of
-  its open questionnaires. See [Views](#views) and
+  replying to an attention item; a client that subscribes to `forms.watch`
+  gets pi-ask's questionnaires sent to Paseo instead of Pi's dialogs, and
+  answers them with `forms.answer`. See [Views](#views) and
   [Actions and forms](#actions-and-forms) below. The views live in the plugin's
   process, so a plugin reload ends every `views.watch` subscription with it:
   a client subscribes again once the plugin is back.
@@ -189,8 +190,9 @@ sequenceDiagram
 - **The protocol** is line-delimited JSON, versioned
   (`CHANNEL_PROTOCOL_VERSION`), one message per line of at most 8 MiB. Beside
   `hello` and `close`, it carries `view` and `views` (pi-surface views,
-  extension → provider; see [Views](#views)), and `action` and `form.answer`
-  (provider → extension), each answered by `action.result`; see
+  extension → provider; see [Views](#views)), `action` and `form.answer`
+  (provider → extension), each answered by `action.result`, and `forms`
+  (provider → extension: whether a client answers the session's forms); see
   [Actions and forms](#actions-and-forms).
 - **Logs:** `paseo plugin logs personal-pi` shows `Pi channel: hello` and
   `Pi channel: closed` for each session, `refused a connection` for a bad
@@ -287,28 +289,44 @@ sequenceDiagram
   `dismiss` (`git.attention.dismiss`) and `reply` (`todo.unblock`, with
   `{ text }` added to its arguments), `loadDetail`, and any other pi-surface
   action. The extension runs them with `dispatchAction`, as pi-bb does for bb.
-- **Forms.** While its connection lasts, the extension advertises the session's
-  form consumer `paseo`, so pi-ask hands a questionnaire to Paseo instead of
-  asking through Pi's dialogs. The questionnaires reach the provider as a view,
-  pi-ask's `ask.questions` of kind `form`, in `views.list` and `views.watch`
-  with the other views: a client that watches a session's attention views sees
-  its open questions in the same stream, and pi-surface's `attentionRows`
-  makes one list of both. `forms.answer` names a questionnaire by id; the
-  extension finds it in the session's form views and runs its `submit` with
-  the answer, or its `cancel`. When the connection ends, the consumer is
-  withdrawn, and pi-ask asks any questionnaire still open through Pi's dialogs.
+- **Forms go to Paseo only while a client shows them.** A client that shows
+  questionnaires and answers them subscribes to `forms.watch` for the agents
+  it watches (every agent by default). While at least one such subscriber
+  watches a session, the provider tells its extension `forms { answer: true }`
+  and the extension advertises the session's form consumer `paseo`, so pi-ask
+  hands its questionnaires to Paseo. With none, which is the case until a
+  client such as step 12's Attention screen subscribes, the extension
+  advertises nothing and pi-ask asks through Pi's dialogs, which Paseo shows as
+  permission requests. A subscriber that leaves while a questionnaire is open
+  (it releases, disconnects, or the plugin reloads) withdraws the consumer:
+  pi-ask takes the questionnaire off the form and asks it through Pi's dialogs
+  instead, as it does when pi-bb's consumer goes. A new connection, after a
+  reload in Pi, hears the current answer at once.
+- **Questionnaires** reach the provider as a view, pi-ask's `ask.questions`
+  of kind `form`. `forms.watch` sends each watched session's open
+  questionnaires, and the same view is in `views.list` and `views.watch`, so a
+  client that watches attention views sees open questions in the same stream
+  (pi-surface's `attentionRows` makes one list of both). `forms.answer` names
+  a questionnaire by id; the extension finds it in the session's form views
+  and runs its `submit` with the answer, or its `cancel`. A form view that
+  could not be sent (over 256 KiB) arrives in `forms.watch` under `errors`,
+  and the plugin logs `a form cannot be shown`; pi-ask itself refuses a
+  questionnaire that would not fit.
 - **Each request** gets an id of its own and waits for the result with that
   id, at most 30 s. It is never sent twice, and one that went to a connection
   that ended before answering (Pi stopped, reloaded or closed the session)
-  fails as `lost`: the action may have run.
+  fails as `lost`: the action may have run. A result over 256 KiB of JSON
+  comes back as `failed`, not as a line too long to read.
 
-The plugin RPC (contracts in `shared/actions-rpc.ts`), each naming its session
-by `agentId`, `sessionId` or both:
+The plugin RPC (contracts in `shared/actions-rpc.ts`). `actions.run` and
+`forms.answer` name their session by `agentId`, `sessionId` or both;
+`forms.watch` takes an optional `{ agentId?, sessionId? }` filter:
 
-| Name           | Input                                                                        | Answers                                                 |
-| -------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `actions.run`  | `{ agentId?, sessionId?, action, args? }`                                    | `{ ok: true, result? }` or `{ ok: false, code, error }` |
-| `forms.answer` | `{ agentId?, sessionId?, questionnaireId, answer }` or `{ …, cancel: true }` | the same                                                |
+| Name           | Kind         | Input                                                                        | Answers                                                                                                                          |
+| -------------- | ------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `actions.run`  | RPC          | `{ agentId?, sessionId?, action, args? }`                                    | `{ ok: true, result? }` or `{ ok: false, code, error }`                                                                          |
+| `forms.answer` | RPC          | `{ agentId?, sessionId?, questionnaireId, answer }` or `{ …, cancel: true }` | the same                                                                                                                         |
+| `forms.watch`  | subscription | `{ agentId?, sessionId? }`                                                   | `{ type: "forms", sessionId, agentId, questionnaires, errors? }` per session, again on each change, then `{ type: "closed", … }` |
 
 `answer` is pi-surface's `FormAnswer`: `{ answers: [{ questionIndex,
 optionIndexes?, text?, notes? }], globalNote? }`. Neither call throws for what
@@ -316,7 +334,7 @@ can happen to a session; `code` says what went wrong:
 
 | `code`        | When                                                                                                 |
 | ------------- | ---------------------------------------------------------------------------------------------------- |
-| `not-running` | no Personal Pi session runs for that agent or session now                                            |
+| `not-running` | no Personal Pi session runs for that agent or session now, or the two names disagree                 |
 | `unavailable` | the session runs, but its Pi is not connected now: starting, reloading, or without the extension     |
 | `failed`      | Pi refused or the action failed: an unknown action, bad arguments, a questionnaire no longer open, … |
 | `timeout`     | Pi did not answer within 30 s; the action may still have run                                         |
@@ -337,21 +355,26 @@ interrupt, commands), usage and metrics, failures, persistence and replay. The
 channel has its own tests: `shared/channel-protocol.test.ts` (messages and line
 framing), `server/channel.test.ts` (tokens, refusals, successors, close),
 `pi/index.test.ts` (the extension: one connection, no child, hand-over on
-reload, views once answered, the form consumer while connected) and
+reload, views once answered, the form consumer only while the provider says a
+client answers forms) and
 `server/provider-channel.test.ts` (a session's launch carries its channel,
 which closes with the session or a failed open, its views reach the store,
-and actions and form answers reach its Pi only while it is connected). Views
+actions and form answers reach its Pi only while it is connected, and forms
+go to Paseo only while a client answers them). Views
 have `pi/views.test.ts` (every view on connect, coalescing per view, unchanged
 and removed views, errors and limits) and `server/views.test.ts` (the store,
 the channel's views and the RPC). Actions have `pi/actions.test.ts` (running
-actions, answering and declining questionnaires, refusals) and
-`server/actions.test.ts` (correlation, each failure code, timeouts and the
-RPC). The bundle scenarios `test/scenarios/paseo-channel.test.ts`,
+actions, answering and declining questionnaires, refusals, oversized results)
+and
+`server/actions.test.ts` (correlation, each failure code, timeouts, who
+answers forms, `forms.watch` and the RPC). The bundle scenarios `test/scenarios/paseo-channel.test.ts`,
 `paseo-views.test.ts` and `paseo-actions.test.ts` run the extension with the
 real bundle: only the root session connects; changing one todo, then one
 stash entry, sends one message per view that changed and none for the other
-producer's; and a dismissal, a reply to a waiting task and a pi-ask
-questionnaire's answer sent through the channel change the session. The other tests are Paseo's own
+producer's; a dismissal and a reply to a waiting task sent through the
+channel change the session; and a pi-ask questionnaire goes to Pi's dialogs
+with no client answering forms, to Paseo with one, and back to the dialogs
+when that client leaves. The other tests are Paseo's own
 tests of the core, kept with it. To see it in a real Paseo, use the
 `paseo-screenshot` skill:
 

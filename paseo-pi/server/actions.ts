@@ -9,6 +9,12 @@
  * id of its own and waits for the result with that id, at most `timeoutMs`. A request fails
  * as `lost` when the connection it went to ends, or a successor replaces it, before it is
  * answered; nothing is ever sent twice.
+ *
+ * The router also keeps who answers forms: each `forms.watch` subscriber is a Paseo client that
+ * shows a session's questionnaires and answers them. While at least one watches a session, the
+ * router tells its extension `forms { answer: true }`, so pi-ask hands questionnaires to Paseo;
+ * when the last one leaves, `forms { answer: false }`, and pi-ask asks through Pi's dialogs,
+ * which Paseo shows as permission requests. A new connection hears where things stand at once.
  */
 import { randomUUID } from "node:crypto";
 
@@ -17,16 +23,20 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   actionsRun,
   formsAnswer,
+  formsWatch,
   type ActionFailureCode,
   type ActionOutcome,
+  type FormsEvent,
 } from "../shared/actions-rpc.js";
 import type {
   ActionResultMessage,
+  ChannelView,
   ExtensionMessage,
   JsonValue,
   ProviderMessage,
 } from "../shared/channel-protocol.js";
 import type { Logger } from "./logger.js";
+import type { ViewFilter, ViewStore } from "./views.js";
 
 /** How long a request waits for Pi's answer by default. */
 export const ACTION_TIMEOUT_MS = 30_000;
@@ -75,6 +85,13 @@ export interface ActionRouter {
   run(target: ActionTarget, action: string, args?: JsonValue): Promise<ActionOutcome>;
   /** Answer one of the session's open questionnaires, or decline it (`null`). */
   answer(target: ActionTarget, questionnaireId: string, answer: JsonValue): Promise<ActionOutcome>;
+  /**
+   * A client that answers the forms of the sessions `filter` selects (every one by default) is
+   * watching, until the returned function is called.
+   */
+  answerForms(filter: ViewFilter): () => void;
+  /** Whether a client that answers forms watches the session now. */
+  answersForms(sessionId: string): boolean;
 }
 
 const failure = (code: ActionFailureCode, error: string): ActionOutcome => ({
@@ -86,6 +103,10 @@ const failure = (code: ActionFailureCode, error: string): ActionOutcome => ({
 const named = (target: ActionTarget) =>
   target.agentId !== undefined ? `Agent ${target.agentId}` : `Session ${target.sessionId}`;
 
+const matches = (filter: ViewFilter, sessionId: string, agentId: string | null) =>
+  (filter.sessionId === undefined || filter.sessionId === sessionId) &&
+  (filter.agentId === undefined || filter.agentId === agentId);
+
 export function createActionRouter(
   options: { timeoutMs?: number; timers?: ActionTimers; logger?: Logger } = {},
 ): ActionRouter {
@@ -94,8 +115,32 @@ export function createActionRouter(
   const { logger } = options;
   const sessions = new Map<
     string,
-    { agentId: string | null; send: (message: ProviderMessage) => boolean }
+    {
+      agentId: string | null;
+      send: (message: ProviderMessage) => boolean;
+      /** What the current connection was last told about forms; undefined: nothing yet. */
+      forms?: boolean;
+    }
   >();
+  /** The clients that answer forms, each with the sessions it watches. */
+  const answerers = new Set<{ filter: ViewFilter }>();
+  const answering = (sessionId: string, agentId: string | null) =>
+    [...answerers].some(({ filter }) => matches(filter, sessionId, agentId));
+  /** Tell the session's connection whether forms go to Paseo, when that changed. */
+  const syncForms = (sessionId: string) => {
+    const session = sessions.get(sessionId);
+    if (!session) return;
+    const answer = answering(sessionId, session.agentId);
+    if (session.forms === answer) return;
+    let sent = false;
+    try {
+      sent = session.send({ type: "forms", answer });
+    } catch {
+      sent = false;
+    }
+    // Not connected: the next connection hears it as it connects.
+    session.forms = sent ? answer : undefined;
+  };
   const pending = new Map<
     string,
     { sessionId: string; settle: (outcome: ActionOutcome) => void; timer: unknown }
@@ -128,10 +173,18 @@ export function createActionRouter(
   ): Promise<ActionOutcome> => {
     const sessionId = find(target);
     const session = sessionId === undefined ? undefined : sessions.get(sessionId);
-    if (sessionId === undefined || !session)
+    if (sessionId === undefined || !session) {
+      const other = target.sessionId === undefined ? undefined : sessions.get(target.sessionId);
+      const owner = other?.agentId === null ? "no agent's" : `agent ${other?.agentId}'s`;
       return Promise.resolve(
-        failure("not-running", `${named(target)} has no running Personal Pi session.`),
+        failure(
+          "not-running",
+          other && target.agentId !== undefined
+            ? `Session ${target.sessionId} is not agent ${target.agentId}'s: it is ${owner}.`
+            : `${named(target)} has no running Personal Pi session.`,
+        ),
       );
+    }
     const requestId = randomUUID();
     return new Promise<ActionOutcome>((resolve) => {
       const timer = timers.setTimeout(() => {
@@ -185,12 +238,19 @@ export function createActionRouter(
     },
     connected(sessionId) {
       loseAll(sessionId, "Pi reloaded before it answered; the action may have run.");
+      const session = sessions.get(sessionId);
+      if (!session) return;
+      // A new copy of the extension: tell it where forms go, whatever its predecessor heard.
+      session.forms = undefined;
+      syncForms(sessionId);
     },
     message(sessionId, message) {
       if (message.type === "action.result") settle(sessionId, message);
     },
     ended(sessionId) {
       loseAll(sessionId, "The connection to Pi ended before it answered; the action may have run.");
+      const session = sessions.get(sessionId);
+      if (session) session.forms = undefined;
     },
     close(sessionId) {
       if (!sessions.delete(sessionId)) return;
@@ -210,14 +270,55 @@ export function createActionRouter(
         questionnaireId,
         answer,
       })),
+    answerForms(filter) {
+      const answerer = { filter: { ...filter } };
+      answerers.add(answerer);
+      for (const sessionId of sessions.keys()) syncForms(sessionId);
+      return () => {
+        if (!answerers.delete(answerer)) return;
+        for (const sessionId of sessions.keys()) syncForms(sessionId);
+      };
+    },
+    answersForms(sessionId) {
+      const session = sessions.get(sessionId);
+      return session ? answering(sessionId, session.agentId) : false;
+    },
   };
 }
 
 /** The part of the plugin's server context that serves RPC. */
 export type ActionsRpcServer = Pick<PluginServerContext, "handle">;
 
-/** Serve `actions.run` and `forms.answer` through the router. */
-export function serveActions(server: ActionsRpcServer, router: ActionRouter): void {
+/** A session's open questionnaires, from its views of kind `form`, and the form views that failed. */
+export function formsOf(views: readonly ChannelView[]): {
+  questionnaires: JsonValue[];
+  errors: Array<{ id: string; error: string }>;
+} {
+  const questionnaires: JsonValue[] = [];
+  const errors: Array<{ id: string; error: string }> = [];
+  for (const view of views) {
+    if (view.kind !== "form") continue;
+    if (view.error !== undefined) {
+      errors.push({ id: view.id, error: view.error });
+      continue;
+    }
+    const model = view.model;
+    if (model === null || typeof model !== "object" || Array.isArray(model)) continue;
+    if (Array.isArray(model.questionnaires)) questionnaires.push(...model.questionnaires);
+  }
+  return { questionnaires, errors };
+}
+
+/**
+ * Serve `actions.run`, `forms.answer` and `forms.watch` through the router. `forms.watch` reads
+ * the sessions' questionnaires from the view store and makes its subscriber their answerer.
+ */
+export function serveActions(
+  server: ActionsRpcServer,
+  router: ActionRouter,
+  store: ViewStore,
+  logger?: Logger,
+): void {
   server.handle(actionsRun, ({ agentId, sessionId, action, args }) =>
     router.run({ agentId, sessionId }, action, args as JsonValue | undefined),
   );
@@ -228,4 +329,52 @@ export function serveActions(server: ActionsRpcServer, router: ActionRouter): vo
       "answer" in input ? (input.answer as unknown as JsonValue) : null,
     ),
   );
+  server.handle(formsWatch, (input, { push, signal }) => {
+    if (signal.aborted) return;
+    const filter: ViewFilter = {
+      ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
+      ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+    };
+    /** What this subscriber last heard of each session, so it hears only changes. */
+    const heard = new Map<string, string>();
+    const send = (event: FormsEvent) => {
+      // An event pushed after the subscriber left is dropped; nothing to report.
+      push(event).catch(() => undefined);
+    };
+    const report = (sessionId: string, agentId: string | null) => {
+      const views = store.list({ sessionId })[0]?.views ?? [];
+      const { questionnaires, errors } = formsOf(views);
+      const event: FormsEvent = {
+        type: "forms",
+        sessionId,
+        agentId,
+        questionnaires,
+        ...(errors.length ? { errors } : {}),
+      };
+      const key = JSON.stringify(event);
+      if (heard.get(sessionId) === key) return;
+      heard.set(sessionId, key);
+      // A form the subscriber cannot see leaves its questionnaires unanswered: say so.
+      for (const { id, error } of errors)
+        logger?.warn({ sessionId, id, error }, "Pi channel: a form cannot be shown");
+      send(event);
+    };
+    const offViews = store.watch(filter, (event) => {
+      if (event.type === "closed") {
+        heard.delete(event.sessionId);
+        send({ type: "closed", sessionId: event.sessionId, agentId: event.agentId });
+        return;
+      }
+      report(event.sessionId, event.agentId);
+    });
+    const offAnswers = router.answerForms(filter);
+    signal.addEventListener(
+      "abort",
+      () => {
+        offViews();
+        offAnswers();
+      },
+      { once: true },
+    );
+  });
 }

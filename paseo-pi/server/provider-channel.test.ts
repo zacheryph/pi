@@ -208,7 +208,7 @@ describe("the session's channel", () => {
     await vi.waitFor(() => expect(store.list()).toEqual([]));
   });
 
-  test("runs a client's actions and form answers in the session's Pi, only while it is connected", async () => {
+  test("runs a client's actions and form answers in the session's Pi, and offers forms only while a client answers them", async () => {
     const router = createActionRouter();
     const { connection, env } = await openSession("/plugin/pi/index.ts", undefined, router);
     const bus = testBus();
@@ -255,7 +255,14 @@ describe("the session's channel", () => {
       code: "unavailable",
     });
 
+    // A client that answers this agent's forms is watching before its Pi connects.
+    const stopAnswering = router.answerForms(agent);
     const extension = runExtension(env, bus);
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+    // It leaves: forms go back to Pi's dialogs; it returns: they come to Paseo again.
+    stopAnswering();
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));
+    router.answerForms(agent);
     await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
     expect(await router.run(agent, "todo.unblock", { key: "limit", text: "8" })).toEqual({
       ok: true,
