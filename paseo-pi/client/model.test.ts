@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type * as Surface from "pi-surface/model";
 
 import {
   applyViewsEvent,
@@ -20,6 +21,7 @@ import {
   type ExplorerModel,
   type PanelView,
 } from "./model.js";
+import type * as Local from "./model.js";
 
 const todos: ExplorerModel = {
   title: "Todos",
@@ -228,5 +230,40 @@ describe("detailBlocks", () => {
     expect(firstLineNumber({ numbered: 12 })).toBe(12);
     expect(firstLineNumber({ numbered: false })).toBeNull();
     expect(firstLineNumber({})).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The local copies of pi-surface's model types, checked against the real ones at compile time
+// (`npm run typecheck` compiles this file with pi-surface in reach; the client bundle can't).
+// ---------------------------------------------------------------------------------------------
+
+/** `true` when every `From` is a `To`; anything else fails to compile where it is asserted. */
+type Fits<From, To> = [From] extends [To] ? true : false;
+/** Both ways: the copy reads every real value, and a value it builds is a real one. */
+type Same<A, B> = Fits<A, B> extends true ? Fits<B, A> : false;
+
+describe("the local model types", () => {
+  it("stay in step with pi-surface's", () => {
+    const sameWay: [
+      Same<Surface.Tone, Local.Tone>,
+      Same<Surface.StateIcon, Local.StateIcon>,
+      Same<Surface.Span, Local.Span>,
+      Same<Surface.Line, Local.Line>,
+      Same<Surface.Badge, Local.Badge>,
+      Same<Surface.Title, Local.Title>,
+      Same<Surface.Block, Local.Block>,
+      Same<Surface.DetailContent, Local.DetailContent>,
+      Same<Surface.DetailModel, Local.DetailModel>,
+      Same<Surface.ExplorerItem, Local.ExplorerItem>,
+      Same<Surface.ExplorerTab, Local.ExplorerTab>,
+    ] = [true, true, true, true, true, true, true, true, true, true, true];
+    // Models with action references are only read: their arguments are pi-surface's JSON, which
+    // the panel passes back untouched, so a real model must fit the copy, not the reverse.
+    const readOnly: [
+      Fits<Surface.ActionRef, Local.ActionRef>,
+      Fits<Surface.ExplorerModel, Local.ExplorerModel>,
+    ] = [true, true];
+    expect([...sameWay, ...readOnly].every(Boolean)).toBe(true);
   });
 });
