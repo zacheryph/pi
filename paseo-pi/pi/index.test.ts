@@ -1,5 +1,6 @@
 import { connect } from "node:net";
-import type { ActionBus } from "pi-surface/actions";
+import { actionRegistry, type ActionBus } from "pi-surface/actions";
+import { listFormConsumers } from "pi-surface/consumers";
 import { viewRegistry } from "pi-surface/views";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -229,6 +230,50 @@ describe("the internal extension", () => {
     load(env, [], bus).start("rpc", "root");
     await vi.waitFor(() => expect(refusals).toHaveLength(1));
     expect(messages).toEqual([]);
+  });
+
+  it("answers forms and runs the provider's actions while connected, and stops when it ends", async () => {
+    const { channel, messages } = openChannel();
+    const env: Env = { ...channel.env };
+    const bus = testBus();
+    actionRegistry(bus).define({
+      id: "todo.unblock",
+      title: "Reply",
+      handler: (args) => ({ got: args ?? null }),
+    });
+    expect(listFormConsumers(bus)).toEqual([]);
+    const root = load(env, [], bus);
+    root.start("rpc", "root");
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+
+    channel.send({ type: "action", requestId: "r1", action: "todo.unblock", args: { text: "8" } });
+    await vi.waitFor(() =>
+      expect(messages.filter((message) => message.type === "action.result")).toEqual([
+        { type: "action.result", requestId: "r1", ok: true, result: { got: { text: "8" } } },
+      ]),
+    );
+
+    root.shutdown("quit");
+    expect(listFormConsumers(bus)).toEqual([]);
+  });
+
+  it("stops answering forms when the provider goes away", async () => {
+    const { channel } = openChannel();
+    const env: Env = { ...channel.env };
+    const bus = testBus();
+    load(env, [], bus).start("rpc", "root");
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+    channel.close();
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));
+  });
+
+  it("offers to answer no forms when the provider refused it", async () => {
+    const { channel, refusals } = openChannel();
+    const env: Env = { ...channel.env, [CHANNEL_TOKEN_ENV]: "not-the-token" };
+    const bus = testBus();
+    load(env, [], bus).start("rpc", "root");
+    await vi.waitFor(() => expect(refusals).toHaveLength(1));
+    expect(listFormConsumers(bus)).toEqual([]);
   });
 
   it("stays dormant when Pi was not started with a channel", () => {

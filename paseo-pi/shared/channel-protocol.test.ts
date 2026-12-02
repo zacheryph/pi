@@ -63,7 +63,6 @@ describe("parsing", () => {
       { type: "views", views: [{ ...view, error: "Too large to send" }] },
       { type: "action.result", requestId: "r", ok: true, result: 1 },
       { type: "action.result", requestId: "r", ok: false, error: "no" },
-      { type: "form", form: null },
       { type: "close", reason: "quit" },
       { type: "close", reason: "reload", handover: false },
     ]) {
@@ -81,6 +80,9 @@ describe("parsing", () => {
       line({ type: "close", reason: "bored" }),
       line({ type: "close", reason: "new", handover: "yes" }),
       line({ type: "action", requestId: "r", action: "a.b" }),
+      // Forms travel as views of kind `form`: there is no `form` message.
+      line({ type: "form", form: null }),
+      line({ type: "action.result", requestId: "r", ok: false, error: "" }),
       line({ type: "view", id: "x", view: { id: "x" } }),
       line({ type: "view", id: "x", view: { id: "y", kind: "widget", title: "", model: null } }),
       line({
@@ -97,6 +99,7 @@ describe("parsing", () => {
       { type: "hello", version: 1, next: "n" },
       { type: "action", requestId: "r", action: "todo.unblock", args: { id: "a" } },
       { type: "form.answer", requestId: "r", questionnaireId: "q", answer: { answers: [] } },
+      { type: "form.answer", requestId: "r", questionnaireId: "q", answer: null },
     ]) {
       expect(parseProviderMessage(line(message))).toEqual(message);
     }

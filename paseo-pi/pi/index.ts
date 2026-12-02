@@ -5,7 +5,10 @@
  * provider's private channel (`shared/channel-protocol.ts`) for as long as the
  * session lasts: `hello` on `session_start`, `close` on `session_shutdown`.
  * Once the provider has answered, it sends the session's pi-surface views over
- * it, every view at once and then each changed view on its own (`views.ts`).
+ * it, every view at once and then each changed view on its own (`views.ts`),
+ * runs the actions and form answers the provider sends (`actions.ts`), and
+ * advertises itself as the session's form consumer `paseo`, so pi-ask hands
+ * its questionnaires to Paseo, until the connection ends.
  *
  * Only the session Paseo started connects. Subagent children run in the same
  * process and may load this extension too: they run in print mode, not RPC,
@@ -16,6 +19,7 @@
 import { connect, type Socket } from "node:net";
 
 import type { ActionBus } from "pi-surface/actions";
+import { advertiseFormConsumer } from "pi-surface/consumers";
 
 import {
   CHANNEL_ENV,
@@ -24,11 +28,14 @@ import {
   encodeMessage,
   lineReader,
   parseProviderMessage,
+  type ActionMessage,
   type ExtensionHello,
   type ExtensionMessage,
+  type FormAnswerMessage,
   type SessionEndReason,
   type SessionStartReason,
 } from "../shared/channel-protocol.js";
+import { FORM_CONSUMER, serveRequests, type RequestServer } from "./actions.js";
 import { sendViews, type ViewSender, type ViewTimers } from "./views.js";
 
 /** What this extension needs of a session's context: the part of Pi's `ExtensionContext` it reads. */
@@ -81,6 +88,8 @@ function openLink(input: {
   connect: (address: string) => Socket;
   /** The provider accepted the connection: `send` writes to it until it ends. */
   onAccepted(send: (message: ExtensionMessage) => void): void;
+  /** A request the provider sent once it accepted the connection. */
+  onRequest(message: ActionMessage | FormAnswerMessage): void;
   /** The connection ended, from either side. */
   onEnded(): void;
 }): Link {
@@ -98,7 +107,12 @@ function openLink(input: {
     onOverflow: () => undefined,
     onLine: (line) => {
       const message = parseProviderMessage(line);
-      if (message?.type !== "hello") return;
+      if (!message) return;
+      if (message.type !== "hello") {
+        // The provider asks only once it has answered.
+        if (next !== undefined) input.onRequest(message);
+        return;
+      }
       if (message.version !== CHANNEL_PROTOCOL_VERSION) {
         socket.destroy();
         return;
@@ -149,6 +163,8 @@ export default function personalPiChannel(
     // This connection's own: a later connection's views never stop with this one.
     let ended = false;
     let views: ViewSender | undefined;
+    let requests: RequestServer | undefined;
+    let revokeForms: (() => void) | undefined;
     link = openLink({
       address,
       connect: dial,
@@ -166,11 +182,21 @@ export default function personalPiChannel(
         } catch (error) {
           warn(`Personal Pi: could not read the session's views: ${String(error)}`);
         }
+        requests = serveRequests({ bus, send });
+        // Forms go to Paseo only while the provider can take their answers.
+        try {
+          revokeForms = advertiseFormConsumer(bus, { name: FORM_CONSUMER });
+        } catch (error) {
+          warn(`Personal Pi: could not offer to answer the session's forms: ${String(error)}`);
+        }
       },
+      onRequest: (message) => requests?.handle(message),
       onEnded: () => {
         if (ended) return;
         ended = true;
         views?.dispose();
+        requests?.dispose();
+        revokeForms?.();
       },
       hello: {
         type: "hello",

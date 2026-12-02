@@ -212,13 +212,13 @@ export class PiChannel {
 export function openSessionChannel(
   sessionId: string,
   logger: Logger,
-  handlers: Pick<PiChannelHandlers, "onMessage" | "onClose"> = {},
+  handlers: Partial<Pick<PiChannelHandlers, "onHello" | "onMessage" | "onClose">> = {},
   options?: PiChannelOptions,
 ): PiChannel {
   return new PiChannel(
     {
       onMessage: (message) => handlers.onMessage?.(message),
-      onHello: (hello) =>
+      onHello: (hello) => {
         logger.info(
           {
             sessionId,
@@ -227,7 +227,9 @@ export function openSessionChannel(
             pid: hello.pid,
           },
           "Pi channel: hello",
-        ),
+        );
+        handlers.onHello?.(hello);
+      },
       onClose: (reason, close) => {
         logger.info({ sessionId, reason }, "Pi channel: closed");
         if (close?.handover === false)

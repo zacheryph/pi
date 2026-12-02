@@ -36,6 +36,7 @@ import { SessionEventMapper, toJson, toProviderModel } from "./events.js";
 import { consoleLogger, type Logger } from "./logger.js";
 import type { PiRuntime } from "./runtime.js";
 import { channelViews, createViewStore, type ViewStore } from "./views.js";
+import { createActionRouter, type ActionRouter } from "./actions.js";
 
 export const PROVIDER_ID = "personal-pi";
 export const PROVIDER_LABEL = "Personal Pi";
@@ -91,12 +92,18 @@ export interface PersonalPiProviderOptions {
    * the same store. Default: a store of this provider's own.
    */
   views?: ViewStore;
+  /**
+   * Where the plugin's RPC sends actions and form answers for each session, through its
+   * channel. Default: a router of this provider's own.
+   */
+  actions?: ActionRouter;
 }
 
 export function createPersonalPiProvider(
   options: PersonalPiProviderOptions = {},
 ): ProviderRegistration {
   const views = options.views ?? createViewStore();
+  const actions = options.actions ?? createActionRouter();
   return {
     id: PROVIDER_ID,
     label: PROVIDER_LABEL,
@@ -114,6 +121,7 @@ export function createPersonalPiProvider(
         logger,
         runtime: options.runtime,
         views,
+        actions,
         extensionPath:
           options.extensionPath === undefined ? findExtension(logger) : options.extensionPath,
       });
@@ -134,9 +142,10 @@ function createConnection(input: {
   logger: Logger;
   runtime: PiRuntime | undefined;
   views: ViewStore;
+  actions: ActionRouter;
   extensionPath: string | null;
 }): ProviderConnection {
-  const { capabilities, logger, extensionPath, views } = input;
+  const { capabilities, logger, extensionPath, views, actions } = input;
   const launchArgv = (launch: ProviderLaunch): [string, ...string[]] => {
     const argv: [string, ...string[]] = [launch.command, ...launch.args];
     return extensionPath ? withExtension(argv, extensionPath) : argv;
@@ -171,6 +180,7 @@ function createConnection(input: {
     if (channels.get(sessionId) !== channel) return;
     channels.delete(sessionId);
     views.close(sessionId);
+    actions.close(sessionId);
   };
   const openChannel = (sessionId: string, agentId: string | null): Record<string, string> => {
     if (!extensionPath) return {};
@@ -180,15 +190,23 @@ function createConnection(input: {
     // Only the session's current channel speaks for it.
     const current = () => channels.get(sessionId) === channel;
     const channel: PiChannel = openSessionChannel(sessionId, logger, {
+      onHello: () => {
+        if (current()) actions.connected(sessionId);
+      },
       onMessage: (message) => {
-        if (current()) viewsOf.message(message);
+        if (!current()) return;
+        viewsOf.message(message);
+        actions.message(sessionId, message);
       },
       onClose: () => {
-        if (current()) viewsOf.ended();
+        if (!current()) return;
+        viewsOf.ended();
+        actions.ended(sessionId);
       },
     });
     channels.set(sessionId, channel);
     views.open(sessionId, agentId);
+    actions.open(sessionId, agentId, (message) => current() && channel.send(message));
     return channel.env;
   };
   let closed = false;

@@ -99,7 +99,7 @@ describe("a channel's views", () => {
     views.message({ type: "views", views: [view("todo.widget", "a"), view("stash.widget", "b")] });
     views.message({ type: "view", id: "todo.widget", view: view("todo.widget", "c") });
     views.message({ type: "view", id: "stash.widget", view: null });
-    views.message({ type: "form", form: null });
+    views.message({ type: "action.result", requestId: "r", ok: true });
     expect(store.list()[0]?.views).toEqual([view("todo.widget", "c")]);
     expect(lines.map((line) => [line.level, line.message])).toEqual([
       ["debug", "Pi channel: views"],

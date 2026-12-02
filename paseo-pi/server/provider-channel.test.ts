@@ -3,11 +3,14 @@ import { setImmediate as nextTick } from "node:timers/promises";
 import { PROVIDER_CAPABILITIES, type ProviderEvent } from "@getpaseo/plugin/server/provider";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 
+import { actionRegistry } from "pi-surface/actions";
+import { listFormConsumers } from "pi-surface/consumers";
 import { viewRegistry } from "pi-surface/views";
 
 import personalPiChannel, { type ChannelPiApi, type ChannelSessionContext } from "../pi/index.js";
 import { testBus } from "../pi/test-utils/bus.js";
 import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
+import { createActionRouter, type ActionRouter } from "./actions.js";
 import type { Logger } from "./logger.js";
 import type { PiRuntime, PiStartSessionInput } from "./runtime.js";
 import { createPersonalPiProvider } from "./provider.js";
@@ -34,13 +37,19 @@ function recordingLogger() {
 }
 
 /** A connection on `runtime`, and the `session.open` it was sent; nothing waits for the open. */
-async function sendOpen(runtime: PiRuntime, extensionPath: string | null, views?: ViewStore) {
+async function sendOpen(
+  runtime: PiRuntime,
+  extensionPath: string | null,
+  views?: ViewStore,
+  actions?: ActionRouter,
+) {
   const { logger, lines } = recordingLogger();
   const provider = createPersonalPiProvider({
     runtime,
     logger,
     extensionPath,
     ...(views ? { views } : {}),
+    ...(actions ? { actions } : {}),
   });
   const connection = await provider.connect({ versions: [1], capabilities: PROVIDER_CAPABILITIES });
   onTestFinished(() => connection.close());
@@ -68,9 +77,13 @@ async function sendOpen(runtime: PiRuntime, extensionPath: string | null, views?
   return { connection, events, lines, until };
 }
 
-async function openSession(extensionPath: string | null, views?: ViewStore) {
+async function openSession(
+  extensionPath: string | null,
+  views?: ViewStore,
+  actions?: ActionRouter,
+) {
   const pi = new FakePi();
-  const opened = await sendOpen(pi, extensionPath, views);
+  const opened = await sendOpen(pi, extensionPath, views, actions);
   await opened.until("session.ready");
   return { pi, ...opened, env: pi.recordedLaunches[0]?.env ?? {} };
 }
@@ -193,6 +206,102 @@ describe("the session's channel", () => {
     await vi.waitFor(() => expect(store.list()[0]?.views).toEqual([]));
     await connection.send({ type: "session.close", requestId: "close-1", sessionId: "session-1" });
     await vi.waitFor(() => expect(store.list()).toEqual([]));
+  });
+
+  test("runs a client's actions and form answers in the session's Pi, only while it is connected", async () => {
+    const router = createActionRouter();
+    const { connection, env } = await openSession("/plugin/pi/index.ts", undefined, router);
+    const bus = testBus();
+    const calls: unknown[] = [];
+    const actions = actionRegistry(bus);
+    actions.define({
+      id: "todo.unblock",
+      title: "Reply",
+      handler: (args) => {
+        calls.push(["todo.unblock", args]);
+        return { unblocked: "limit" };
+      },
+    });
+    for (const id of ["ask.submit", "ask.cancel"])
+      actions.define({
+        id,
+        title: id,
+        handler: (args) => {
+          calls.push([id, args]);
+          return { status: id === "ask.submit" ? "answered" : "cancelled" };
+        },
+      });
+    const ref = (action: string) => ({ action, args: { id: "call-1" } });
+    viewRegistry(bus).define({
+      id: "ask.questions",
+      kind: "form",
+      title: "Questions",
+      model: () => ({
+        questionnaires: [
+          {
+            id: "call-1",
+            questions: [{ question: "Which limit?", options: [{ label: "5" }, { label: "8" }] }],
+            submit: ref("ask.submit"),
+            cancel: ref("ask.cancel"),
+          },
+        ],
+      }),
+    });
+    const agent = { agentId: "agent-1" };
+
+    // Pi has started, but its extension has not connected yet.
+    expect(await router.run(agent, "todo.unblock", {})).toMatchObject({
+      ok: false,
+      code: "unavailable",
+    });
+
+    const extension = runExtension(env, bus);
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+    expect(await router.run(agent, "todo.unblock", { key: "limit", text: "8" })).toEqual({
+      ok: true,
+      result: { unblocked: "limit" },
+    });
+    expect(await router.run({ sessionId: "session-1" }, "todo.nope")).toEqual({
+      ok: false,
+      code: "failed",
+      error: 'Unknown action "todo.nope".',
+    });
+    const answer = { answers: [{ questionIndex: 0, optionIndexes: [1] }] };
+    expect(await router.answer(agent, "call-1", answer)).toEqual({
+      ok: true,
+      result: { status: "answered" },
+    });
+    expect(await router.answer(agent, "call-1", null)).toEqual({
+      ok: true,
+      result: { status: "cancelled" },
+    });
+    expect(await router.answer(agent, "call-2", null)).toEqual({
+      ok: false,
+      code: "failed",
+      error: 'Questionnaire "call-2" is no longer open.',
+    });
+    expect(calls).toEqual([
+      ["todo.unblock", { key: "limit", text: "8" }],
+      ["ask.submit", { id: "call-1", ...answer }],
+      ["ask.cancel", { id: "call-1" }],
+    ]);
+
+    // The connection's end withdraws the form consumer; the session's close forgets it.
+    extension.quit();
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));
+    // Until the provider has read the close, a request goes out and is lost with it.
+    await vi.waitFor(async () =>
+      expect(await router.run(agent, "todo.unblock", {})).toMatchObject({ code: "unavailable" }),
+    );
+    await connection.send({ type: "session.close", requestId: "close-1", sessionId: "session-1" });
+    await vi.waitFor(async () =>
+      expect(await router.run(agent, "todo.unblock", {})).toEqual({
+        ok: false,
+        code: "not-running",
+        error: "Agent agent-1 has no running Personal Pi session.",
+      }),
+    );
+    expect(calls).toHaveLength(3);
   });
 
   test("starts Pi without a channel when there is no internal extension", async () => {

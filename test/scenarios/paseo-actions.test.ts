@@ -1,0 +1,275 @@
+/**
+ * What a Paseo client does to a Personal Pi session reaches Pi through the provider's channel
+ * and the internal extension (`paseo-pi/server/actions.ts`, `paseo-pi/pi/actions.ts`), and
+ * changes the session's state as pi-bb's actions do for bb: dismissing a review request
+ * (pi-git's `git.attention`) removes the item, replying to a task waiting on the user
+ * (pi-todo's `todo.attention`) wakes the agent with the reply, and a pi-ask questionnaire goes
+ * to Paseo, as the form consumer `paseo`, and is answered from there, with no dialog.
+ */
+import { resolve } from "node:path";
+import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { afterEach, expect, it, vi } from "vitest";
+import { createActionRouter } from "../../paseo-pi/server/actions.ts";
+import { PiChannel } from "../../paseo-pi/server/channel.ts";
+import { silentLogger } from "../../paseo-pi/server/logger.ts";
+import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
+import type { JsonValue } from "../../paseo-pi/shared/channel-protocol.ts";
+import type { AttentionModel, FormModel } from "#surface";
+import {
+  customMessages,
+  defineScenario,
+  runsOf,
+  session,
+  tool,
+  untilMessages,
+} from "#test/support/session";
+import { fakeGh } from "#test/support/gh";
+
+const EXTENSION = resolve(import.meta.dirname, "../../paseo-pi/pi/index.ts");
+const AGENT = { agentId: "agent-1" };
+
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+/**
+ * The provider's half for one session, wired as `paseo-pi/server/provider.ts` wires it: the
+ * channel's views go to the store, and the router sends requests through the channel.
+ */
+function provider() {
+  const store = createViewStore();
+  const router = createActionRouter();
+  const views = channelViews({ store, sessionId: "session-1", logger: silentLogger });
+  const channel = new PiChannel({
+    onHello: () => router.connected("session-1"),
+    onMessage: (message) => {
+      views.message(message);
+      router.message("session-1", message);
+    },
+    onClose: () => {
+      views.ended();
+      router.ended("session-1");
+    },
+  });
+  cleanups.push(() => channel.close());
+  store.open("session-1", AGENT.agentId);
+  router.open("session-1", AGENT.agentId, (message) => channel.send(message));
+  /** A view's model as the provider holds it now. */
+  const model = <T>(id: string) => store.get("session-1", id)?.model as T | null | undefined;
+  return { channel, router, model };
+}
+
+/** A scenario that also puts the channel in the environment, as the provider starts Pi. */
+function withChannel(channel: PiChannel, scenario: ReturnType<typeof defineScenario>) {
+  return (api: Parameters<ReturnType<typeof defineScenario>>[0]) => {
+    for (const [name, value] of Object.entries(channel.env)) {
+      cleanups.push(() => delete process.env[name]);
+      process.env[name] = value;
+    }
+    return scenario(api);
+  };
+}
+
+/** An RPC host's dialogs, which must stay unused while Paseo answers the forms. */
+function rpcUi() {
+  const dialog = vi.fn(async () => undefined);
+  const ui = {
+    notify: vi.fn(),
+    select: dialog,
+    input: dialog,
+    confirm: dialog,
+    custom: vi.fn(async () => undefined),
+    setStatus: vi.fn(),
+    setWidget: vi.fn(),
+    setTitle: vi.fn(),
+    setWorkingMessage: vi.fn(),
+    setFooter: vi.fn(),
+    setHeader: vi.fn(),
+    onTerminalInput: vi.fn(() => () => {}),
+  };
+  return { ui: ui as unknown as ExtensionUIContext, dialog };
+}
+
+const PR = "https://github.com/acme/api/pull/12";
+const HEAD = "a13c90e".padEnd(40, "0");
+
+it("dismisses a review request from Paseo, and the item leaves the session's attention", async () => {
+  fakeGh({
+    number: 12,
+    url: PR,
+    title: "Add login",
+    state: "OPEN",
+    isDraft: true,
+    reviewDecision: "REVIEW_REQUIRED",
+    mergeable: "MERGEABLE",
+    headRefName: "feat/login",
+    headRefOid: HEAD,
+    statusCheckRollup: [],
+    comments: [],
+    reviews: [],
+  });
+  const { channel, router, model } = provider();
+  const pi = await session({
+    mode: "rpc",
+    settings: { extensions: [EXTENSION] },
+    scenario: withChannel(
+      channel,
+      defineScenario({
+        replies: [
+          [
+            [tool("git_pr_request_review", { pr: PR, head: HEAD, reason: "Look at the form" })],
+            "Handed off.",
+          ],
+        ],
+      }),
+    ),
+  });
+  await pi.prompt("Hand it off");
+  await vi.waitFor(() => expect(model<AttentionModel>("git.attention")?.items).toHaveLength(1));
+  const item = model<AttentionModel>("git.attention")!.items[0]!;
+  expect(item.dismiss).toMatchObject({ action: "git.attention.dismiss" });
+
+  // A dismissal that names another head is refused by pi-git, and nothing changes.
+  expect(
+    await router.run(AGENT, item.dismiss!.action, {
+      ...(item.dismiss!.args as object),
+      rev: "b".repeat(40),
+    }),
+  ).toEqual({
+    ok: false,
+    code: "failed",
+    error: `The review request "${item.id}" changed since it was shown.`,
+  });
+  expect(await router.run(AGENT, item.dismiss!.action, item.dismiss!.args as JsonValue)).toEqual({
+    ok: true,
+    result: { dismissed: true },
+  });
+  await vi.waitFor(() => expect(model<AttentionModel>("git.attention")?.items ?? []).toEqual([]));
+  expect(pi.entries("git:attention").length).toBeGreaterThan(1);
+  await pi.dispose();
+  expect(pi.extensionErrors).toEqual([]);
+});
+
+it("replies to a task waiting on the user from Paseo, and the reply wakes the agent", async () => {
+  const { channel, router, model } = provider();
+  const pi = await session({
+    mode: "rpc",
+    settings: { extensions: [EXTENSION] },
+    scenario: withChannel(
+      channel,
+      defineScenario({
+        replies: [
+          [
+            [
+              tool("todo_upsert", {
+                tasks: [
+                  {
+                    key: "limit",
+                    subject: "Pick the attempt limit",
+                    status: "waiting",
+                    message: "5 or 8?",
+                  },
+                ],
+              }),
+            ],
+            "The attempt limit is yours to pick.",
+          ],
+          // The reply starts this turn.
+          ["Using 8 attempts."],
+        ],
+      }),
+    ),
+  });
+  await pi.prompt("Plan the dead-letter queue");
+  await vi.waitFor(() => expect(model<AttentionModel>("todo.attention")?.items).toHaveLength(1));
+  const reply = model<AttentionModel>("todo.attention")!.items[0]!.reply!;
+
+  expect(
+    await router.run(AGENT, reply.action, { ...(reply.args as object), text: "8, like payments" }),
+  ).toEqual({ ok: true, result: { unblocked: "limit" } });
+  await untilMessages(pi, "todo:reply");
+  expect(customMessages(pi, "todo:reply")).toEqual([
+    "Task limit (Pick the attempt limit) was waiting on you: 5 or 8?\nThe user replied: 8, like payments",
+  ]);
+  await vi.waitFor(() => expect(model<AttentionModel>("todo.attention")?.items ?? []).toEqual([]));
+  // A second reply finds nothing waiting.
+  expect(await router.run(AGENT, reply.action, { ...(reply.args as object), text: "5" })).toEqual({
+    ok: false,
+    code: "failed",
+    error: "Task limit is no longer waiting on you.",
+  });
+  await pi.dispose();
+  expect(pi.extensionErrors).toEqual([]);
+});
+
+it("hands a pi-ask questionnaire to Paseo and takes its answer from there", async () => {
+  const { channel, router, model } = provider();
+  const { ui, dialog } = rpcUi();
+  const pi = await session({
+    mode: "rpc",
+    ui,
+    settings: { extensions: [EXTENSION] },
+    scenario: withChannel(
+      channel,
+      defineScenario({
+        replies: [
+          [
+            [
+              tool("ask", {
+                questions: [
+                  {
+                    question: "Which attempt limit?",
+                    options: [{ label: "5" }, { label: "8" }],
+                  },
+                  { question: "Anything else?" },
+                ],
+              }),
+            ],
+            "Using what you picked.",
+          ],
+        ],
+      }),
+    ),
+  });
+  // The questionnaire waits for its answer: the turn ends only once Paseo has answered.
+  const turn = pi.prompt("Pick the limit");
+  await vi.waitFor(() => expect(model<FormModel>("ask.questions")?.questionnaires).toHaveLength(1));
+  const questionnaire = model<FormModel>("ask.questions")!.questionnaires[0]!;
+  expect(questionnaire.questions.map((question) => question.question)).toEqual([
+    "Which attempt limit?",
+    "Anything else?",
+  ]);
+
+  // An answer that does not fit the questionnaire is refused by pi-ask; it stays open.
+  expect(
+    await router.answer(AGENT, questionnaire.id, {
+      answers: [{ questionIndex: 0, optionIndexes: [7] }],
+    }),
+  ).toMatchObject({ ok: false, code: "failed", error: expect.stringMatching(/^Not accepted/) });
+  expect(
+    await router.answer(AGENT, questionnaire.id, {
+      answers: [
+        { questionIndex: 0, optionIndexes: [1] },
+        { questionIndex: 1, text: "Log each retry" },
+      ],
+    }),
+  ).toEqual({ ok: true, result: { id: questionnaire.id, status: "answered" } });
+  await turn;
+
+  const [run] = runsOf(pi, "ask");
+  expect(run!.text).toBe(
+    'The user answered:\n- Which attempt limit? → "8"\n- Anything else? → "Log each retry" (own words)',
+  );
+  await vi.waitFor(() => expect(model("ask.questions")).toBeNull());
+  // Answered from Paseo: no dialog was shown.
+  expect(dialog).not.toHaveBeenCalled();
+  // Answered once: a second answer finds the questionnaire gone.
+  expect(await router.answer(AGENT, questionnaire.id, null)).toEqual({
+    ok: false,
+    code: "failed",
+    error: `Questionnaire "${questionnaire.id}" is no longer open.`,
+  });
+  await pi.dispose();
+  expect(pi.extensionErrors).toEqual([]);
+});

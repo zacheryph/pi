@@ -114,16 +114,12 @@ export type ActionResultMessage =
   | { type: "action.result"; requestId: string; ok: false; error: string };
 
 /**
- * Extension → provider: the session's open questionnaires (pi-surface's form
- * model), sent while the provider is the session's form consumer; `null` when
- * none is open.
+ * Provider → extension: an answer to one open questionnaire. A session's questionnaires reach
+ * the provider as a view of kind `form` (pi-ask's `ask.questions`), so they need no message of
+ * their own. `answer` is a pi-surface `FormAnswer` (`{ answers, globalNote? }`), which the
+ * extension runs as the questionnaire's `submit`, or `null`, which declines it through its
+ * `cancel`. Answered by `action.result`.
  */
-export interface FormMessage {
-  type: "form";
-  form: JsonValue;
-}
-
-/** Provider → extension: an answer to one questionnaire. Answered by `action.result`. */
 export interface FormAnswerMessage {
   type: "form.answer";
   requestId: string;
@@ -149,7 +145,6 @@ export type ExtensionMessage =
   | ViewMessage
   | ViewsMessage
   | ActionResultMessage
-  | FormMessage
   | CloseMessage;
 
 /** What the provider sends. */
@@ -213,8 +208,6 @@ export function parseExtensionMessage(line: string): ExtensionMessage | undefine
       return isText(m.requestId) && (m.ok === true || (m.ok === false && isText(m.error)))
         ? (m as unknown as ActionResultMessage)
         : undefined;
-    case "form":
-      return "form" in m ? (m as unknown as FormMessage) : undefined;
     case "close":
       return END_REASONS.includes(m.reason as string) &&
         (m.handover === undefined || typeof m.handover === "boolean")
