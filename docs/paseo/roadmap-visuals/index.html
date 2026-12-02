@@ -1,0 +1,1365 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Paseo · Roadmap concepts</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #24242b;
+        --muted: #74747f;
+        --line: #e5e5eb;
+        --purple: #7258b6;
+        --green: #338167;
+        --amber: #9d6b21;
+        --blue: #497bb8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: #f5f5f8;
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 3px solid var(--purple);
+        outline-offset: 3px;
+      }
+      button:hover {
+        filter: brightness(0.97);
+      }
+      .reviewbar {
+        min-height: 57px;
+        padding: 10px 24px;
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        background: #26252e;
+        color: white;
+      }
+      .reviewbar strong {
+        font-size: 12px;
+        letter-spacing: 0.12em;
+      }
+      .reviewbar small {
+        color: #c1becd;
+        margin-left: auto;
+      }
+      .concepts {
+        display: flex;
+        gap: 5px;
+      }
+      .concepts button {
+        padding: 7px 13px;
+        border: 1px solid #5c5869;
+        background: transparent;
+        color: #e0dce8;
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      .concepts button[aria-pressed="true"] {
+        background: #f2edf9;
+        color: #50357e;
+        border-color: #f2edf9;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 185px minmax(0, 1fr);
+        min-height: 943px;
+      }
+      .sidebar {
+        background: #f1f1f4;
+        border-right: 1px solid var(--line);
+        padding: 24px 13px;
+        display: flex;
+        flex-direction: column;
+      }
+      .brand {
+        font-size: 22px;
+        letter-spacing: -1px;
+        margin: 0 10px 24px;
+        font-weight: 650;
+      }
+      .nav {
+        margin: 0 0 9px;
+        padding: 7px 10px;
+        color: #74747e;
+      }
+      .sidebar hr {
+        border: 0;
+        border-top: 1px solid #dddde4;
+        width: 100%;
+        margin: 14px 0 20px;
+      }
+      .smallcap {
+        font-size: 10px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-weight: 600;
+      }
+      .workspace {
+        margin-top: 12px;
+        padding: 9px;
+        border-radius: 7px;
+      }
+      .workspace.selected {
+        background: #e3e0eb;
+        color: #4d3d6b;
+      }
+      .session {
+        padding: 7px 11px;
+        font-size: 12px;
+        color: #777782;
+      }
+      .sidebarfooter {
+        margin-top: auto;
+        color: #8b8b96;
+        font-size: 11px;
+        padding: 20px 10px;
+      }
+      .main {
+        min-width: 0;
+        background: white;
+      }
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        align-items: center;
+        min-height: 57px;
+        border-bottom: 1px solid var(--line);
+        padding: 12px 28px;
+        font-size: 12px;
+      }
+      .crumb {
+        color: var(--muted);
+      }
+      .dot {
+        width: 6px;
+        height: 6px;
+        display: inline-block;
+        border-radius: 50%;
+        background: var(--green);
+        margin-right: 5px;
+      }
+      .hosttabs {
+        padding: 0 28px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        gap: 26px;
+        color: #898992;
+        font-size: 12px;
+      }
+      .hosttabs span {
+        padding: 13px 0;
+      }
+      .hosttabs .current {
+        border-bottom: 2px solid var(--purple);
+        color: #51406f;
+        font-weight: 600;
+      }
+      main {
+        padding: 28px;
+      }
+      .eyebrow {
+        color: var(--purple);
+        letter-spacing: 0.12em;
+        font-size: 10px;
+        font-weight: 650;
+        text-transform: uppercase;
+      }
+      .heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+      }
+      h1 {
+        margin: 7px 0 5px;
+        font-size: 28px;
+        font-weight: 620;
+        letter-spacing: -0.9px;
+        line-height: 1.2;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 18px;
+        letter-spacing: -0.4px;
+      }
+      h3 {
+        margin: 0 0 9px;
+        font-size: 14px;
+      }
+      p {
+        margin: 6px 0 14px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .subtitle {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .demo {
+        padding: 7px 11px;
+        border-radius: 6px;
+        background: #f5f0e5;
+        color: #8a6c31;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .overview {
+        display: grid;
+        grid-template-columns: 190px 1fr auto;
+        gap: 26px;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 18px 22px;
+        margin: 23px 0 20px;
+        box-shadow: 0 2px 8px #23233003;
+      }
+      .percent {
+        font-size: 34px;
+        font-weight: 630;
+        letter-spacing: -1.5px;
+        line-height: 1.1;
+      }
+      .percent small {
+        font-size: 12px;
+        font-weight: 450;
+        letter-spacing: 0;
+        color: var(--muted);
+        margin-left: 9px;
+      }
+      .bar {
+        display: flex;
+        gap: 3px;
+        height: 7px;
+        border-radius: 6px;
+        overflow: hidden;
+        margin: 10px 0;
+      }
+      .bar span {
+        flex: 1;
+        border-radius: 2px;
+        background: #ededf2;
+      }
+      .bar span.landed {
+        background: #74a68e;
+      }
+      .bar span.active {
+        background: #b4a2d3;
+      }
+      .bar span.waiting {
+        background: #dbbd81;
+      }
+      .bar span.ready {
+        background: #9bb8d8;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .legend b {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .legend i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+        margin-right: 5px;
+        background: #dedee7;
+      }
+      .legend .active {
+        background: #9b81c8;
+      }
+      .legend .waiting {
+        background: #cfab61;
+      }
+      .legend .ready {
+        background: #84a6ce;
+      }
+      .needs {
+        border-left: 1px solid var(--line);
+        padding-left: 22px;
+        font-size: 12px;
+      }
+      .needs strong {
+        color: var(--amber);
+        display: block;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+        gap: 12px;
+      }
+      .toolbar p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .switch {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fafafd;
+        font-size: 11px;
+        padding: 7px 12px;
+        white-space: nowrap;
+      }
+      .atlaslayout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 258px;
+        gap: 20px;
+      }
+      .canvas {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        overflow: auto;
+        background-color: #fcfcfe;
+        background-image: radial-gradient(#dcdce7 0.7px, transparent 0.7px);
+        background-size: 16px 16px;
+      }
+      .graph {
+        position: relative;
+        width: 900px;
+        height: 544px;
+      }
+      .graph svg {
+        position: absolute;
+        inset: 0;
+        overflow: visible;
+      }
+      .edge {
+        fill: none;
+        stroke: #d1d1dd;
+        stroke-width: 1.5;
+      }
+      .edge.highlight {
+        stroke: #9878c9;
+        stroke-width: 2;
+      }
+      .node {
+        position: absolute;
+        width: 190px;
+        min-height: 102px;
+        padding: 12px 14px;
+        text-align: left;
+        border: 1px solid #dcdce5;
+        border-radius: 8px;
+        background: white;
+        box-shadow: 0 2px 5px #24243505;
+      }
+      .node.selected {
+        border: 1.5px solid #9878c9;
+        box-shadow: 0 0 0 3px #a08acb14;
+      }
+      .node .num {
+        font-size: 10px;
+        color: #83838e;
+        margin-bottom: 6px;
+        display: block;
+        letter-spacing: 0.04em;
+      }
+      .node strong {
+        display: block;
+        font-size: 12px;
+        margin: 0 0 9px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .state {
+        font-size: 10px;
+        font-weight: 550;
+      }
+      .state.landed {
+        color: var(--green);
+      }
+      .state.active {
+        color: var(--purple);
+      }
+      .state.waiting {
+        color: var(--amber);
+      }
+      .state.ready {
+        color: var(--blue);
+      }
+      .state.blocked {
+        color: #858590;
+      }
+      .node.anchor {
+        width: 130px;
+        background: #edf5ef;
+        border-color: #c8ddd0;
+      }
+      .node.anchor strong {
+        font-size: 13px;
+      }
+      .graphcaption {
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        background: white;
+        font-size: 11px;
+      }
+      .detail {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: #fdfdfd;
+        padding: 20px;
+      }
+      .detail .state {
+        display: inline-block;
+        margin: 12px 0;
+        padding: 4px 8px;
+        border-radius: 5px;
+        background: #f0ebf6;
+      }
+      .detail h2 {
+        font-size: 20px;
+        margin-top: 10px;
+      }
+      .detail p {
+        font-size: 12px;
+        color: #73737d;
+        line-height: 1.7;
+      }
+      .detail hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 17px 0;
+      }
+      .detail .field {
+        font-size: 12px;
+        margin: 10px 0;
+      }
+      .detail .field span {
+        display: block;
+        color: var(--muted);
+        font-size: 10px;
+        margin-bottom: 3px;
+      }
+      .detail .check {
+        display: flex;
+        gap: 7px;
+        font-size: 11px;
+        margin: 9px 0;
+        color: #777783;
+      }
+      .detail .ref {
+        font-size: 11px;
+        color: var(--purple);
+        background: #f4f0f8;
+        border-radius: 5px;
+        padding: 8px 10px;
+        margin-top: 15px;
+      }
+      .insight {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        background: #f5f2f9;
+        color: #685783;
+        padding: 12px 16px;
+        margin-top: 17px;
+        border-radius: 7px;
+        font-size: 12px;
+      }
+      .insight strong {
+        color: #513c75;
+        font-weight: 600;
+      }
+      .footnote {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10px;
+        color: #90909a;
+        margin-top: 20px;
+        gap: 15px;
+      }
+      .traillayout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 28px;
+        max-width: 1150px;
+        margin: 0 auto;
+      }
+      .conversation {
+        padding: 12px 24px 0;
+      }
+      .bubble {
+        margin-left: auto;
+        background: #eeedf1;
+        border-radius: 14px 14px 3px 14px;
+        padding: 15px 20px;
+        max-width: 410px;
+        font-size: 13px;
+      }
+      .agenttext {
+        margin: 33px 0 24px;
+        font-size: 14px;
+        line-height: 1.8;
+      }
+      .toolnote {
+        color: #96969f;
+        font-size: 11px;
+        margin-top: 25px;
+      }
+      .trailcard {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 22px;
+        margin-bottom: 24px;
+      }
+      .trailhead {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .trailhead h3 {
+        margin: 0;
+      }
+      .trailrow {
+        display: grid;
+        grid-template-columns: 30px 1fr auto;
+        gap: 8px;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        border-top: 1px solid #efeff3;
+        background: transparent;
+        padding: 12px 0;
+        font-size: 12px;
+      }
+      .trailrow .id {
+        background: #f0ecf6;
+        border-radius: 5px;
+        align-self: start;
+        padding: 4px;
+        text-align: center;
+        color: #7a629f;
+        font-size: 10px;
+      }
+      .trailrow strong {
+        font-weight: 550;
+        display: block;
+      }
+      .trailrow small {
+        display: block;
+        color: #8a8a95;
+        font-size: 10px;
+        margin-top: 3px;
+      }
+      .composer {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        color: #a0a0aa;
+        font-size: 12px;
+        min-height: 98px;
+        background: #fdfdfd;
+      }
+      .composer div {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 27px;
+        font-size: 10px;
+        color: #878790;
+      }
+      .trailaside {
+        padding-top: 13px;
+      }
+      .note {
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font-size: 12px;
+        margin-top: 17px;
+      }
+      .note p {
+        color: var(--muted);
+        margin-bottom: 0;
+      }
+      .stationrail {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 14px;
+        position: relative;
+        padding: 15px 0 26px;
+      }
+      .stationrail:before {
+        content: "";
+        height: 2px;
+        background: #e1dce9;
+        position: absolute;
+        left: 20px;
+        right: 20px;
+        top: 39px;
+      }
+      .station {
+        text-align: left;
+        z-index: 1;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 16px;
+        background: white;
+      }
+      .station.selected {
+        border-color: #9c84c2;
+        background: #faf8fd;
+      }
+      .station .circle {
+        display: grid;
+        place-items: center;
+        border: 1px solid #d9d0e6;
+        color: var(--purple);
+        background: white;
+        border-radius: 50%;
+        width: 29px;
+        height: 29px;
+        margin-bottom: 14px;
+        font-size: 11px;
+      }
+      .station.complete .circle {
+        background: #edf5ef;
+        border-color: #bad2c3;
+        color: var(--green);
+      }
+      .station h3 {
+        margin: 0 0 4px;
+      }
+      .station .fraction {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .station .phasepercent {
+        font-size: 25px;
+        letter-spacing: -0.7px;
+        margin-top: 14px;
+      }
+      .phasecontent {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 23px;
+      }
+      .phasecontent .trailrow {
+        padding: 16px 2px;
+      }
+      .phaseintro {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+      }
+      .mobilefocus {
+        display: none;
+      }
+      .list-mode .mobilefocus {
+        display: block;
+      }
+      .list-mode .atlasdesktop {
+        display: none;
+      }
+      .focusbox {
+        background: #f6f3fa;
+        border: 1px solid #e1d7ed;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 15px;
+      }
+      .focusbox p {
+        font-size: 12px;
+        margin: 8px 0 0;
+        color: #75628f;
+      }
+      .view[hidden] {
+        display: none;
+      }
+      @media (max-width: 1100px) {
+        .atlaslayout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .detail {
+          max-width: none;
+        }
+        .overview {
+          grid-template-columns: 170px 1fr;
+        }
+        .needs {
+          grid-column: 1/-1;
+          border: 0;
+          border-top: 1px solid var(--line);
+          padding: 10px 0 0;
+        }
+        .needs strong {
+          display: inline;
+          margin-right: 10px;
+        }
+        .stationrail {
+          gap: 8px;
+        }
+        .station {
+          padding: 12px;
+        }
+      }
+      @media (max-width: 700px) {
+        #list-toggle {
+          display: none;
+        }
+        .reviewbar {
+          padding: 10px 14px;
+          flex-wrap: wrap;
+          gap: 9px;
+        }
+        .reviewbar strong {
+          font-size: 10px;
+        }
+        .reviewbar small {
+          font-size: 9px;
+        }
+        .concepts {
+          order: 3;
+          width: 100%;
+        }
+        .concepts button {
+          flex: 1;
+          font-size: 10px;
+          padding: 7px 3px;
+        }
+        .shell {
+          display: block;
+          min-height: calc(100vh - 90px);
+        }
+        .sidebar {
+          display: none;
+        }
+        .topbar {
+          padding: 12px 17px;
+          min-height: 47px;
+          font-size: 10px;
+        }
+        .topbar .provider {
+          display: none;
+        }
+        .hosttabs {
+          padding: 0 17px;
+          font-size: 11px;
+          gap: 22px;
+        }
+        main {
+          padding: 20px 17px;
+        }
+        .heading {
+          display: block;
+        }
+        h1 {
+          font-size: 25px;
+        }
+        .demo {
+          display: inline-block;
+          margin-top: 12px;
+          font-size: 10px;
+        }
+        .subtitle {
+          font-size: 10px;
+        }
+        .overview {
+          padding: 15px;
+          gap: 9px;
+          grid-template-columns: 1fr;
+          margin: 18px 0;
+        }
+        .percent {
+          font-size: 31px;
+        }
+        .legend {
+          gap: 6px 12px;
+          font-size: 10px;
+        }
+        .bar {
+          margin: 6px 0 10px;
+        }
+        .needs {
+          margin-top: 4px;
+          font-size: 11px;
+        }
+        .atlaslayout {
+          gap: 15px;
+        }
+        .atlasdesktop {
+          display: none;
+        }
+        .mobilefocus {
+          display: block;
+        }
+        .detail {
+          padding: 17px;
+        }
+        .detail h2 {
+          font-size: 18px;
+        }
+        .toolbar {
+          align-items: flex-start;
+        }
+        .toolbar p {
+          font-size: 10px;
+        }
+        .switch {
+          font-size: 10px;
+          padding: 6px 8px;
+        }
+        .insight {
+          font-size: 11px;
+        }
+        .footnote {
+          font-size: 9px;
+          flex-direction: column;
+          gap: 5px;
+        }
+        .traillayout {
+          display: block;
+        }
+        .conversation {
+          padding: 0;
+        }
+        .trailaside {
+          padding-top: 0;
+        }
+        .bubble {
+          font-size: 12px;
+          max-width: 290px;
+        }
+        .agenttext {
+          font-size: 13px;
+        }
+        .trailcard {
+          padding: 15px;
+        }
+        .trailrow {
+          grid-template-columns: 28px 1fr;
+        }
+        .trailrow > .state {
+          grid-column: 2;
+        }
+        .note {
+          display: none;
+        }
+        .stationrail {
+          grid-template-columns: 1fr;
+          padding: 0;
+          gap: 10px;
+          margin: 18px 0;
+        }
+        .stationrail:before {
+          display: none;
+        }
+        .station {
+          display: grid;
+          grid-template-columns: 40px 1fr 65px;
+          align-items: center;
+          padding: 12px;
+        }
+        .station .circle {
+          grid-row: 1/4;
+          margin: 0;
+        }
+        .station .bar {
+          grid-column: 2;
+        }
+        .station .phasepercent {
+          grid-column: 3;
+          grid-row: 1/4;
+          margin: 0;
+          text-align: right;
+          font-size: 22px;
+        }
+        .phasecontent {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="reviewbar">
+      <strong>DESIGN EXPLORATION / 01</strong>
+      <nav class="concepts" aria-label="Choose a design concept">
+        <button data-concept="trail">A · Conversation trail</button>
+        <button data-concept="atlas">B · Dependency atlas</button>
+        <button data-concept="stations">C · Phase stations</button>
+      </nav>
+      <small>Mockup · fictional progress</small>
+    </div>
+    <div class="shell">
+      <aside class="sidebar" aria-label="Illustrative Paseo navigation">
+        <div class="brand">paseo</div>
+        <div class="nav">＋ New workspace</div>
+        <div class="nav">◷ History</div>
+        <div class="nav">⌕ Search</div>
+        <div class="nav">◴ Schedules</div>
+        <hr />
+        <div class="smallcap" style="padding-left: 10px">Workspaces</div>
+        <div class="workspace selected">▧ &nbsp; pi-personal</div>
+        <div class="session">● &nbsp; Personal Pi for Paseo</div>
+        <div class="session">○ &nbsp; Provider parity</div>
+        <div class="sidebarfooter">Local daemon<br />Personal Pi provider</div>
+      </aside>
+      <div class="main">
+        <header class="topbar">
+          <div><span class="crumb">pi-personal &nbsp; / &nbsp;</span> Personal Pi for Paseo</div>
+          <span class="provider"><i class="dot"></i> Personal Pi &nbsp; · &nbsp; local</span>
+        </header>
+        <div class="hosttabs">
+          <span id="chat-tab">Conversation</span><span>Files</span><span>Terminal</span
+          ><span id="pi-tab" class="current">Pi / Roadmap</span>
+        </div>
+        <main>
+          <div class="heading">
+            <div>
+              <div class="eyebrow" id="concept-label">B / Dependency atlas</div>
+              <h1>Personal Pi for Paseo</h1>
+              <div class="subtitle">
+                2026-12-02-paseo-pi.md &nbsp; · &nbsp; 17 steps &nbsp; · &nbsp; chosen plan
+              </div>
+            </div>
+            <span class="demo">Illustrative state · not live progress</span>
+          </div>
+          <section class="overview" aria-label="Illustrative roadmap progress">
+            <div>
+              <div class="percent">53%<small>steps landed</small></div>
+              <div class="subtitle" style="margin-top: 6px">9 of 17 steps · unweighted</div>
+            </div>
+            <div>
+              <div class="bar" id="overall-bar"></div>
+              <div class="legend">
+                <span><i class="active"></i><b>2</b> in progress</span
+                ><span><i class="waiting"></i><b>1</b> needs you</span
+                ><span><i class="ready"></i><b>1</b> ready</span
+                ><span><i></i><b>4</b> blocked</span>
+              </div>
+            </div>
+            <div class="needs">
+              <strong>◈ Step 10 needs you</strong>Confirm stopped-session behavior
+            </div>
+          </section>
+          <section id="trail" class="view" hidden>
+            <div class="traillayout">
+              <div class="conversation">
+                <div class="bubble">Where are we, and what can move next?</div>
+                <div class="toolnote">▤ &nbsp; Read roadmap and task state</div>
+                <p class="agenttext">
+                  The channel is in place. Actions are in review, and the native todos can start
+                  independently. One decision is holding session lifecycle work.
+                </p>
+                <section class="trailcard">
+                  <div class="trailhead">
+                    <h3>▤ &nbsp; Roadmap / up next</h3>
+                    <span class="state landed">9 landed</span>
+                  </div>
+                  <p class="subtitle">Remaining steps, in plan order</p>
+                  <div id="trail-rows"></div>
+                </section>
+                <div class="composer">
+                  Message the agent, tag @files, or use /commands
+                  <div><span>＋ &nbsp; Personal Pi⌄</span><span>◯ &nbsp; ↑</span></div>
+                </div>
+              </div>
+              <aside class="trailaside">
+                <div id="trail-detail"></div>
+                <div class="note">
+                  <div class="smallcap">A / Stay in the conversation</div>
+                  <p>
+                    A compact trail gives the next action a place in chat. Dependencies stay visible
+                    as labels.
+                  </p>
+                </div>
+              </aside>
+            </div>
+          </section>
+          <section id="atlas" class="view">
+            <div class="toolbar">
+              <p>Dependencies flow left to right · select a step to inspect</p>
+              <div style="display: flex; gap: 6px">
+                <button class="switch" id="list-toggle" aria-pressed="false">List view</button>
+                <button class="switch" id="graph-toggle" aria-pressed="false">
+                  Show all 17 steps
+                </button>
+              </div>
+            </div>
+            <div class="atlaslayout">
+              <div>
+                <div class="canvas atlasdesktop">
+                  <div id="graph" class="graph"></div>
+                  <div class="graphcaption">
+                    Solid lines are prerequisites. The retirement step also has a human approval
+                    gate.
+                  </div>
+                </div>
+                <div class="mobilefocus">
+                  <div class="focusbox">
+                    <div class="smallcap">Dependency focus / step 9</div>
+                    <strong>✓ 8 → ◉ 9 → 11b · 11c · 12</strong>
+                    <p>View events are landed. Actions unlock three steps.</p>
+                  </div>
+                  <div id="mobile-rows"></div>
+                </div>
+                <div class="insight">
+                  <span>↗</span>
+                  <div>
+                    <strong>Actions unlock three branches.</strong><br />11a and 13 can move
+                    independently. Retirement stays gated.
+                  </div>
+                </div>
+              </div>
+              <aside id="atlas-detail"></aside>
+            </div>
+          </section>
+          <section id="stations" class="view" hidden>
+            <p class="subtitle">
+              Delivery phases are display groups. Their order does not add dependencies.
+            </p>
+            <div class="stationrail" id="stationrail"></div>
+            <div class="atlaslayout">
+              <section class="phasecontent">
+                <div class="phaseintro">
+                  <div>
+                    <div class="eyebrow">Phase detail</div>
+                    <h2 id="phase-title" style="margin: 6px 0">Channel & lifecycle</h2>
+                  </div>
+                  <span class="state active" id="phase-count">2 / 4 landed</span>
+                </div>
+                <div id="phase-rows"></div>
+                <div class="insight" id="phase-insight"></div>
+              </section>
+              <aside id="stations-detail"></aside>
+            </div>
+          </section>
+          <footer class="footnote">
+            <span
+              >Example branch: feat/paseo-pi · sample observation: 14:32 · no session
+              connected</span
+            ><span>Percentages count landed steps, not estimated effort.</span>
+          </footer>
+        </main>
+      </div>
+    </div>
+    <script>
+      const steps = [
+        { id: "1", title: "Host-neutral registry", deps: [], phase: 0 },
+        { id: "2", title: "Paseo import mode", deps: ["1"], phase: 0 },
+        { id: "3", title: "Paseo harness", deps: [], phase: 0 },
+        { id: "4", title: "Import provider", deps: ["2"], phase: 1 },
+        { id: "5", title: "Remove adapters", deps: ["4"], phase: 1 },
+        { id: "6a", title: "Sessions & timeline", deps: ["1", "3", "5"], phase: 1 },
+        { id: "6b", title: "Provider parity", deps: ["6a"], phase: 1 },
+        { id: "7", title: "Private channel", deps: ["6a"], phase: 2 },
+        { id: "8", title: "Per-view events", deps: ["7"], phase: 2 },
+        {
+          id: "9",
+          title: "Actions & forms",
+          deps: ["8"],
+          phase: 2,
+          state: "active",
+          sub: "PR in review",
+          description:
+            "Run named actions and answer forms from any Paseo client through the provider’s private channel.",
+          evidence:
+            "Dismiss and reply paths verified in the sample. Questionnaire round-trip awaits review.",
+          checks: [
+            "✓ Dismiss an attention item",
+            "✓ Reply to a waiting task",
+            "○ Answer a questionnaire remotely",
+          ],
+          unlocks: ["11b", "11c", "12"],
+        },
+        {
+          id: "10",
+          title: "Session lifecycle",
+          deps: ["8"],
+          phase: 2,
+          state: "waiting",
+          sub: "Needs your decision",
+          description:
+            "Keep sessions while something is owed, and preserve attention when a session stops.",
+          evidence:
+            "Sample question: confirm the expected stopped-session behavior before continuing.",
+          checks: [
+            "○ Waiting task survives idle cleanup",
+            "○ Reopen preserves attention",
+            "○ Idle agent owing nothing is collected",
+          ],
+          unlocks: ["12"],
+        },
+        {
+          id: "11a",
+          title: "Native todos & counts",
+          deps: ["8"],
+          phase: 3,
+          state: "ready",
+          sub: "Ready to start",
+          description: "Show todos, summary counts and slash commands in Paseo’s native displays.",
+          checks: ["○ Native todo timeline item", "○ Metrics popover", "○ Slash command menu"],
+          unlocks: [],
+        },
+        {
+          id: "11b",
+          title: "Subagent sessions",
+          deps: ["8", "9"],
+          phase: 3,
+          state: "blocked",
+          sub: "Needs step 9",
+          unlocks: [],
+        },
+        {
+          id: "11c",
+          title: "Profiles & questions",
+          deps: ["9"],
+          phase: 3,
+          state: "blocked",
+          sub: "Needs step 9",
+          unlocks: [],
+        },
+        {
+          id: "12",
+          title: "Attention & push",
+          deps: ["9", "10"],
+          phase: 3,
+          state: "blocked",
+          sub: "Needs steps 9 + 10",
+          unlocks: ["14"],
+        },
+        {
+          id: "13",
+          title: "Pi panel",
+          deps: ["8"],
+          phase: 3,
+          state: "active",
+          sub: "Agent implementing",
+          unlocks: [],
+        },
+        {
+          id: "14",
+          title: "Retire bb",
+          deps: ["12"],
+          phase: 4,
+          state: "blocked",
+          sub: "Parity + your approval",
+          description:
+            "Retire bb only after the stated parity criteria and your explicit go-ahead. Dependency completion alone does not grant approval.",
+          checks: [
+            "○ Steps 6–12 meet acceptance criteria",
+            "○ Your explicit go-ahead",
+            "○ Repository checks pass",
+          ],
+          unlocks: [],
+        },
+      ].map((step) => ({ ...step, state: step.state ?? "landed" }));
+      const byId = new Map(steps.map((step) => [step.id, step]));
+      const stateLabels = {
+        landed: "✓ Landed",
+        active: "◉ In progress",
+        waiting: "◈ Needs you",
+        ready: "○ Ready",
+        blocked: "◇ Blocked",
+      };
+      const phases = ["Prepare", "Provider", "Channel", "Native UI", "Retire"];
+      let selected = "9";
+      let allSteps = false;
+      let phaseIndex = 2;
+      function stateLabel(step) {
+        return `<span class="state ${step.state}">${stateLabels[step.state]}</span>`;
+      }
+      function row(step) {
+        return `<button class="trailrow" data-step="${step.id}" aria-label="Step ${step.id}: ${step.title}"><span class="id">${step.id}</span><span><strong>${step.title}</strong><small>${step.state === "landed" ? "Landed · sample evidence" : step.sub} · ${step.deps.length ? `depends on ${step.deps.join(", ")}` : "no prerequisites"}</small></span>${stateLabel(step)}</button>`;
+      }
+      function detail(step) {
+        return `<section class="detail"><div class="smallcap">Step ${step.id} / ${phases[step.phase]}</div><h2>${step.title}</h2>${stateLabel(step)}<p>${step.description ?? "Select this step to inspect its prerequisites, delivery evidence and acceptance criteria."}</p><hr /><div class="field"><span>DEPENDS ON</span>${step.deps.map((id) => `${id} · ${byId.get(id).title}`).join("<br />") || "No prerequisites"}</div><div class="field"><span>UNLOCKS</span>${
+          step.unlocks?.join(" · ") ||
+          steps
+            .filter((s) => s.deps.includes(step.id))
+            .map((s) => s.id)
+            .join(" · ") ||
+          "No downstream step"
+        }</div><hr /><div class="smallcap">Acceptance / sample evidence</div>${(step.checks ?? [step.state === "landed" ? "✓ Verification and delivery recorded" : "○ Verification evidence pending"]).map((c) => `<div class="check">${c}</div>`).join("")}<p>${step.evidence ?? "Progress is counted when this step lands. No partial implementation percentage is inferred."}</p>${step.id === "9" ? '<div class="ref">PR · sample-actions &nbsp; ↗<br /><span class="muted">Review is still in progress.</span></div>' : ""}</section>`;
+      }
+      function renderDetails() {
+        for (const target of ["atlas-detail", "trail-detail", "stations-detail"])
+          document.getElementById(target).innerHTML = detail(byId.get(selected));
+        const step = byId.get(selected);
+        const downstream = steps.filter((candidate) => candidate.deps.includes(selected));
+        document.querySelector(".focusbox").innerHTML =
+          `<div class="smallcap">Dependency focus / step ${selected}</div><strong>${step.deps.join(" + ") || "Start"} → ${selected} → ${downstream.map((s) => s.id).join(" · ") || "Finish"}</strong><p>${step.title} · ${step.sub || "Landed in this sample"}</p>`;
+      }
+      function node(step, x, y, anchor = false) {
+        return `<button class="node ${selected === step.id ? "selected" : ""} ${anchor ? "anchor" : ""}" data-step="${step.id}" style="left:${x}px;top:${y}px" aria-label="Step ${step.id}: ${step.title}, ${stateLabels[step.state]}"><span class="num">${anchor ? "COMPLETED PATH" : `STEP ${step.id}`}</span><strong>${anchor ? "9 steps landed" : step.title}</strong>${anchor ? '<span class="state landed">✓ Through step 8</span>' : stateLabel(step)}${["9", "14"].includes(step.id) ? `<span style="display:block;font-size:9px;color:#85808e;margin-top:4px">${step.sub}</span>` : ""}</button>`;
+      }
+      function renderGraph() {
+        const positions = allSteps
+          ? {
+              1: [10, 25],
+              3: [10, 300],
+              2: [245, 25],
+              4: [480, 25],
+              5: [715, 25],
+              "6a": [950, 25],
+              "6b": [1185, 25],
+              7: [1185, 165],
+              8: [1420, 165],
+              9: [1655, 25],
+              10: [1655, 165],
+              "11a": [1655, 305],
+              13: [1655, 445],
+              "11b": [1890, 25],
+              "11c": [1890, 165],
+              12: [1890, 305],
+              14: [2125, 305],
+            }
+          : {
+              8: [10, 215],
+              9: [170, 20],
+              10: [170, 150],
+              "11a": [170, 280],
+              13: [170, 410],
+              "11b": [410, 20],
+              "11c": [410, 150],
+              12: [410, 280],
+              14: [660, 280],
+            };
+        const visible = steps.filter((s) => positions[s.id]);
+        const width = allSteps ? 2340 : 900;
+        const height = allSteps ? 580 : 544;
+        const edges = visible
+          .flatMap((s) =>
+            s.deps
+              .filter((d) => positions[d])
+              .map((d) => {
+                const from = positions[d],
+                  to = positions[s.id],
+                  x1 = from[0] + (!allSteps && d === "8" ? 130 : 190),
+                  y1 = from[1] + 51,
+                  x2 = to[0],
+                  y2 = to[1] + 51;
+                const mid = (x1 + x2) / 2;
+                return `<path data-from="${d}" data-to="${s.id}" class="edge ${s.id === selected || d === selected ? "highlight" : ""}" d="M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}" marker-end="url(#arrow)" />`;
+              }),
+          )
+          .join("");
+        const graph = document.getElementById("graph");
+        graph.style.width = `${width}px`;
+        graph.style.height = `${height}px`;
+        graph.innerHTML = `<svg width="${width}" height="${height}" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b6abc9" /></marker></defs>${edges}</svg>${visible.map((s) => node(s, ...positions[s.id], !allSteps && s.id === "8")).join("")}`;
+        document.getElementById("graph-toggle").textContent = allSteps
+          ? "Focus remaining steps"
+          : "Show all 17 steps";
+        document.getElementById("graph-toggle").setAttribute("aria-pressed", String(allSteps));
+        document.getElementById("mobile-rows").innerHTML = steps
+          .filter((step) => allSteps || step.state !== "landed")
+          .map(row)
+          .join("");
+      }
+      function renderStations() {
+        document.getElementById("stationrail").innerHTML = phases
+          .map((name, i) => {
+            const items = steps.filter((s) => s.phase === i),
+              count = items.filter((s) => s.state === "landed").length;
+            return `<button class="station ${i === phaseIndex ? "selected" : ""} ${count === items.length ? "complete" : ""}" data-phase="${i}" aria-pressed="${i === phaseIndex}"><div class="circle">${count === items.length ? "✓" : i + 1}</div><h3>${name}</h3><div class="fraction">${count} / ${items.length} landed</div><div class="bar">${items.map((s) => `<span class="${s.state}"></span>`).join("")}</div><div class="phasepercent">${Math.round((count / items.length) * 100)}%</div></button>`;
+          })
+          .join("");
+        const phaseSteps = steps.filter((s) => s.phase === phaseIndex);
+        document.getElementById("phase-title").textContent =
+          phaseIndex === 2 ? "Channel & lifecycle" : phases[phaseIndex];
+        document.getElementById("phase-count").textContent =
+          `${phaseSteps.filter((s) => s.state === "landed").length} / ${phaseSteps.length} landed`;
+        document.getElementById("phase-rows").innerHTML = phaseSteps.map(row).join("");
+        document.getElementById("phase-insight").textContent =
+          phaseIndex === 2
+            ? "↗ Actions and lifecycle both feed Attention. Native todos and the Pi panel can move independently."
+            : phaseIndex === 4
+              ? "◇ Retirement requires parity and your explicit go-ahead."
+              : "Dependency labels preserve the real order. Phase stations do not create new prerequisites.";
+      }
+      function setConcept(concept) {
+        if (!["trail", "atlas", "stations"].includes(concept)) concept = "atlas";
+        document.querySelectorAll(".view").forEach((el) => {
+          el.hidden = el.id !== concept;
+        });
+        document
+          .querySelectorAll("[data-concept]")
+          .forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.concept === concept)));
+        document.getElementById("concept-label").textContent = {
+          trail: "A / Conversation trail",
+          atlas: "B / Dependency atlas · recommended",
+          stations: "C / Phase stations",
+        }[concept];
+        document.getElementById("chat-tab").classList.toggle("current", concept === "trail");
+        document.getElementById("pi-tab").classList.toggle("current", concept !== "trail");
+        location.hash = concept;
+      }
+      document.getElementById("overall-bar").innerHTML = steps
+        .map((s) => `<span class="${s.state}"></span>`)
+        .join("");
+      document.getElementById("trail-rows").innerHTML = steps
+        .filter((s) => s.state !== "landed")
+        .map(row)
+        .join("");
+      document.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        if (button.dataset.concept) setConcept(button.dataset.concept);
+        if (button.dataset.step) {
+          selected = button.dataset.step;
+          renderDetails();
+          document.querySelectorAll("#graph .node").forEach((node) => {
+            node.classList.toggle("selected", node.dataset.step === selected);
+          });
+          document.querySelectorAll("#graph .edge").forEach((edge) => {
+            edge.classList.toggle(
+              "highlight",
+              edge.dataset.from === selected || edge.dataset.to === selected,
+            );
+          });
+        }
+        if (button.dataset.phase) {
+          phaseIndex = Number(button.dataset.phase);
+          selected =
+            steps.find((s) => s.phase === phaseIndex && s.state !== "landed")?.id ??
+            steps.find((s) => s.phase === phaseIndex).id;
+          renderStations();
+          renderDetails();
+        }
+        if (button.id === "graph-toggle") {
+          allSteps = !allSteps;
+          renderGraph();
+        }
+        if (button.id === "list-toggle") {
+          const isList = document.getElementById("atlas").classList.toggle("list-mode");
+          button.textContent = isList ? "Graph view" : "List view";
+          button.setAttribute("aria-pressed", String(isList));
+        }
+      });
+      renderDetails();
+      renderGraph();
+      renderStations();
+      setConcept(location.hash.slice(1) || "atlas");
+    </script>
+  </body>
+</html>
