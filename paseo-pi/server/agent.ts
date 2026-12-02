@@ -1,20 +1,16 @@
-import { mapCustomMessageToToolCall } from "../custom-message.js";
+import { mapCustomMessageToToolCall } from "./custom-message.js";
 import {
   MessageContentStream,
   type AssistantMessageContentChunk,
-} from "../message-content-stream.js";
+} from "./message-content-stream.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve as resolvePath } from "node:path";
-import type { Logger } from "pino";
-import stripAnsi from "strip-ansi";
 import { z } from "zod";
 
 import {
   type AgentCapabilityFlags,
-  type AgentClient,
-  type AgentDraftControls,
   type AgentLaunchContext,
   type AgentMetadata,
   type AgentMode,
@@ -23,16 +19,13 @@ import {
   type AgentPermissionRequest,
   type AgentPermissionResponse,
   type AgentProviderNotice,
-  type AgentClientInstallation,
   type AgentPersistenceHandle,
   type AgentPromptInput,
   type AgentProvider,
   type AgentResumeSessionOptions,
   type AgentRunOptions,
-  type AgentRunResult,
   type AgentRuntimeInfo,
   type AgentSelectOption,
-  type AgentSession,
   type AgentSessionConfig,
   type AgentSlashCommand,
   type AgentSlashCommandKind,
@@ -40,38 +33,12 @@ import {
   type FetchCatalogOptions,
   type SteerActiveTurnOptions,
   type SteerResult,
-  type ImportableProviderSession,
-  type ImportProviderSessionContext,
-  type ImportProviderSessionInput,
-  type ListImportableSessionsOptions,
   type ProviderCatalog,
   type ProviderRefreshContext,
-} from "../../agent-sdk-types.js";
-import { importSessionFromPersistence } from "../../provider-session-import.js";
-import { createCliInstallation } from "../cli-installation.js";
-import {
-  compareWithLatestRelease,
-  fetchReleaseField,
-  type LatestReleaseLookup,
-} from "../release-check.js";
-import { updatedForNewAgents } from "../update-command.js";
-import { runProviderRefreshActivity } from "../../provider-refresh-deadline.js";
-import { runProviderTurn } from "../provider-runner.js";
-import {
-  checkProviderLaunchAvailable,
-  resolveProviderLaunch,
-  type ProviderRuntimeSettings,
-  type ResolvedProviderLaunch,
-} from "../../provider-launch-config.js";
-import { renderPromptAttachmentAsText } from "../../prompt-attachments.js";
-import { composeAgentSystemPrompt } from "../../system-prompt.js";
-import {
-  buildBinaryDiagnosticRows,
-  buildCommandResolutionDiagnosticRows,
-  formatProviderDiagnostic,
-  formatProviderDiagnosticError,
-  toDiagnosticErrorMessage,
-} from "../diagnostic-utils.js";
+} from "./agent-types.js";
+import { toDiagnosticErrorMessage } from "./diagnostics.js";
+import type { Logger } from "./logger.js";
+import { renderPromptAttachmentAsText } from "./prompt-attachments.js";
 import {
   getUserMessageText,
   streamPiHistory,
@@ -81,17 +48,18 @@ import {
   materializeProviderImage,
   renderProviderImageOutputAsAssistantMarkdown,
   type ProviderImageOutput,
-} from "../provider-image-output.js";
+} from "./provider-image-output.js";
 import { PiCliRuntime } from "./cli-runtime.js";
-import { resolveResumeProcessCwd } from "../resume-process-cwd.js";
+import { resolveResumeProcessCwd } from "./resume-process-cwd.js";
 import { revertPiConversation } from "./rewind.js";
-import {
-  copyPiSessionFileWithCwd,
-  listPiImportableSessions,
-  readPiImportSessionConfig,
-} from "./session-descriptor.js";
-import { modelDisplayLabel } from "../model-label.js";
-import type { PiRuntime, PiRuntimeSession, PiStartSessionInput } from "./runtime.js";
+import { copyPiSessionFileWithCwd } from "./session-descriptor.js";
+import { modelDisplayLabel } from "./model-label.js";
+import type {
+  PiRuntime,
+  PiRuntimeSession,
+  PiStartSessionInput,
+  ProviderRuntimeSettings,
+} from "./runtime.js";
 import type {
   PiAgentSessionEvent,
   PiAgentMessage,
@@ -104,8 +72,8 @@ import type {
 } from "./rpc-types.js";
 import { PiUsagePoller, type PiUsagePollScheduler } from "./usage-poller.js";
 import { PiFirstTokenTimer, piReplyStep, piSessionMetrics } from "./metrics.js";
-import { type MeasuredStep, measuredTurnMetrics, TurnMeter } from "../turn-metrics.js";
-import { createSessionMetricsReporter } from "../metrics.js";
+import { type MeasuredStep, measuredTurnMetrics, TurnMeter } from "./turn-metrics.js";
+import { createSessionMetricsReporter } from "./session-metrics.js";
 import {
   mapToolDetail,
   parseToolArgs,
@@ -209,14 +177,7 @@ export interface PiRpcAgentClientOptions {
   runtimeSettings?: ProviderRuntimeSettings;
   runtime?: PiRuntime;
   usagePollScheduler?: PiUsagePollScheduler;
-  lookupLatestRelease?: LatestReleaseLookup;
 }
-
-const PI_INSTALL_URL = "https://pi.dev/docs/latest/quickstart";
-
-/** The release `pi update` installs, from the endpoint Pi's own version check reads. */
-const lookupLatestPiRelease: LatestReleaseLookup = ({ signal }) =>
-  fetchReleaseField({ url: "https://pi.dev/api/latest-version", field: "version", signal });
 
 interface PiPromptPayload {
   text: string;
@@ -875,6 +836,14 @@ function isPiAbortedTerminalResponse(messages: PiAgentMessage[]): boolean {
   return latestAssistant?.stopReason?.toLowerCase() === "aborted";
 }
 
+// What the strip-ansi package removes: CSI and OSC escape sequences.
+const ANSI_PATTERN =
+  /[\u001B\u009B][[\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\d/#&.:=?%@~_]+)*|[a-zA-Z\d]+(?:;[-a-zA-Z\d/#&.:=?%@~_]*)*)?\u0007)|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))/g;
+
+function stripAnsi(text: string): string {
+  return text.replace(ANSI_PATTERN, "");
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -1179,7 +1148,7 @@ function createRuntime(
   });
 }
 
-export class PiRpcAgentSession implements AgentSession {
+export class PiRpcAgentSession {
   readonly provider: AgentProvider;
   readonly capabilities: AgentCapabilityFlags;
 
@@ -1285,18 +1254,6 @@ export class PiRpcAgentSession implements AgentSession {
 
   get id(): string | null {
     return this.state.sessionId;
-  }
-
-  async run(prompt: AgentPromptInput, options?: AgentRunOptions): Promise<AgentRunResult> {
-    return runProviderTurn({
-      prompt,
-      runOptions: options,
-      startTurn: (p, o) => this.startTurn(p, o),
-      subscribe: (callback) => this.subscribe(callback),
-      getSessionId: () => this.state.sessionId,
-      reduceFinalText: ({ current, item }) =>
-        item.type === "assistant_message" ? `${current}${item.text}` : current,
-    });
   }
 
   async startTurn(prompt: AgentPromptInput, options?: AgentRunOptions): Promise<StartTurnResult> {
@@ -2638,10 +2595,9 @@ export class PiRpcAgentSession implements AgentSession {
   }
 }
 
-export class PiRpcAgentClient implements AgentClient {
+export class PiRpcAgentClient {
   readonly provider: AgentProvider;
   readonly capabilities: AgentCapabilityFlags;
-  readonly installation: AgentClientInstallation;
 
   private readonly logger: Logger;
   private readonly runtimeSettings?: ProviderRuntimeSettings;
@@ -2655,27 +2611,12 @@ export class PiRpcAgentClient implements AgentClient {
     this.runtimeSettings = options.runtimeSettings;
     this.runtime = options.runtime;
     this.usagePollScheduler = options.usagePollScheduler;
-    const lookup = options.lookupLatestRelease ?? lookupLatestPiRelease;
-    this.installation = createCliInstallation({
-      name: "Pi",
-      defaultBinary: PI_BINARY_COMMAND,
-      runtimeSettings: options.runtimeSettings,
-      installUrl: PI_INSTALL_URL,
-      updateUrl: PI_INSTALL_URL,
-      checkForUpdates: async ({ cli, installedVersion, signal }) =>
-        compareWithLatestRelease({
-          installed: installedVersion,
-          latest: await lookup({ executablePath: cli.command, signal }),
-        }),
-      // `--self` updates Pi itself and leaves installed Pi packages alone.
-      update: { args: ["update", "--self"], successMessage: updatedForNewAgents("Pi") },
-    });
   }
 
   async createSession(
     config: AgentSessionConfig,
     launchContext?: AgentLaunchContext,
-  ): Promise<AgentSession> {
+  ): Promise<PiRpcAgentSession> {
     const providerOptions = PiProviderOptionsSchema.parse(config.providerOptions ?? {});
     const runtime = this.resolveRuntime(providerOptions.rpcTimeoutMs);
     const { env, wrap } = launchContext ?? {};
@@ -2687,7 +2628,7 @@ export class PiRpcAgentClient implements AgentClient {
     );
     const mcpConfigFile = mcp?.kind === "adapter" ? mcp.configFile : null;
     const paseoExtension = createPiPaseoExtensionFile({
-      systemPrompt: composeAgentSystemPrompt(config),
+      systemPrompt: config.systemPrompt,
       mcpServers: mcp?.kind === "builtin" ? mcp.servers : undefined,
     });
     let runtimeSession: PiRuntimeSession;
@@ -2731,7 +2672,7 @@ export class PiRpcAgentClient implements AgentClient {
     overrides?: Partial<AgentSessionConfig>,
     launchContext?: AgentLaunchContext,
     options?: AgentResumeSessionOptions,
-  ): Promise<AgentSession> {
+  ): Promise<PiRpcAgentSession> {
     const sessionFile = handle.nativeHandle;
     if (!sessionFile) {
       throw new Error("Pi resume requires a native session file handle");
@@ -2756,7 +2697,7 @@ export class PiRpcAgentClient implements AgentClient {
     );
     const mcpConfigFile = mcp?.kind === "adapter" ? mcp.configFile : null;
     const paseoExtension = createPiPaseoExtensionFile({
-      systemPrompt: composeAgentSystemPrompt(resumeConfig.config),
+      systemPrompt: resumeConfig.config.systemPrompt,
       mcpServers: mcp?.kind === "builtin" ? mcp.servers : undefined,
     });
     const tempFiles = mcpConfigFile ? [mcpConfigFile, paseoExtension] : [paseoExtension];
@@ -2853,24 +2794,16 @@ export class PiRpcAgentClient implements AgentClient {
     const handleAbort = () => void closeSession().catch(() => undefined);
     context?.signal.addEventListener("abort", handleAbort, { once: true });
     try {
-      await runProviderRefreshActivity(context, "runtime.start", async () => {
-        runtimeSession = await runtime.startSession({
-          cwd: options.scope === "global" ? homedir() : options.cwd,
-          signal: context?.signal,
-        });
-        if (context?.signal.aborted) await closeSession();
+      runtimeSession = await runtime.startSession({
+        cwd: options.scope === "global" ? homedir() : options.cwd,
+        signal: context?.signal,
       });
-      if (!runtimeSession) throw new Error("Pi catalog runtime did not start");
+      if (context?.signal.aborted) await closeSession();
+      context?.signal.throwIfAborted();
       const catalogSession = runtimeSession;
-      const piModels = await runProviderRefreshActivity(context, "get_available_models", () =>
-        catalogSession.getAvailableModels(null),
-      );
+      const piModels = await catalogSession.getAvailableModels(null);
       // A fresh Pi session starts on the model Pi resolves from its own settings.
-      const { model: configuredModel } = await runProviderRefreshActivity(
-        context,
-        "get_state",
-        () => catalogSession.getState(),
-      );
+      const { model: configuredModel } = await catalogSession.getState();
       const models = piModels.map((model) => {
         const mapped = mapPiModel(model, PI_PROVIDER);
         const isConfigured =
@@ -2882,67 +2815,6 @@ export class PiRpcAgentClient implements AgentClient {
     } finally {
       context?.signal.removeEventListener("abort", handleAbort);
       await closeSession();
-    }
-  }
-
-  async listControls(config: AgentSessionConfig): Promise<AgentDraftControls> {
-    return { controls: [], options: config.providerOptions ?? {} };
-  }
-
-  async listImportableSessions(
-    options?: ListImportableSessionsOptions,
-  ): Promise<ImportableProviderSession[]> {
-    return await listPiImportableSessions({
-      ...options,
-      sessionDir: PiProviderOptionsSchema.parse(options?.providerOptions ?? {}).sessionDir,
-      runtimeSettings: this.runtimeSettings,
-    });
-  }
-
-  async importSession(input: ImportProviderSessionInput, context: ImportProviderSessionContext) {
-    const importConfig = await readPiImportSessionConfig(input.providerHandleId);
-    return importSessionFromPersistence({
-      provider: this.provider,
-      request: input,
-      context,
-      resumeSession: this.resumeSession.bind(this),
-      config: importConfig,
-    });
-  }
-
-  async isAvailable(): Promise<boolean> {
-    try {
-      const launch = await this.resolvePiLaunch();
-      const availability = await checkProviderLaunchAvailable(launch);
-      return availability.available;
-    } catch {
-      return false;
-    }
-  }
-
-  async getDiagnostic(): Promise<{ diagnostic: string }> {
-    try {
-      const launch = await this.resolvePiLaunch();
-      const availability = await checkProviderLaunchAvailable(launch);
-      const authConfigPath = join(homedir(), ".pi", "agent", "auth.json");
-
-      return {
-        diagnostic: formatProviderDiagnostic("Pi", [
-          ...(await buildCommandResolutionDiagnosticRows(launch, {
-            knownBinaryNames: [launch.command],
-          })),
-          ...(await buildBinaryDiagnosticRows(launch, availability)),
-          {
-            label: "Auth config (~/.pi/agent/auth.json)",
-            value: existsSync(authConfigPath) ? "found" : "not found",
-          },
-        ]),
-      };
-    } catch (error) {
-      this.logger.debug({ err: error }, "Pi diagnostic lookup failed");
-      return {
-        diagnostic: formatProviderDiagnosticError("Pi", error),
-      };
     }
   }
 
@@ -2996,12 +2868,5 @@ export class PiRpcAgentClient implements AgentClient {
     } finally {
       await runtimeSession.close().catch(() => undefined);
     }
-  }
-
-  private async resolvePiLaunch(): Promise<ResolvedProviderLaunch> {
-    return resolveProviderLaunch({
-      commandConfig: this.runtimeSettings?.command,
-      defaultBinary: PI_BINARY_COMMAND,
-    });
   }
 }

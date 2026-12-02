@@ -2,7 +2,6 @@ import {
   closeSync,
   existsSync,
   fstatSync,
-  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -13,18 +12,18 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import pino from "pino";
+import { silentLogger } from "./logger.js";
 import { setImmediate as waitForImmediate } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { describe, expect, onTestFinished, test } from "vitest";
 
-import type { AgentSession, AgentSessionConfig, AgentStreamEvent } from "../../agent-sdk-types.js";
+import type { AgentSessionConfig, AgentStreamEvent } from "./agent-types.js";
 import { PiProviderOptionsSchema, PiRpcAgentClient, PiRpcAgentSession } from "./agent.js";
 import { PiCliRuntime } from "./cli-runtime.js";
 import { FakePi } from "./test-utils/fake-pi.js";
 import type { PiModel, PiThinkingLevel } from "./rpc-types.js";
 import type { PiUsagePollScheduler } from "./usage-poller.js";
-import { isolatePaseoHome } from "../../../../test-utils/isolated-paseo-home.js";
+import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
 
 isolatePaseoHome();
 
@@ -67,7 +66,7 @@ function createClient(
   usagePollScheduler?: PiUsagePollScheduler,
 ): PiRpcAgentClient {
   return new PiRpcAgentClient({
-    logger: pino({ level: "silent" }),
+    logger: silentLogger,
     runtime: pi,
     ...(usagePollScheduler ? { usagePollScheduler } : {}),
   });
@@ -322,15 +321,17 @@ class SessionEvents {
   }
 
   timelineAndCompletionEvents() {
-    return this.events.flatMap((event) => {
-      if (event.type === "timeline") {
-        return [{ type: "timeline" as const, item: event.item }];
-      }
-      if (event.type === "turn_completed") {
-        return [{ type: "turn_completed" as const }];
-      }
-      return [];
-    });
+    return this.events.flatMap(
+      (event): Array<{ type: "timeline"; item: unknown } | { type: "turn_completed" }> => {
+        if (event.type === "timeline") {
+          return [{ type: "timeline" as const, item: event.item }];
+        }
+        if (event.type === "turn_completed") {
+          return [{ type: "turn_completed" as const }];
+        }
+        return [];
+      },
+    );
   }
 
   eventTypes(): AgentStreamEvent["type"][] {
@@ -1744,7 +1745,7 @@ describe("PiRpcAgentSession", () => {
       "--session",
       "/tmp/native-pi-session",
       "--extension",
-      actualLaunch.extensionPaths[0],
+      actualLaunch.extensionPaths![0],
     ]);
   });
 
@@ -1757,7 +1758,7 @@ describe("PiRpcAgentSession", () => {
       ];
     });
 
-    const client: import("../../agent-sdk-types.js").AgentClient = createClient(pi);
+    const client = createClient(pi);
     const session = await client.resumeSession(
       {
         provider: "pi",
@@ -1811,7 +1812,7 @@ describe("PiRpcAgentSession", () => {
     onTestFinished(() => session.close());
     const history = session.streamHistory();
     expect((await history.next()).done).toBe(false);
-    await history.return();
+    await history.return(undefined);
     expect(pi.latestSession().closeCalls).toBe(1);
   });
 
@@ -1988,7 +1989,7 @@ describe("PiRpcAgentSession", () => {
     const pi = new FakePi();
     const client = createClient(pi);
     const session = await client.createSession(createConfig());
-    const extensionPath = pi.recordedLaunches[0]?.extensionPaths[0];
+    const extensionPath = pi.recordedLaunches[0]?.extensionPaths?.[0];
     expect(extensionPath).toBeDefined();
     const listeners = await loadPaseoExtensionListeners(extensionPath!);
     const submittedMessage = { role: "user", content: "new prompt" };
@@ -2034,7 +2035,9 @@ describe("PiRpcAgentSession", () => {
     const pi = new FakePi();
     const session = await createClient(pi).createSession(createConfig());
     onTestFinished(() => session.close());
-    const listeners = await loadPaseoExtensionListeners(pi.recordedLaunches[0]!.extensionPaths[0]!);
+    const listeners = await loadPaseoExtensionListeners(
+      pi.recordedLaunches[0]!.extensionPaths![0]!,
+    );
     // "abandoned" was rewound; "two" was sent from the same parent afterwards.
     const entries = [
       piUserEntry({ id: "one", parentId: null, text: "first" }),
@@ -2066,15 +2069,14 @@ describe("PiRpcAgentSession", () => {
     ]);
   });
 
-  test("appends agent and daemon prompts after Pi's discovered system prompt", async () => {
+  test("appends Paseo's system prompt after Pi's discovered system prompt", async () => {
     const pi = new FakePi();
     const client = createClient(pi);
 
     const session = await client.createSession(
       createConfig({
-        systemPrompt: "Agent prompt",
-        daemonAppendSystemPrompt: "Daemon prompt",
-        pluginAppendSystemPrompt: ["Plugin one", "Plugin two"],
+        // Paseo sends the agent's, the daemon's and plugins' prompts joined as one.
+        systemPrompt: "Agent prompt\n\nDaemon prompt",
       }),
     );
 
@@ -2088,19 +2090,17 @@ describe("PiRpcAgentSession", () => {
       "--mode",
       "rpc",
       "--extension",
-      actualLaunch.extensionPaths[0],
+      actualLaunch.extensionPaths![0],
     ]);
 
     await expect(
-      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths[0]!, "Pi project prompt"),
-    ).resolves.toBe(
-      "Pi project prompt\n\nAgent prompt\n\nDaemon prompt\n\nPlugin one\n\nPlugin two",
-    );
+      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths![0]!, "Pi project prompt"),
+    ).resolves.toBe("Pi project prompt\n\nAgent prompt\n\nDaemon prompt");
 
     await session.close();
   });
 
-  test("resumes Pi sessions with daemon system prompts appended", async () => {
+  test("resumes Pi sessions with Paseo's system prompt appended", async () => {
     const pi = new FakePi();
     const client = createClient(pi);
 
@@ -2116,10 +2116,7 @@ describe("PiRpcAgentSession", () => {
           systemPrompt: "Agent prompt",
         },
       },
-      {
-        daemonAppendSystemPrompt: "Daemon prompt",
-        pluginAppendSystemPrompt: ["Plugin one", "Plugin two"],
-      },
+      { systemPrompt: "Agent prompt\n\nDaemon prompt" },
     );
 
     expect(pi.recordedLaunches).toHaveLength(1);
@@ -2138,13 +2135,11 @@ describe("PiRpcAgentSession", () => {
       "--session",
       "/tmp/native-pi-session",
       "--extension",
-      actualLaunch.extensionPaths[0],
+      actualLaunch.extensionPaths![0],
     ]);
     await expect(
-      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths[0]!, "Pi project prompt"),
-    ).resolves.toBe(
-      "Pi project prompt\n\nAgent prompt\n\nDaemon prompt\n\nPlugin one\n\nPlugin two",
-    );
+      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths![0]!, "Pi project prompt"),
+    ).resolves.toBe("Pi project prompt\n\nAgent prompt\n\nDaemon prompt");
   });
 
   test("updates model and thinking through Pi runtime commands", async () => {
@@ -2999,202 +2994,6 @@ describe("PiRpcAgentSession steering", () => {
 });
 
 describe("PiRpcAgentClient", () => {
-  test("lists JSONL persisted sessions from configured provider params", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "paseo-pi-sessions-"));
-    const cwd = path.join(root, "workspace");
-    const otherCwd = path.join(root, "other");
-    const sessionsDir = path.join(root, "sessions");
-    mkdirSync(sessionsDir, { recursive: true });
-    const sessionFile = path.join(sessionsDir, "20260101_session.jsonl");
-    writeFileSync(
-      sessionFile,
-      [
-        JSON.stringify({
-          type: "session",
-          version: 3,
-          id: "pi-session-jsonl",
-          timestamp: "2026-01-01T00:00:00.000Z",
-          cwd,
-        }),
-        JSON.stringify({
-          type: "message",
-          id: "entry-1",
-          timestamp: "2026-01-01T00:00:01.000Z",
-          message: { role: "user", content: "first prompt" },
-        }),
-        JSON.stringify({
-          type: "session_info",
-          id: "info-1",
-          timestamp: "2026-01-01T00:00:02.000Z",
-          name: "Imported Pi session",
-        }),
-        JSON.stringify({
-          type: "message",
-          id: "entry-2",
-          timestamp: "2026-01-01T00:00:03.000Z",
-          message: { role: "user", content: [{ type: "text", text: "last prompt" }] },
-        }),
-      ].join("\n") + "\n",
-      "utf8",
-    );
-    writeFileSync(
-      path.join(sessionsDir, "other.jsonl"),
-      `${JSON.stringify({ type: "session", version: 3, id: "other", cwd: otherCwd })}\n`,
-      "utf8",
-    );
-    const client = new PiRpcAgentClient({
-      logger: pino({ level: "silent" }),
-      runtime: new FakePi(),
-    });
-
-    await expect(
-      client.listImportableSessions({ cwd, providerOptions: { sessionDir: sessionsDir } }),
-    ).resolves.toEqual([
-      {
-        providerHandleId: sessionFile,
-        cwd,
-        title: "Imported Pi session",
-        firstPromptPreview: "first prompt",
-        lastPromptPreview: "last prompt",
-        lastActivityAt: new Date("2026-01-01T00:00:03.000Z"),
-      },
-    ]);
-  });
-
-  test("lists JSONL persisted sessions from Pi's configured agent directory", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "paseo-pi-default-sessions-"));
-    const cwd = path.join(root, "workspace");
-    const agentDir = path.join(root, ".pi", "agent");
-    const sessionsDir = path.join(agentDir, "sessions");
-    mkdirSync(sessionsDir, { recursive: true });
-    const sessionFile = path.join(sessionsDir, "20260102_session.jsonl");
-    writeFileSync(
-      sessionFile,
-      [
-        JSON.stringify({
-          type: "session",
-          version: 3,
-          id: "pi-default-session",
-          timestamp: "2026-01-02T00:00:00.000Z",
-          cwd,
-        }),
-        JSON.stringify({
-          type: "message",
-          id: "entry-1",
-          timestamp: "2026-01-02T00:00:01.000Z",
-          message: { role: "user", content: "default dir prompt" },
-        }),
-      ].join("\n") + "\n",
-      "utf8",
-    );
-    const client = new PiRpcAgentClient({
-      logger: pino({ level: "silent" }),
-      runtime: new FakePi(),
-      runtimeSettings: {
-        env: {
-          PI_CODING_AGENT_DIR: agentDir,
-        },
-      },
-    });
-
-    await expect(
-      client.listImportableSessions({ cwd, providerOptions: { sessionDir: sessionsDir } }),
-    ).resolves.toMatchObject([
-      {
-        providerHandleId: sessionFile,
-        cwd,
-        title: "default dir prompt",
-        firstPromptPreview: "default dir prompt",
-        lastPromptPreview: "default dir prompt",
-      },
-    ]);
-  });
-
-  test("imports JSONL sessions with the recorded model and thinking level", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "paseo-pi-import-config-"));
-    const cwd = path.join(root, "workspace");
-    const sessionsDir = path.join(root, "sessions");
-    mkdirSync(cwd, { recursive: true });
-    mkdirSync(sessionsDir, { recursive: true });
-    const sessionFile = path.join(sessionsDir, "20260103_session.jsonl");
-    writeFileSync(
-      sessionFile,
-      [
-        JSON.stringify({
-          type: "session",
-          version: 3,
-          id: "pi-import-session",
-          timestamp: "2026-01-03T00:00:00.000Z",
-          cwd,
-        }),
-        JSON.stringify({
-          type: "message",
-          id: "entry-1",
-          timestamp: "2026-01-03T00:00:01.000Z",
-          message: { role: "user", content: "first prompt" },
-        }),
-        JSON.stringify({
-          type: "model_change",
-          id: "model-1",
-          timestamp: "2026-01-03T00:00:02.000Z",
-          provider: "openrouter",
-          modelId: "anthropic/claude-sonnet-4.5",
-        }),
-        JSON.stringify({
-          type: "thinking_level_change",
-          id: "thinking-1",
-          timestamp: "2026-01-03T00:00:03.000Z",
-          thinkingLevel: "high",
-        }),
-      ].join("\n") + "\n",
-      "utf8",
-    );
-    const pi = new FakePi();
-    pi.queueSessionSetup((session) => {
-      session.state.model = {
-        ...RESTRICTED_THINKING_MODEL,
-        provider: "openrouter",
-        id: "anthropic/claude-sonnet-4.5",
-      };
-      session.state.thinkingLevel = "high";
-    });
-    const client = new PiRpcAgentClient({
-      logger: pino({ level: "silent" }),
-      runtime: pi,
-    });
-
-    const imported = await client.importSession(
-      { providerHandleId: sessionFile, cwd },
-      { config: createConfig({ cwd }), storedConfig: createConfig({ cwd }) },
-    );
-
-    const actualLaunch = pi.recordedLaunches[0]!;
-    expect(actualLaunch.extensionPaths).toHaveLength(1);
-    expect(actualLaunch.argv).toEqual([
-      "pi",
-      "--mode",
-      "rpc",
-      "--thinking",
-      "high",
-      "--session",
-      sessionFile,
-      "--extension",
-      actualLaunch.extensionPaths[0],
-    ]);
-    expect(imported.config).toMatchObject({
-      provider: "pi",
-      cwd,
-      model: "openrouter/anthropic/claude-sonnet-4.5",
-      thinkingOptionId: "high",
-    });
-    expect(imported.persistence.metadata).toMatchObject({
-      provider: "pi",
-      cwd,
-      model: "openrouter/anthropic/claude-sonnet-4.5",
-      thinkingOptionId: "high",
-    });
-  });
-
   test("discovers models from a short-lived Pi session in the requested cwd", async () => {
     const pi = new FakePi();
     const client = createClient(pi);
@@ -3353,17 +3152,6 @@ describe("PiRpcAgentClient", () => {
     },
   );
 
-  test("lists no draft controls without starting a Pi session", async () => {
-    const pi = new FakePi();
-    const client = createClient(pi);
-
-    await expect(
-      client.listControls(createConfig({ model: "openrouter/test/model" })),
-    ).resolves.toEqual({ controls: [], options: {} });
-
-    expect(pi.recordedLaunches).toHaveLength(0);
-  });
-
   test("maps extension, prompt, and skill commands to Paseo slash commands", async () => {
     const { pi, session } = await createSession();
     pi.latestSession().commands = [
@@ -3437,11 +3225,11 @@ describe("PiRpcAgentClient", () => {
   test("executes Pi compact through RPC instead of prompt text", async () => {
     const { pi, session } = await createSession();
     const fakeSession = pi.latestSession();
-    const handler = (session as AgentSession).tryHandleOutOfBand?.("/compact focus on tests");
+    const handler = session.tryHandleOutOfBand("/compact focus on tests");
     const events: AgentStreamEvent[] = [];
 
     expect(handler).not.toBeNull();
-    await handler?.run({ emit: (event) => events.push(event) });
+    await handler?.run({ emit: (event: AgentStreamEvent) => events.push(event) });
 
     expect(fakeSession.compactRequests).toEqual([{ customInstructions: "focus on tests" }]);
     expect(fakeSession.prompts).toEqual([]);
@@ -3539,11 +3327,11 @@ describe("PiRpcAgentClient", () => {
     const fakeSession = pi.latestSession();
     fakeSession.emitCompactEnd = false;
     fakeSession.compactError = new Error("summarizer failed");
-    const handler = (session as AgentSession).tryHandleOutOfBand?.("/compact");
+    const handler = session.tryHandleOutOfBand("/compact");
     const events: AgentStreamEvent[] = [];
 
     expect(handler).not.toBeNull();
-    await handler?.run({ emit: (event) => events.push(event) });
+    await handler?.run({ emit: (event: AgentStreamEvent) => events.push(event) });
 
     expect(events).toEqual([
       {
@@ -3570,11 +3358,11 @@ describe("PiRpcAgentClient", () => {
   test("executes Pi autocompact through RPC instead of prompt text", async () => {
     const { pi, session } = await createSession();
     const fakeSession = pi.latestSession();
-    const handler = (session as AgentSession).tryHandleOutOfBand?.("/autocompact off");
+    const handler = session.tryHandleOutOfBand("/autocompact off");
     const events: AgentStreamEvent[] = [];
 
     expect(handler).not.toBeNull();
-    await handler?.run({ emit: (event) => events.push(event) });
+    await handler?.run({ emit: (event: AgentStreamEvent) => events.push(event) });
 
     expect(fakeSession.setAutoCompactionRequests).toEqual([false]);
     expect(fakeSession.prompts).toEqual([]);
@@ -3590,11 +3378,11 @@ describe("PiRpcAgentClient", () => {
   test("rejects unknown Pi autocompact mode instead of toggling", async () => {
     const { pi, session } = await createSession();
     const fakeSession = pi.latestSession();
-    const handler = (session as AgentSession).tryHandleOutOfBand?.("/autocompact banana");
+    const handler = session.tryHandleOutOfBand("/autocompact banana");
     const events: AgentStreamEvent[] = [];
 
     expect(handler).not.toBeNull();
-    await handler?.run({ emit: (event) => events.push(event) });
+    await handler?.run({ emit: (event: AgentStreamEvent) => events.push(event) });
 
     expect(fakeSession.setAutoCompactionRequests).toEqual([]);
     expect(events).toEqual([
@@ -3613,11 +3401,11 @@ describe("PiRpcAgentClient", () => {
     const { pi, session } = await createSession();
     const fakeSession = pi.latestSession();
     fakeSession.state.autoCompactionEnabled = false;
-    const handler = (session as AgentSession).tryHandleOutOfBand?.("/autocompact");
+    const handler = session.tryHandleOutOfBand("/autocompact");
     const events: AgentStreamEvent[] = [];
 
     expect(handler).not.toBeNull();
-    await handler?.run({ emit: (event) => events.push(event) });
+    await handler?.run({ emit: (event: AgentStreamEvent) => events.push(event) });
 
     expect(fakeSession.setAutoCompactionRequests).toEqual([true]);
     expect(events).toContainEqual({
@@ -3631,11 +3419,11 @@ describe("PiRpcAgentClient", () => {
     const { pi, session } = await createSession();
     const fakeSession = pi.latestSession();
     delete fakeSession.state.autoCompactionEnabled;
-    const handler = (session as AgentSession).tryHandleOutOfBand?.("/autocompact");
+    const handler = session.tryHandleOutOfBand("/autocompact");
     const events: AgentStreamEvent[] = [];
 
     expect(handler).not.toBeNull();
-    await handler?.run({ emit: (event) => events.push(event) });
+    await handler?.run({ emit: (event: AgentStreamEvent) => events.push(event) });
 
     expect(fakeSession.setAutoCompactionRequests).toEqual([]);
     expect(events).toEqual([
@@ -3747,7 +3535,7 @@ describe("PiRpcAgentClient", () => {
       "--mcp-config",
       actualLaunch.mcpConfigPath,
       "--extension",
-      actualLaunch.extensionPaths[0],
+      actualLaunch.extensionPaths![0],
     ]);
     expect(session.capabilities.supportsMcpServers).toBe(true);
 
@@ -3826,7 +3614,7 @@ describe("PiRpcAgentClient", () => {
     expect(session.capabilities.supportsMcpServers).toBe(true);
     const actualLaunch = pi.recordedLaunches[1]!;
     expect(actualLaunch.argv).not.toContain("--mcp-config");
-    const extensionPath = actualLaunch.extensionPaths[0]!;
+    const extensionPath = actualLaunch.extensionPaths![0]!;
     expect(await readRegisteredMcpServers(extensionPath)).toEqual({
       paseo: {
         url: "http://127.0.0.1:6767/mcp/agents?callerAgentId=agent-1",
@@ -3858,7 +3646,7 @@ describe("PiRpcAgentClient", () => {
     const actualLaunch = pi.recordedLaunches.at(-1)!;
     expect(actualLaunch.session).toBe(persistence.nativeHandle);
     expect(actualLaunch.argv).not.toContain("--mcp-config");
-    expect(await readRegisteredMcpServers(actualLaunch.extensionPaths[0]!)).toEqual({
+    expect(await readRegisteredMcpServers(actualLaunch.extensionPaths![0]!)).toEqual({
       paseo: { url: "http://127.0.0.1:7777/mcp/agents?callerAgentId=agent-2" },
     });
   });
@@ -3881,7 +3669,7 @@ describe("PiRpcAgentClient", () => {
 
     const actualLaunch = pi.recordedLaunches[1]!;
     expect(actualLaunch.argv).toContain("--mcp-config");
-    expect(await readRegisteredMcpServers(actualLaunch.extensionPaths[0]!)).toEqual({});
+    expect(await readRegisteredMcpServers(actualLaunch.extensionPaths![0]!)).toEqual({});
   });
 
   test.each([
@@ -3921,7 +3709,7 @@ describe("PiRpcAgentClient", () => {
       "--mode",
       "rpc",
       "--extension",
-      actualLaunch.extensionPaths[0],
+      actualLaunch.extensionPaths![0],
     ]);
     expect(actualLaunch.mcpConfigPath).toBeUndefined();
     expect(session.capabilities.supportsMcpServers).toBe(false);
@@ -4026,7 +3814,7 @@ describe("PiRpcAgentClient history resume", () => {
     archived: ArchivedPiSession,
     purpose: "history" | "interactive",
     overrides: Partial<AgentSessionConfig> = {},
-  ): Promise<AgentSession> {
+  ): Promise<PiRpcAgentSession> {
     return client.resumeSession(archived.handle, overrides, undefined, { purpose });
   }
 
@@ -4220,7 +4008,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   test("a history resume of an agent whose folder is gone opens its session in a real Pi process started from the home directory", async () => {
     const archived = writeArchivedSession(createDeletedFolder(), { model: "openrouter/b" });
     const fakePiProcess = writeFakePiProcess();
-    const logger = pino({ level: "silent" });
+    const logger = silentLogger;
     const client = new PiRpcAgentClient({
       logger,
       runtime: new PiCliRuntime({ logger, command: fakePiProcess.command }),

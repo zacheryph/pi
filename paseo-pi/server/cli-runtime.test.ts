@@ -4,7 +4,7 @@ import path from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import pino from "pino";
+import { silentLogger } from "./logger.js";
 import { describe, expect, test, vi } from "vitest";
 
 import { PiCliRuntime } from "./cli-runtime.js";
@@ -25,7 +25,7 @@ function createPiChild(): PiChild {
     exitCode: null,
     signalCode: null,
     killedSignals: [],
-  }) as PiChild;
+  }) as unknown as PiChild;
   child.kill = ((signal?: NodeJS.Signals | number) => {
     child.killedSignals.push(signal);
     queueMicrotask(() => child.emit("exit", null, signal ?? null));
@@ -40,7 +40,7 @@ function createRuntime(
   options?: { commandsRpcName?: string; requestTimeoutMs?: number },
 ): PiCliRuntime {
   return new PiCliRuntime({
-    logger: pino({ level: "silent" }),
+    logger: silentLogger,
     command: ["pi"],
     commandsRpcName: options?.commandsRpcName,
     requestTimeoutMs: options?.requestTimeoutMs,
@@ -198,7 +198,7 @@ describe("PiCliRuntime", () => {
         ].join("\n"),
       );
       const runtime = new PiCliRuntime({
-        logger: pino({ level: "silent" }),
+        logger: silentLogger,
         command: [process.execPath, fakePi],
       });
 
@@ -250,7 +250,7 @@ describe("PiCliRuntime", () => {
     replyToCommands(child, () => ({}));
     const launches: PiRuntimeLaunch[] = [];
     const runtime = new PiCliRuntime({
-      logger: pino({ level: "silent" }),
+      logger: silentLogger,
       command: ["pi"],
       runtimeSettings: {
         command: {
@@ -280,7 +280,7 @@ describe("PiCliRuntime", () => {
     replyToCommands(child, () => ({}));
     const launches: PiRuntimeLaunch[] = [];
     const runtime = new PiCliRuntime({
-      logger: pino({ level: "silent" }),
+      logger: silentLogger,
       command: ["pi"],
       runtimeSettings: {
         command: {
@@ -627,7 +627,7 @@ describe("PiCliRuntime", () => {
 });
 
 async function createHistoryTestDirectory(prefix: string): Promise<string> {
-  const artifacts = path.resolve(".artifacts/pi-timeline");
+  const artifacts = path.join(os.tmpdir(), "paseo-pi-timeline");
   await mkdir(artifacts, { recursive: true });
   return mkdtemp(path.join(artifacts, prefix));
 }
@@ -635,7 +635,7 @@ async function createHistoryTestDirectory(prefix: string): Promise<string> {
 test("reads complete persisted history instead of compacted RPC context", async () => {
   const root = await createHistoryTestDirectory("runtime-");
   const file = path.join(root, "session.jsonl");
-  const records = [
+  const records: Array<Record<string, unknown>> = [
     { type: "session", version: 3, id: "session" },
     {
       type: "message",

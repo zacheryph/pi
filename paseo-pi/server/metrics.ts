@@ -1,11 +1,11 @@
 import { z } from "zod";
-import type { AgentMetric } from "../../agent-sdk-types.js";
+import type { AgentMetric } from "./agent-types.js";
 import {
   type MeasuredStep,
   ReplayedTurns,
   sessionTotalsMetrics,
   type TurnMessageReader,
-} from "../turn-metrics.js";
+} from "./turn-metrics.js";
 import type { PiAgentMessage, PiSessionStats } from "./rpc-types.js";
 
 // Fields Pi records on a message that only metrics read. Each one falls back on its

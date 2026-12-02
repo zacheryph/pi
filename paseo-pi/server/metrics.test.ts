@@ -1,8 +1,8 @@
 import { tmpdir } from "node:os";
-import pino from "pino";
+import { silentLogger } from "./logger.js";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
-import type { AgentMetric, AgentStreamEvent } from "../../agent-sdk-types.js";
+import type { AgentMetric, AgentStreamEvent } from "./agent-types.js";
 import { PiRpcAgentClient } from "./agent.js";
 import { PiFirstTokenTimer, piReplyStep, piSessionMetrics } from "./metrics.js";
 import type { PiAgentMessage } from "./rpc-types.js";
@@ -51,7 +51,7 @@ function value(metrics: AgentMetric[] | undefined, label: string) {
 }
 
 function createClient(pi: FakePi) {
-  return new PiRpcAgentClient({ logger: pino({ level: "silent" }), runtime: pi });
+  return new PiRpcAgentClient({ logger: silentLogger, runtime: pi });
 }
 
 type StreamEvent<T extends AgentStreamEvent["type"]> = Extract<AgentStreamEvent, { type: T }>;

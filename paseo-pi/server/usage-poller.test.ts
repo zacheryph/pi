@@ -1,7 +1,7 @@
 import { setImmediate as waitForImmediate } from "node:timers/promises";
 import { describe, expect, test } from "vitest";
 
-import type { AgentUsage } from "../../agent-sdk-types.js";
+import type { AgentUsage } from "./agent-types.js";
 import type { PiSessionStats } from "./rpc-types.js";
 import { PiUsagePoller, type PiUsagePollScheduler } from "./usage-poller.js";
 

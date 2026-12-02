@@ -1,16 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { readPiTranscript, type PiTranscript } from "./transcript.js";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { Logger } from "pino";
+import type { Logger } from "./logger.js";
 
-import { createProviderEnv, type ProviderRuntimeSettings } from "../../provider-launch-config.js";
-import {
-  JSONL_RPC_NO_TIMEOUT,
-  JsonlRpcProcess,
-  type JsonlRpcLaunch,
-} from "../jsonl-rpc-process.js";
+import { JSONL_RPC_NO_TIMEOUT, JsonlRpcProcess, type JsonlRpcLaunch } from "./jsonl-rpc-process.js";
 import {
   buildPiLaunch,
+  createProviderEnv,
+  type ProviderRuntimeSettings,
   type PiRuntime,
   type PiRuntimeLaunch,
   type PiRuntimeSession,

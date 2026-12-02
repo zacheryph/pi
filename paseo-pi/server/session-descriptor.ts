@@ -1,15 +1,11 @@
-import { createReadStream, createWriteStream, type Dirent } from "node:fs";
+import { createReadStream, createWriteStream, realpathSync, type Dirent } from "node:fs";
 import { open, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import type {
-  ImportableProviderSession,
-  ListImportableSessionsOptions,
-} from "../../agent-sdk-types.js";
-import type { ProviderRuntimeSettings } from "../../provider-launch-config.js";
-import { createRealpathAwarePathMatcher } from "../../../../utils/path.js";
+import type { ImportableProviderSession, ListImportableSessionsOptions } from "./agent-types.js";
+import type { ProviderRuntimeSettings } from "./runtime.js";
 
 const PI_CONFIG_DIR_NAME = ".pi";
 const PI_AGENT_DIR_ENV = "PI_CODING_AGENT_DIR";
@@ -520,4 +516,24 @@ function extractMessageText(content: unknown): string | null {
     .join("\n\n")
     .trim();
   return text || null;
+}
+
+/**
+ * Whether a path names the same directory as `target`, literally or after resolving symlinks.
+ * A smaller stand-in for the daemon's `createRealpathAwarePathMatcher` (`utils/path.ts`), which
+ * also compares Windows paths case-insensitively.
+ */
+function createRealpathAwarePathMatcher(target: string): (candidate: string) => boolean {
+  const variants = (input: string) => {
+    const resolved = path.resolve(input);
+    const found = new Set([resolved]);
+    try {
+      found.add(realpathSync.native(resolved));
+    } catch {
+      // A path that no longer exists still matches literally.
+    }
+    return found;
+  };
+  const targets = variants(target);
+  return (candidate) => [...variants(candidate)].some((variant) => targets.has(variant));
 }

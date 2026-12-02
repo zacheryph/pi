@@ -1,16 +1,16 @@
-import { mapCustomMessageToToolCall } from "../custom-message.js";
+import { mapCustomMessageToToolCall } from "./custom-message.js";
 import type {
   AgentMetric,
   AgentStreamEvent,
   AgentTimelineItem,
   ToolCallDetail,
-} from "../../agent-sdk-types.js";
-import type { MeasuredStep } from "../turn-metrics.js";
+} from "./agent-types.js";
+import type { MeasuredStep } from "./turn-metrics.js";
 import { piReplayedTurns } from "./metrics.js";
 import {
   materializeProviderImage,
   renderProviderImageOutputAsAssistantMarkdown,
-} from "../provider-image-output.js";
+} from "./provider-image-output.js";
 import type { PiAgentMessage, PiImageContent, PiTextContent } from "./rpc-types.js";
 import {
   extractTextFromToolResult,

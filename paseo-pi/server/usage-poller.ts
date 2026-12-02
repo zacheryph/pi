@@ -1,4 +1,4 @@
-import type { AgentUsage } from "../../agent-sdk-types.js";
+import type { AgentUsage } from "./agent-types.js";
 import type { PiSessionStats } from "./rpc-types.js";
 
 export interface PiUsagePollScheduler {

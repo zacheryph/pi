@@ -7,7 +7,29 @@ import type {
   PiSessionState,
   PiSessionStats,
 } from "./rpc-types.js";
-import type { ProviderRuntimeSettings } from "../../provider-launch-config.js";
+
+/**
+ * How to start Pi: the command and environment the daemon resolved for the provider (the
+ * plugin SDK's `ProviderLaunch`), in the shape Paseo's daemon-internal provider settings had.
+ */
+export interface ProviderRuntimeSettings {
+  /** Pi's executable and leading arguments, in place of the default `pi`. */
+  command?: { mode: "replace"; argv: [string, ...string[]] };
+  /** Variables Pi starts with, over the plugin process's own. */
+  env?: Record<string, string>;
+}
+
+/** The plugin process's environment, without unset variables, with `overlays` on top. */
+export function createProviderEnv(input: {
+  baseEnv: NodeJS.ProcessEnv;
+  overlays: Array<Record<string, string> | undefined>;
+}): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input.baseEnv)) {
+    if (value !== undefined) env[key] = value;
+  }
+  return Object.assign(env, ...input.overlays.filter(Boolean));
+}
 
 export interface PiRuntimeLaunch {
   cwd: string;

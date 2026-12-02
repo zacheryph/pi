@@ -1,0 +1,20 @@
+{
+  "name": "paseo-plugin-personal-pi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Run Paseo agents with Pi, as a provider this repository owns.",
+  "scripts": {
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@getpaseo/client": "0.18.2",
+    "@getpaseo/plugin": "0.18.2",
+    "@getpaseo/protocol": "0.18.2",
+    "@types/node": "^22.20.5",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.12",
+    "zod": "4.6.7"
+  }
+}

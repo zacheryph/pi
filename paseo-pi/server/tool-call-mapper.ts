@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import type { ToolCallDetail } from "../../agent-sdk-types.js";
-import type { ProviderImageOutput } from "../provider-image-output.js";
-import { omitNullArgs } from "../tool-call-args.js";
+import type { ToolCallDetail } from "./agent-types.js";
+import type { ProviderImageOutput } from "./provider-image-output.js";
+import { omitNullArgs } from "./tool-call-args.js";
 
 interface BashToolInput {
   command: string;
