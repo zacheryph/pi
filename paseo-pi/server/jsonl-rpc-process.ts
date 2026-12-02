@@ -2,12 +2,14 @@
 // packages/server/src/server/agent/providers/jsonl-rpc-process.ts. Changed: it starts and
 // stops Pi with the plugin SDK's spawnProcess and terminateProcess, in place of the daemon's
 // spawn and tree-kill utilities. On POSIX Pi starts in its own process group and a stop
-// signals the group, so Pi's children (and a launch wrap's) stop with it, as tree-kill did.
+// signals the group, so Pi's children (and a launch wrap's) stop with it, as tree-kill did;
+// the SIGKILL also reaches the descendants in groups of their own, such as Pi's bash tools.
 import { type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawnProcess, terminateProcess } from "@getpaseo/plugin/server";
 
 import { JsonlFrameDecoder, ProviderStreamLimitError } from "./jsonl-frame-decoder.js";
 import type { Logger } from "./logger.js";
+import { descendantsOf } from "./process-tree.js";
 export { supportsJsonlRpcProtocolV2 } from "./jsonl-frame-decoder.js";
 
 /** Default wall-clock timeout for control-plane / short RPC calls. */
@@ -270,7 +272,7 @@ export class JsonlRpcProcess {
       `${this.diagnosticName} process did not exit after SIGTERM; sending SIGKILL`,
     );
     if (process.platform === "win32") await terminateProcess(this.child, "SIGKILL");
-    else this.signalTree("SIGKILL");
+    else await this.killTree();
     if (!(await exitWithin(FORCE_SHUTDOWN_TIMEOUT_MS))) {
       this.options.logger.warn(
         { timeoutMs: FORCE_SHUTDOWN_TIMEOUT_MS },
@@ -295,6 +297,29 @@ export class JsonlRpcProcess {
       }
     }
     this.child.kill(signal);
+  }
+
+  /**
+   * SIGKILL the process, its group and every descendant. Pi runs each bash tool in a process
+   * group of its own and kills those itself on SIGTERM, which a hung Pi never handles; the group
+   * signal misses them. The descendants are read while Pi is still their parent, and a
+   * descendant that leads its own group takes that group with it (a tool's pipeline).
+   */
+  private async killTree(): Promise<void> {
+    const pid = this.child.pid;
+    const descendants = pid === undefined ? [] : await descendantsOf(pid);
+    this.signalTree("SIGKILL");
+    for (const descendant of descendants) {
+      for (const target of descendant.pgid === descendant.pid
+        ? [-descendant.pid, descendant.pid]
+        : [descendant.pid]) {
+        try {
+          process.kill(target, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+      }
+    }
   }
 
   private handleStdoutChunk(chunk: Buffer | string): void {

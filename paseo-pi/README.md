@@ -40,13 +40,20 @@ every agent on it shows as closed until someone opens it. Opening one resumes
 its Pi session from its saved session file, so nothing is lost but the running
 turn.
 
-All of that behaves as on Paseo's built-in Pi, with two differences the
-plugin API leaves: `/compact` runs as a command turn of its own rather than
-beside the running one (Paseo interrupts a running turn first), and Paseo
-reports MCP support for every plugin session. Not there yet (the next steps
-of the [roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): Pi's own commands
-in the slash menu, rewinding and importing Pi sessions, and the bundle's
-todos, subagents and attention in Paseo's own displays.
+All of that behaves as on Paseo's built-in Pi, with these differences the
+plugin API leaves:
+
+- `/compact` and `/autocompact` run as a command turn of their own rather than
+  beside the running one: Paseo interrupts a running turn first. That turn's
+  footer has a turn-stats icon the built-in Pi's does not.
+- After a message an extension shows outside a turn (a profile's notice when
+  you switch model, say), the footer shows the time, not "Worked for …".
+- Paseo reports MCP support for every plugin session.
+
+Not there yet (the next steps of the
+[roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): Pi's own commands in the
+slash menu, rewinding and importing Pi sessions, and the bundle's todos,
+subagents and attention in Paseo's own displays.
 
 ## How it works
 
