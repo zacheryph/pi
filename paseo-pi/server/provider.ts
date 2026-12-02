@@ -32,6 +32,7 @@ import type {
   AgentStreamEvent,
 } from "./agent-types.js";
 import { toDiagnosticErrorMessage } from "./diagnostics.js";
+import { providerCommands, watchSessionDisplays } from "./displays.js";
 import { SessionEventMapper, toJson, toProviderModel } from "./events.js";
 import { consoleLogger, type Logger } from "./logger.js";
 import type { PiRuntime } from "./runtime.js";
@@ -59,18 +60,10 @@ export const SUPPORTED_CAPABILITIES = [
 ] as const;
 
 /**
- * The slash commands Paseo sends as commands: the ones the provider runs itself, outside Pi's
- * prompt, as Paseo's built-in Pi does. Any other `/name` reaches Pi as a message, which Pi runs
- * as its own command.
+ * The slash commands the provider runs itself, outside Pi's prompt, as Paseo's built-in Pi does.
+ * A session lists them as it opens, then with Pi's own commands once Pi has listed them.
  */
-export const PROVIDER_COMMANDS = PI_HANDLED_BUILTIN_SLASH_COMMANDS.map(
-  ({ name, description, argumentHint, kind }) => ({
-    name,
-    description,
-    ...(argumentHint ? { argumentHint } : {}),
-    ...(kind ? { kind } : {}),
-  }),
-);
+export const PROVIDER_COMMANDS = providerCommands(PI_HANDLED_BUILTIN_SLASH_COMMANDS);
 
 /** Pi's session in a session's persistence data. */
 interface PiPersistenceData {
@@ -147,6 +140,8 @@ interface OpenSession {
   mapper: SessionEventMapper;
   unsubscribe: () => void;
   persistence: ProviderPersistence | null;
+  /** Stops following the session's views into Paseo's displays (`displays.ts`). */
+  stopDisplays: () => void;
 }
 
 function createConnection(input: {
@@ -240,6 +235,7 @@ function createConnection(input: {
     if (closed) return;
     for (const listener of listeners) listener(event);
   };
+  const emitAny = (event: ProviderEvent | null) => event && emit(event);
   const fail = (requestId: string, error: unknown) =>
     emit({
       type: "request.failed",
@@ -286,7 +282,14 @@ function createConnection(input: {
         else forward(sessionId, event);
       });
       const persistence = describe(session);
-      sessions.set(sessionId, { session, mapper, unsubscribe, persistence });
+      const open: OpenSession = {
+        session,
+        mapper,
+        unsubscribe,
+        persistence,
+        stopDisplays: () => undefined,
+      };
+      sessions.set(sessionId, open);
       emit({
         type: "session.opened",
         requestId: request.requestId,
@@ -298,7 +301,7 @@ function createConnection(input: {
         cwd: config.cwd,
       });
       emit(mapper.configEvent());
-      emit({ type: "session.commands", sessionId, commands: PROVIDER_COMMANDS });
+      emitAny(mapper.commandsEvent(PROVIDER_COMMANDS));
       if (request.history === "replay" && data) {
         for await (const event of session.streamHistory()) {
           for (const mapped of mapper.mapHistory(event)) emit(mapped);
@@ -308,6 +311,7 @@ function createConnection(input: {
       for (const event of held) forward(sessionId, event);
       held = null;
       emit({ type: "session.ready", requestId: request.requestId, sessionId });
+      showDisplays(sessionId, open);
     } catch (error) {
       // A session that cannot finish opening stops its Pi; Paseo gets `request.failed`.
       unsubscribe?.();
@@ -332,6 +336,30 @@ function createConnection(input: {
     if (event.type === "turn_completed" || event.type === "turn_failed") {
       reportPersistence(sessionId, open);
     }
+  }
+
+  /**
+   * Show the session's todos and counts in Paseo's own displays as its views change, and list
+   * Pi's slash commands now and whenever its extension (re)connects (a reload or session switch
+   * can change them). Mappings in `displays.ts`.
+   */
+  function showDisplays(sessionId: string, open: OpenSession) {
+    const current = () => sessions.get(sessionId) === open;
+    const listCommands = () =>
+      void open.session.listCommands().then(
+        (commands) => {
+          if (current()) emitAny(open.mapper.commandsEvent(providerCommands(commands)));
+        },
+        (error: unknown) => {
+          if (current()) logger.warn({ err: error }, "Personal Pi could not list Pi's commands");
+        },
+      );
+    open.stopDisplays = watchSessionDisplays(views, sessionId, {
+      todos: (items) => current() && emit(open.mapper.todoEvent(items)),
+      counts: (metrics) => current() && emit(open.mapper.setCounts(metrics)),
+      connected: listCommands,
+    });
+    listCommands();
   }
 
   /** Send `session.persistence` when what reopens the session changed. */
@@ -415,6 +443,7 @@ function createConnection(input: {
     const open = sessions.get(sessionId);
     if (!open) return;
     sessions.delete(sessionId);
+    open.stopDisplays();
     // The channel this session had: an open for the same id may start while Pi stops.
     const channel = channels.get(sessionId);
     const agentId = agentOf.get(sessionId);

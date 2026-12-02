@@ -10,12 +10,15 @@
 import { randomUUID } from "node:crypto";
 import type {
   ProviderCatalog,
+  ProviderCommand,
   ProviderEvent,
+  ProviderMetric,
   ProviderPermissionRequest,
   ProviderTimelineItem,
 } from "@getpaseo/plugin/server/provider";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import type { AgentModelDefinition, AgentStreamEvent, AgentTimelineItem } from "./agent-types.js";
+import type { ProviderTodo } from "./displays.js";
 
 /** A JSON copy of `value`: what survives `JSON.stringify`, with `undefined` as `null`. */
 export function toJson<T = unknown>(value: unknown): T {
@@ -43,6 +46,10 @@ export class SessionEventMapper {
   private currentTurnId: string | null = null;
   private readonly config: SessionConfigState;
   private models: ProviderModel[] = [];
+  // `session.metrics` replaces the whole list: Pi's usage metrics, then the bundle's counts.
+  private usageMetrics: readonly ProviderMetric[] = [];
+  private countMetrics: readonly ProviderMetric[] = [];
+  private commands: string | null = null;
 
   constructor(
     private readonly sessionId: string,
@@ -78,6 +85,33 @@ export class SessionEventMapper {
         modes: [],
         thinkingOptions: current?.thinkingOptions ?? [],
       },
+    };
+  }
+
+  /** `session.metrics` with the bundle's count rows after Pi's usage metrics. */
+  setCounts(metrics: readonly ProviderMetric[]): ProviderEvent {
+    this.countMetrics = [...metrics];
+    return this.metricsEvent();
+  }
+
+  /** Paseo's todo item for the session's tasks: one id, re-sent with each change. */
+  todoEvent(items: readonly ProviderTodo[]): ProviderEvent {
+    return this.timelineEvent({ type: "todo", id: `todo:${this.sessionId}`, items: [...items] });
+  }
+
+  /** `session.commands` for these commands, or null when Paseo already has exactly them. */
+  commandsEvent(commands: ProviderCommand[]): ProviderEvent | null {
+    const key = JSON.stringify(commands);
+    if (key === this.commands) return null;
+    this.commands = key;
+    return { type: "session.commands", sessionId: this.sessionId, commands };
+  }
+
+  private metricsEvent(): ProviderEvent {
+    return {
+      type: "session.metrics",
+      sessionId: this.sessionId,
+      metrics: [...this.usageMetrics, ...this.countMetrics],
     };
   }
 
@@ -172,7 +206,8 @@ export class SessionEventMapper {
         this.config.thinkingOption = event.thinkingOptionId ?? undefined;
         return [this.configEvent()];
       case "session_metrics_updated":
-        return [{ type: "session.metrics", sessionId, metrics: event.metrics }];
+        this.usageMetrics = event.metrics;
+        return [this.metricsEvent()];
       // Pi's own session start has no provider event.
       case "thread_started":
         return [];

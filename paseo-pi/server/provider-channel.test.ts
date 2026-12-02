@@ -215,6 +215,57 @@ describe("the session's channel", () => {
     await vi.waitFor(() => expect(store.list()).toEqual([]));
   });
 
+  test("shows the session's tasks and counts in Paseo's displays, and lists Pi's commands again on each connection", async () => {
+    const store = createViewStore();
+    const { pi, events } = await openSession("/plugin/pi/index.ts", store);
+    const ofType = <K extends ProviderEvent["type"]>(type: K) =>
+      events.flatMap((event) =>
+        event.type === type ? [event as Extract<ProviderEvent, { type: K }>] : [],
+      );
+    const tasks = (status: string) => ({
+      id: "todo.explorer",
+      kind: "explorer",
+      title: "Todos",
+      model: {
+        title: "Todos",
+        items: [{ id: "t1", label: "t1: Ship it", badge: { text: status } }],
+      },
+    });
+    const counts = (value: number) => ({
+      id: "todo.summary",
+      kind: "summary",
+      title: "Tasks",
+      model: { counts: [{ key: "total", label: "tasks", value }] },
+    });
+
+    // What the extension sends as it connects, after Pi has registered another command.
+    pi.latestSession().commands = [{ name: "todo", description: "Tasks", source: "extension" }];
+    store.replace("session-1", [tasks("○ pending"), counts(2)]);
+    store.set("session-1", "todo.explorer", tasks("✓ completed"));
+
+    await vi.waitFor(() => expect(ofType("session.commands")).toHaveLength(2));
+    expect(ofType("session.commands")[1]?.commands.at(-1)).toEqual({
+      name: "todo",
+      description: "Tasks",
+      kind: "command",
+    });
+    expect(ofType("timeline.item").map((event) => event.item)).toEqual([
+      {
+        type: "todo",
+        id: "todo:session-1",
+        items: [{ id: "t1", text: "Ship it", status: "pending", completed: false }],
+      },
+      {
+        type: "todo",
+        id: "todo:session-1",
+        items: [{ id: "t1", text: "Ship it", status: "completed", completed: true }],
+      },
+    ]);
+    expect(ofType("session.metrics").at(-1)?.metrics).toEqual([
+      { label: "Tasks", value: "2 tasks" },
+    ]);
+  });
+
   test("runs a client's actions and form answers in the session's Pi, and offers forms only while a client answers them", async () => {
     const router = createActionRouter();
     const { connection, env } = await openSession("/plugin/pi/index.ts", undefined, router);

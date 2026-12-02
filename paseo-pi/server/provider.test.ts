@@ -731,6 +731,49 @@ describe("commands", () => {
     expect(commands.map((command) => command.name)).toEqual(["compact", "autocompact"]);
   });
 
+  test("then lists Pi's own commands after them, with their descriptions and kinds, but not the provider's internal ones", async () => {
+    const pi = piWithModels();
+    pi.queueCommands([
+      { name: "todo", description: "Browse the task list", source: "extension" },
+      { name: "todo:add", description: "Add a task", source: "extension" },
+      { name: "review", source: "prompt" },
+      { name: "skill:make-it-easy", description: "Plan a change", source: "skill" },
+      // The provider's own bridge commands are not for typing.
+      { name: "paseo_tree", description: "Internal Paseo tree navigation", source: "extension" },
+    ]);
+    const { open, events } = await connect(pi);
+    await open();
+    await eventually(
+      () => events.filter((event) => event.type === "session.commands").length === 2,
+    );
+    const [first, second] = events.flatMap((event) =>
+      event.type === "session.commands" ? [event.commands] : [],
+    );
+    expect(first?.map((command) => command.name)).toEqual(["compact", "autocompact"]);
+    expect(second).toEqual([
+      ...first!,
+      { name: "todo", description: "Browse the task list", kind: "command" },
+      { name: "todo:add", description: "Add a task", kind: "command" },
+      { name: "review", description: "prompt", kind: "command" },
+      { name: "skill:make-it-easy", description: "Plan a change", kind: "skill" },
+    ]);
+  });
+
+  test("a bundle command Paseo sends as a command reaches Pi's prompt as its slash command", async () => {
+    const pi = piWithModels();
+    pi.queueCommands([{ name: "todo:add", description: "Add a task", source: "extension" }]);
+    const harness = await connect(pi);
+    await harness.open();
+    const result = await sendPrompt(harness, {
+      delivery: "auto",
+      input: { type: "command", name: "todo:add", arguments: "Write the docs" },
+    });
+    expect(result.result).toMatchObject({ type: "turn" });
+    const fake = harness.pi.latestSession();
+    await eventually(() => fake.prompts.length > 0);
+    expect(fake.prompts).toEqual([{ message: "/todo:add Write the docs", imageCount: 0 }]);
+  });
+
   test("/compact compacts outside a turn and shows one compaction item", async () => {
     const harness = await connect(piWithModels());
     await harness.open();

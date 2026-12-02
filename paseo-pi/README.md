@@ -20,15 +20,23 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   errors, compactions, each turn's stats and the context meter. Its model and
   thinking pickers list Pi's models and switch the running session. Close
   it, or let Paseo stop it when idle, and opening it again resumes the same
-  Pi session and replays its history, turn stats included. A **Pi** pill
-  above its composer opens the [Pi panel](#the-pi-panel): the session's
-  todos, subagents, stash, pull requests and worktrees, and any other
-  explorer or detail view the bundle publishes, live while it is open.
+  Pi session and replays its history, turn stats included. The bundle's
+  state shows in Paseo's own displays (see
+  [Paseo's own displays](#paseos-own-displays)): pi-todo's tasks as Paseo's
+  task list (the "3/7 tasks" pill above the composer and a row per change in
+  the timeline), and the bundle's counts (tasks, subagents, stash, Git) in
+  the context meter's popover, under Pi's usage. A **Pi** pill above its
+  composer opens the [Pi panel](#the-pi-panel): the session's todos,
+  subagents, stash, pull requests and worktrees, and any other explorer or
+  detail view the bundle publishes, live while it is open.
 - **What you type:** messages with images (sent to Pi as images when the
   model takes them, as file paths when it does not), a message while a turn
-  runs (Pi takes it into the turn), Stop, and `/compact [instructions]` and
-  `/autocompact [on|off|toggle]`. Any other `/command` goes to Pi as you
-  typed it.
+  runs (Pi takes it into the turn), Stop, and slash commands: the `/` menu
+  lists `/compact [instructions]` and `/autocompact [on|off|toggle]`, which
+  the provider runs itself, then every command Pi lists: the bundle's
+  extension commands (`/todo`, `/todo:add`, `/stash`, `/subagent:agents`, …),
+  prompt templates and skills (`/skill:<name>`). Pi runs those as you typed
+  them; a `/command` the menu does not list goes to Pi as a message.
 - **What you do:** turn plugins on in Paseo (`pluginsEnabled: true` in its
   `config.json`), then `paseo plugin install <checkout>/paseo-pi`. Pick
   Personal Pi when you start an agent (`paseo run --provider personal-pi …`).
@@ -76,11 +84,15 @@ plugin API leaves:
 - After a message an extension shows outside a turn (a profile's notice when
   you switch model, say), the footer shows the time, not "Worked for …".
 - Paseo reports MCP support for every plugin session.
+- The task list follows pi-todo, not the third-party todo extensions the
+  built-in Pi adapts, and the slash menu leaves out the provider's own bridge
+  commands (`/paseo_tree`, `/paseo_capture_entries`), which the built-in Pi
+  lists.
 
 Not there yet (the next steps of the
-[roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): Pi's own commands in the
-slash menu, rewinding and importing Pi sessions, the bundle's todos,
-subagents and attention in Paseo's own displays.
+[roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): rewinding and importing
+Pi sessions, subagents as Paseo subsessions, and attention in Paseo's own
+displays.
 
 ## How it works
 
@@ -95,6 +107,9 @@ subagents and attention in Paseo's own displays.
   provider events. Paseo reads an assistant message or reasoning block as a
   growing snapshot under one timeline id, so it sends the whole text so far;
   a tool call keeps one id from running to completed.
+- `server/displays.ts`: the session's pi-surface views as Paseo's own todo
+  item and metrics, and Pi's commands as Paseo's slash commands; see
+  [Paseo's own displays](#paseos-own-displays).
 - `server/agent.ts` and the files beside it: the forked core. `agent.ts`
   speaks Pi's RPC protocol (`cli-runtime.ts`, `jsonl-rpc-process.ts`), maps
   Pi's events and history (`tool-call-mapper.ts`, `history-mapper.ts`) and
@@ -150,8 +165,12 @@ The connection offers `prompt.message`, `prompt.image`, `prompt.command`,
   `session.config` and, when what reopens the session changed,
   `session.persistence`. Pi has no modes or provider options.
 - `session.commands` lists `/compact` and `/autocompact`, the commands the
-  provider runs itself outside Pi's prompt; a `prompt.command` for them
-  completes without a turn and reports into the timeline.
+  provider runs itself outside Pi's prompt, as the session opens; once Pi
+  has answered `get_commands`, it lists them again with Pi's commands after
+  them (see [Paseo's own displays](#paseos-own-displays)). A
+  `prompt.command` for `/compact` or `/autocompact` completes without a turn
+  and reports into the timeline; any other goes to Pi's prompt as
+  `/<name> <arguments>`, as Pi's own commands expect.
 - A `steer` prompt joins the running turn through Pi's `steer`; when Pi cannot
   take it the prompt fails and Paseo interrupts and sends it anew.
 - Usage follows each turn (`session.usage`), turn stats ride on the completed
@@ -277,6 +296,33 @@ The plugin RPC (contracts in `shared/views-rpc.ts`), both taking an optional
 | ------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `views.list`  | RPC          | `{ sessions: [{ sessionId, agentId, views }] }`, views by id                                                                                                                              |
 | `views.watch` | subscription | first `{ type: "views", sessionId, agentId, views }` per session, then `views` (replaced), `{ type: "view", sessionId, agentId, id, view }` (`null`: removed) and `{ type: "closed", … }` |
+
+### Paseo's own displays
+
+`server/displays.ts` follows each open session's views in the view store and
+turns them into what Paseo's built-in agents send:
+
+![The metrics popover of a Personal Pi agent: Pi's usage, then the bundle's counts for tasks, subagents and stash; the "3/7 tasks" pill above the composer](../docs/images/paseo/personal-pi-displays.png)
+
+| From                           | To                        | How                                                                                                                                                                                                                                                                                                             |
+| ------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pi-todo's `todo.explorer` view | a `todo` timeline item    | Each task by its key: the label after `<key>: ` is its text, the badge's status its state (`waiting` and `blocked` read as pending, with "(waiting on you)" or "(blocked)" after the text). Sent again, under one id, whenever the tasks change.                                                                |
+| every `summary` view           | rows of `session.metrics` | One row per summary, titled with the view's title: its counts above zero, `3/7 completed` first for tasks, less a few reference counts (pending and archived tasks, stash versions and store sizes, Git's removed and other worktrees, PRs opened here and watched). A row with an error count reads as danger. |
+| Pi's `get_commands`            | `session.commands`        | Extension commands, prompt templates and skills, with their descriptions, after `/compact` and `/autocompact`; listed again whenever the extension (re)connects (a reload, `/new`, `/resume`), and sent only when the list changed.                                                                             |
+
+- **Tasks.** Paseo compares each todo item with the last one and writes a row
+  per change ("Created 7 tasks", "Added …", "Started …", "Completed …"); the
+  same tasks again only refresh the last row, so a reconnect that sends them
+  again adds nothing. Its composer pill ("3/7 tasks") opens the whole list. A
+  row Paseo writes inside a turn that also used tools sits in the turn's
+  collapsed "Used N other tools" group, as the built-in agents' do; the pill
+  is always there. The tasks stay as last sent while Pi is not connected; an
+  emptied list (`/todo:clear`) is sent as one.
+- **Counts.** `session.metrics` replaces the whole list, so the provider keeps
+  Pi's usage metrics (tokens, cache, tool calls, cost) and the count rows
+  apart and sends both, usage first, whenever either changes. Paseo shows a
+  value on one line and cuts what does not fit. The counts go when the
+  extension disconnects and come back with its views.
 
 ### Actions and forms
 
@@ -488,7 +534,10 @@ npm test
 `server/provider.test.ts` runs the provider against a fake Pi
 (`server/test-utils/fake-pi.ts`): open, a scripted turn and the events it
 becomes, each input Paseo sends (catalog, configure, images, steer,
-interrupt, commands), usage and metrics, failures, persistence and replay. The
+interrupt, commands), usage and metrics, failures, persistence and replay, and Pi's own commands in the slash menu and
+a bundle command reaching Pi's prompt. `server/displays.test.ts` maps todo
+explorers to tasks, summaries to metric rows and Pi's commands to Paseo's, and
+follows a session's views into those displays. The
 channel has its own tests: `shared/channel-protocol.test.ts` (messages and line
 framing), `server/channel.test.ts` (tokens, refusals, successors, close),
 `pi/index.test.ts` (the extension: one connection, no child, hand-over on
@@ -496,8 +545,9 @@ reload, views once answered, the form consumer only while the provider says a
 client answers forms) and
 `server/provider-channel.test.ts` (a session's launch carries its channel,
 which closes with the session or a failed open, its views reach the store,
-actions and form answers reach its Pi only while it is connected, and forms
-go to Paseo only while a client answers them). Views
+actions and form answers reach its Pi only while it is connected, forms
+go to Paseo only while a client answers them, and its tasks, counts and
+commands reach Paseo's displays). Views
 have `pi/views.test.ts` (every view on connect, coalescing per view, unchanged
 and removed views, errors and limits) and `server/views.test.ts` (the store,
 the channel's views and the RPC). Actions have `pi/actions.test.ts` (running
