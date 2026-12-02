@@ -1,9 +1,6 @@
 import { experimental_selectedSkillMentions as selectedSkillMentions } from "@get-bb/plugin-sdk/provider-bridge";
 import { readFileSync } from "node:fs";
-import {
-  mimeTypeFromExtension,
-  type PromptInput,
-} from "@get-bb/plugin-sdk/provider-bridge";
+import { mimeTypeFromExtension, type PromptInput } from "@get-bb/plugin-sdk/provider-bridge";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
 interface ExtractedPiPromptInput {
@@ -18,9 +15,7 @@ interface SelectedPiSkill {
   start: number;
 }
 
-export function extractPiPromptInput(
-  input: PromptInput[],
-): ExtractedPiPromptInput | null {
+export function extractPiPromptInput(input: PromptInput[]): ExtractedPiPromptInput | null {
   const chunks: string[] = [];
   const images: ImageContent[] = [];
   const skills: SelectedPiSkill[] = [];
@@ -60,8 +55,7 @@ export function extractPiPromptInput(
   if (skills.length === 1 && skill) {
     const chunk = chunks[skill.chunkIndex];
     if (chunk !== undefined) {
-      chunks[skill.chunkIndex] =
-        `${chunk.slice(0, skill.start)}${chunk.slice(skill.end)}`;
+      chunks[skill.chunkIndex] = `${chunk.slice(0, skill.start)}${chunk.slice(skill.end)}`;
       const argumentsText = chunks.join("\n");
       const separator = argumentsText.startsWith(" ") ? "" : " ";
       return {

@@ -56,8 +56,7 @@ describe("pi extension ui interaction", () => {
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     await vi.waitFor(() =>
       expect(
-        (view.getByText("Submit answer").closest("button") as HTMLButtonElement)
-          .disabled,
+        (view.getByText("Submit answer").closest("button") as HTMLButtonElement).disabled,
       ).toBe(false),
     );
     fireEvent.click(view.getByText("Submit answer"));
@@ -70,11 +69,9 @@ describe("pi extension ui interaction", () => {
       method: "select",
       options: ["A", "B"],
     });
-    expect((view.getByText("Submit answer") as HTMLButtonElement).disabled)
-      .toBe(true);
+    expect((view.getByText("Submit answer") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(view.getByText("B"));
-    expect((view.getByText("Submit answer") as HTMLButtonElement).disabled)
-      .toBe(false);
+    expect((view.getByText("Submit answer") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("submits a boolean for a confirm dialog", async () => {
@@ -125,16 +122,11 @@ describe("pi extension ui interaction", () => {
 
   it("renders editor prefill and submits the edited text", async () => {
     const submit = vi.fn(async () => undefined);
-    const view = render(
-      { requestId: "ui-4", method: "editor", prefill: "line one" },
-      { submit },
-    );
+    const view = render({ requestId: "ui-4", method: "editor", prefill: "line one" }, { submit });
     const editor = view.container.querySelector("textarea")!;
     fireEvent.change(editor, { target: { value: "line one\nline two" } });
     fireEvent.click(view.getByText("Submit"));
-    await vi.waitFor(() =>
-      expect(submit).toHaveBeenCalledWith("line one\nline two"),
-    );
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledWith("line one\nline two"));
   });
 
   it("still renders the wrapped stored-payload shape for robustness", async () => {
@@ -163,10 +155,7 @@ describe("pi extension ui interaction", () => {
 
   it("offers cancel for a rendered dialog", async () => {
     const cancel = vi.fn(async () => undefined);
-    const view = render(
-      { requestId: "ui-1", method: "select", options: ["A"] },
-      { cancel },
-    );
+    const view = render({ requestId: "ui-1", method: "select", options: ["A"] }, { cancel });
     fireEvent.click(view.getByText("Cancel"));
     await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
   });

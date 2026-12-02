@@ -18,15 +18,10 @@ const phasesByTarget = new Map<Element, Set<RegisteredPhases>>();
 let sharedResizeObserver: ResizeObserver | null = null;
 let batchSettles: Set<() => void> | null = null;
 
-function collectDispatches(
-  entries: readonly ResizeObserverEntry[],
-): PhaseDispatch[] {
+function collectDispatches(entries: readonly ResizeObserverEntry[]): PhaseDispatch[] {
   const dispatched = new Set<RegisteredPhases>();
   const dispatches: PhaseDispatch[] = [];
-  const add = (
-    registration: RegisteredPhases,
-    entry: ResizeObserverEntry | undefined,
-  ) => {
+  const add = (registration: RegisteredPhases, entry: ResizeObserverEntry | undefined) => {
     if (dispatched.has(registration)) return;
     dispatched.add(registration);
     dispatches.push({ registration, entry });
@@ -46,9 +41,7 @@ function collectDispatches(
 }
 
 function dispatchPhased(dispatches: readonly PhaseDispatch[]): void {
-  const writes = dispatches.map(({ registration, entry }) =>
-    registration.read(entry),
-  );
+  const writes = dispatches.map(({ registration, entry }) => registration.read(entry));
   const settles = new Set<() => void>();
   batchSettles = settles;
   try {
@@ -119,8 +112,6 @@ export function observeSharedResize<T>(
   };
 }
 
-export function observedBorderBoxBlockSize(
-  entry: ResizeObserverEntry,
-): number | undefined {
+export function observedBorderBoxBlockSize(entry: ResizeObserverEntry): number | undefined {
   return entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect?.height;
 }

@@ -11,10 +11,7 @@ interface QuestionDraft {
 }
 
 const CHANGE_EVENT = "bb.question-draft.changed";
-const drafts = new Map<
-  string,
-  { raw: string | null; signature: string; draft: QuestionDraft }
->();
+const drafts = new Map<string, { raw: string | null; signature: string; draft: QuestionDraft }>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -45,9 +42,7 @@ function parseDraft(
       if (
         !isRecord(answer) ||
         !Array.isArray(answer.selected) ||
-        !answer.selected.every(
-          (selected: unknown) => typeof selected === "string",
-        ) ||
+        !answer.selected.every((selected: unknown) => typeof selected === "string") ||
         typeof answer.otherSelected !== "boolean" ||
         typeof answer.otherText !== "string"
       )
@@ -66,10 +61,7 @@ function parseDraft(
   }
 }
 
-export function useQuestionFormDraft(
-  draftKey: string | undefined,
-  questions: readonly Question[],
-) {
+export function useQuestionFormDraft(draftKey: string | undefined, questions: readonly Question[]) {
   const storageKey = draftKey ? `bb.question-draft.v1:${draftKey}` : null;
   const signature = JSON.stringify(questions);
   const initialDraft = useMemo(
@@ -77,9 +69,7 @@ export function useQuestionFormDraft(
     [questions],
   );
   const [localDraft, setLocalDraft] = useState(initialDraft);
-  const [retainedDraft, setRetainedDraft] = useState<QuestionDraft | null>(
-    null,
-  );
+  const [retainedDraft, setRetainedDraft] = useState<QuestionDraft | null>(null);
   const getSnapshot = useCallback((): QuestionDraft => {
     if (!storageKey || typeof window === "undefined") return initialDraft;
     const cached = drafts.get(storageKey);
@@ -89,8 +79,7 @@ export function useQuestionFormDraft(
     } catch {
       return cached?.signature === signature ? cached.draft : initialDraft;
     }
-    if (cached?.raw === raw && cached.signature === signature)
-      return cached.draft;
+    if (cached?.raw === raw && cached.signature === signature) return cached.draft;
     const draft = parseDraft(raw, questions, signature) ?? initialDraft;
     drafts.set(storageKey, { raw, signature, draft });
     return draft;
@@ -107,11 +96,7 @@ export function useQuestionFormDraft(
     },
     [storageKey],
   );
-  const storedDraft = useSyncExternalStore(
-    subscribe,
-    getSnapshot,
-    () => initialDraft,
-  );
+  const storedDraft = useSyncExternalStore(subscribe, getSnapshot, () => initialDraft);
   const writeDraft = (draft: QuestionDraft) => {
     if (!storageKey || typeof window === "undefined") {
       setLocalDraft(draft);
@@ -138,8 +123,7 @@ export function useQuestionFormDraft(
       const current = storageKey ? getSnapshot() : localDraft;
       writeDraft({
         ...current,
-        currentIndex:
-          typeof update === "number" ? update : update(current.currentIndex),
+        currentIndex: typeof update === "number" ? update : update(current.currentIndex),
       });
     },
     clearDraft: () => {
@@ -147,8 +131,7 @@ export function useQuestionFormDraft(
       if (
         !storageKey ||
         typeof window === "undefined" ||
-        JSON.stringify(getSnapshot().formState) !==
-          JSON.stringify(draft.formState)
+        JSON.stringify(getSnapshot().formState) !== JSON.stringify(draft.formState)
       )
         return;
       try {

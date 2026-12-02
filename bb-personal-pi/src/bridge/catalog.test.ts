@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,18 +36,14 @@ describe("pi catalog child generations", () => {
 
     const catalog = await getPiCatalog(workspace, extensionPath);
     const first = await catalog.listModels();
-    expect(first.models.map((model) => model.id)).toEqual([
-      "fake-provider/fake-model",
-    ]);
+    expect(first.models.map((model) => model.id)).toEqual(["fake-provider/fake-model"]);
 
     await vi.waitFor(() => {
       expect(readFileSync(processLogPath, "utf8")).toContain("exit:");
     });
 
     const second = await catalog.listModels();
-    expect(second.models.map((model) => model.id)).toEqual([
-      "fake-provider/fake-mini",
-    ]);
+    expect(second.models.map((model) => model.id)).toEqual(["fake-provider/fake-mini"]);
     expect(second.models[0]?.isDefault).toBe(true);
     expect(readFileSync(spawnCounterPath, "utf8")).toBe("2");
   }, 60_000);
@@ -109,9 +99,7 @@ function setUpFakeCatalog(env: Record<string, string>): FakeCatalogPaths {
 }
 
 function readLogLines(path: string): string[] {
-  return existsSync(path)
-    ? readFileSync(path, "utf8").split("\n").filter(Boolean)
-    : [];
+  return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean) : [];
 }
 
 function processIds(path: string, step: "spawn" | "exit"): string[] {
@@ -135,18 +123,14 @@ describe("pi catalog freshness", () => {
 
     const catalog = await getPiCatalog(paths.workspace, paths.extensionPath);
 
-    expect(modelIds(await catalog.listModels())).toEqual([
-      "fake-provider/fake-model",
-    ]);
+    expect(modelIds(await catalog.listModels())).toEqual(["fake-provider/fake-model"]);
   }, 60_000);
 
   it("serves models added after the child started without respawning it", async () => {
     const paths = setUpFakeCatalog({});
 
     const catalog = await getPiCatalog(paths.workspace, paths.extensionPath);
-    expect(modelIds(await catalog.listModels())).toEqual([
-      "fake-provider/fake-model",
-    ]);
+    expect(modelIds(await catalog.listModels())).toEqual(["fake-provider/fake-model"]);
 
     writeFileSync(paths.modelsPath, JSON.stringify([FAKE_MODEL, ADDED_MODEL]));
 
@@ -155,9 +139,7 @@ describe("pi catalog freshness", () => {
       "added-provider/added-model",
     ]);
     expect(readFileSync(paths.spawnCounterPath, "utf8")).toBe("1");
-    expect(readLogLines(paths.refreshLogPath)).toEqual([
-      JSON.stringify({ allowNetwork: false }),
-    ]);
+    expect(readLogLines(paths.refreshLogPath)).toEqual([JSON.stringify({ allowNetwork: false })]);
   }, 60_000);
 
   it("shares one model refresh between concurrent reads", async () => {
@@ -167,10 +149,7 @@ describe("pi catalog freshness", () => {
     await catalog.listModels();
     writeFileSync(paths.modelsPath, JSON.stringify([FAKE_MODEL, ADDED_MODEL]));
 
-    const [listed, raw] = await Promise.all([
-      catalog.listModels(),
-      catalog.rawModels(),
-    ]);
+    const [listed, raw] = await Promise.all([catalog.listModels(), catalog.rawModels()]);
 
     expect(modelIds(listed)).toContain("added-provider/added-model");
     expect(raw.map((model) => model.id)).toContain("added-model");
@@ -182,9 +161,7 @@ describe("pi catalog freshness", () => {
     const paths = setUpFakeCatalog({ FAKE_PI_NO_MODEL_REGISTRY: "1" });
 
     const catalog = await getPiCatalog(paths.workspace, paths.extensionPath);
-    expect(modelIds(await catalog.listModels())).toEqual([
-      "fake-provider/fake-model",
-    ]);
+    expect(modelIds(await catalog.listModels())).toEqual(["fake-provider/fake-model"]);
 
     writeFileSync(paths.modelsPath, JSON.stringify([FAKE_MODEL, ADDED_MODEL]));
 
@@ -206,10 +183,7 @@ describe("pi catalog freshness", () => {
 
       const catalog = await getPiCatalog(paths.workspace, paths.extensionPath);
       await catalog.listModels();
-      writeFileSync(
-        paths.modelsPath,
-        JSON.stringify([FAKE_MODEL, ADDED_MODEL]),
-      );
+      writeFileSync(paths.modelsPath, JSON.stringify([FAKE_MODEL, ADDED_MODEL]));
 
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {

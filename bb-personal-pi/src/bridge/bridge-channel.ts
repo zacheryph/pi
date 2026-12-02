@@ -116,10 +116,7 @@ export class PiBridgeChannel {
 
   private isToken(line: string): boolean {
     const candidate = Buffer.from(line);
-    return (
-      candidate.length === this.token.length &&
-      timingSafeEqual(candidate, this.token)
-    );
+    return candidate.length === this.token.length && timingSafeEqual(candidate, this.token);
   }
 
   private attach(socket: Socket): void {

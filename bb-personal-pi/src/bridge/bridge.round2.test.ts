@@ -33,19 +33,13 @@ function providerThreadIdFor(threadId: string): string {
         message.method === "thread/identity" &&
         (message.params as { threadId?: unknown }).threadId === threadId,
     );
-  const providerThreadId = (identity?.params as { providerThreadId?: unknown })
-    .providerThreadId;
+  const providerThreadId = (identity?.params as { providerThreadId?: unknown }).providerThreadId;
   expect(typeof providerThreadId).toBe("string");
-  if (typeof providerThreadId !== "string")
-    throw new Error("missing provider thread identity");
+  if (typeof providerThreadId !== "string") throw new Error("missing provider thread identity");
   return providerThreadId;
 }
 
-function turnStart(
-  threadId: string,
-  text: string,
-  clientRequestId: string,
-): void {
+function turnStart(threadId: string, text: string, clientRequestId: string): void {
   handleLine(
     JSON.stringify({
       jsonrpc: "2.0",
@@ -68,10 +62,7 @@ it("a child that dies mid-run does not take the bridge down: the next write is a
     providerThreadId: expect.stringMatching(/^pi_/u),
   });
   turnStart(threadId, "/die", "creq_ab23456789");
-  await harness.waitForDelta(
-    threadId,
-    (d) => d.kind === "turn.boundary" && d.status === "failed",
-  );
+  await harness.waitForDelta(threadId, (d) => d.kind === "turn.boundary" && d.status === "failed");
   const steer = await harness.request((nextId += 1), "turn/steer", {
     threadId,
     providerThreadId: providerThreadIdFor(threadId),
@@ -93,10 +84,7 @@ it("after pi dies, a steer is rejected as stale and the next turn runs in a rebu
   const threadId = "thr_r2_restore";
   await harness.startThread(threadId);
   turnStart(threadId, "/die", "creq_ab23456789");
-  await harness.waitForDelta(
-    threadId,
-    (d) => d.kind === "turn.boundary" && d.status === "failed",
-  );
+  await harness.waitForDelta(threadId, (d) => d.kind === "turn.boundary" && d.status === "failed");
   const steer = await harness.request((nextId += 1), "turn/steer", {
     threadId,
     providerThreadId: providerThreadIdFor(threadId),
@@ -120,8 +108,7 @@ it("after pi dies, a steer is rejected as stale and the next turn runs in a rebu
   expect(next.error).toBeUndefined();
   await harness.waitForDelta(
     threadId,
-    (d) =>
-      d.kind === "input.accepted" && d.clientRequestId === "creq_ef23456789",
+    (d) => d.kind === "input.accepted" && d.clientRequestId === "creq_ef23456789",
   );
   expect(providerThreadIdFor(threadId)).toBe(providerThreadId);
 }, 90_000);
@@ -143,10 +130,7 @@ async function killPiThenStartTurn(
   await harness.startThread(threadId);
   const providerThreadId = providerThreadIdFor(threadId);
   turnStart(threadId, "/die", "creq_ab23456789");
-  await harness.waitForDelta(
-    threadId,
-    (d) => d.kind === "turn.boundary" && d.status === "failed",
-  );
+  await harness.waitForDelta(threadId, (d) => d.kind === "turn.boundary" && d.status === "failed");
   damage(join(harness.sessionDir, `${providerThreadId}.jsonl`));
   const next = await harness.request((nextId += 1), "turn/start", {
     threadId,
@@ -157,8 +141,7 @@ async function killPiThenStartTurn(
   });
   await harness.waitForDelta(
     threadId,
-    (d) =>
-      d.kind === "input.accepted" && d.clientRequestId === "creq_ef23456789",
+    (d) => d.kind === "input.accepted" && d.clientRequestId === "creq_ef23456789",
   );
   return { error: next.error, originalProviderThreadId: providerThreadId };
 }
@@ -191,10 +174,7 @@ it("after pi dies, a failed restart keeps the session, and the next turn resumes
   await harness.startThread(threadId);
   const providerThreadId = providerThreadIdFor(threadId);
   turnStart(threadId, "/die", "creq_ab23456789");
-  await harness.waitForDelta(
-    threadId,
-    (d) => d.kind === "turn.boundary" && d.status === "failed",
-  );
+  await harness.waitForDelta(threadId, (d) => d.kind === "turn.boundary" && d.status === "failed");
   const failNextStartFile = join(harness.workspaceDir, "fail-next-pi-start");
   vi.stubEnv("FAKE_PI_FAIL_NEXT_START_FILE", failNextStartFile);
   writeFileSync(failNextStartFile, "");
@@ -219,8 +199,7 @@ it("after pi dies, a failed restart keeps the session, and the next turn resumes
   expect(next.error).toBeUndefined();
   await harness.waitForDelta(
     threadId,
-    (d) =>
-      d.kind === "input.accepted" && d.clientRequestId === "creq_ef23456789",
+    (d) => d.kind === "input.accepted" && d.clientRequestId === "creq_ef23456789",
   );
   expect(providerThreadIdFor(threadId)).toBe(providerThreadId);
   expect(sessionReplacedFor(threadId).at(-1)).toMatchObject({
@@ -289,11 +268,7 @@ it("refuses a manual compaction while pi reports a run still streaming", async (
       },
     }),
   );
-  await harness.waitForDelta(
-    threadId,
-    (d) => d.kind === "turn.boundary",
-    before,
-  );
+  await harness.waitForDelta(threadId, (d) => d.kind === "turn.boundary", before);
   const boundary = harness
     .deltasOf(threadId)
     .slice(before)
@@ -301,9 +276,7 @@ it("refuses a manual compaction while pi reports a run still streaming", async (
   expect(boundary).toMatchObject({
     status: "failed",
     error: {
-      message: expect.stringContaining(
-        "Cannot compact context while Pi is processing a turn",
-      ),
+      message: expect.stringContaining("Cannot compact context while Pi is processing a turn"),
     },
   });
   expect(
@@ -336,11 +309,7 @@ it("a steer consumed by the run is reported accepted and named in the reply", as
   expect(
     harness
       .deltasOf(threadId)
-      .some(
-        (d) =>
-          d.kind === "input.accepted" &&
-          d.clientRequestId === "creq_cd23456789",
-      ),
+      .some((d) => d.kind === "input.accepted" && d.clientRequestId === "creq_cd23456789"),
   ).toBe(true);
   expect(
     harness
@@ -348,9 +317,7 @@ it("a steer consumed by the run is reported accepted and named in the reply", as
       .some(
         (d) =>
           d.kind === "item.textDelta" &&
-          String(d.text).includes(
-            `Steered: take the left path\n[Attached file: ${filePath}]`,
-          ),
+          String(d.text).includes(`Steered: take the left path\n[Attached file: ${filePath}]`),
       ),
   ).toBe(true);
   expect(harness.messages.some((m) => m.method === "error")).toBe(false);
@@ -377,8 +344,7 @@ it("a steer's ack precedes the event pi wrote in the same chunk as the prompt re
     (d) => queueUpdateSteering(d)?.includes("take the left path") === true,
   );
   const accepted = deltas.findIndex(
-    (d) =>
-      d.kind === "input.accepted" && d.clientRequestId === "creq_cd23456789",
+    (d) => d.kind === "input.accepted" && d.clientRequestId === "creq_cd23456789",
   );
   const consumed = deltas.findIndex(
     (d, index) => index > queued && queueUpdateSteering(d)?.length === 0,
@@ -394,8 +360,7 @@ function queueUpdateSteering(delta: Record<string, unknown>): unknown[] | null {
     | { params?: { message?: { type?: unknown; steering?: unknown } } }
     | undefined;
   const message = raw?.params?.message;
-  if (message?.type !== "queue_update" || !Array.isArray(message.steering))
-    return null;
+  if (message?.type !== "queue_update" || !Array.isArray(message.steering)) return null;
   return message.steering;
 }
 
@@ -422,10 +387,7 @@ it("a steer still queued when the run ends is reported dropped through the deliv
   );
   await harness.waitForDelta(threadId, (d) => d.kind === "turn.boundary");
   const deadline = Date.now() + 10_000;
-  while (
-    Date.now() < deadline &&
-    !harness.messages.some((m) => m.method === "error")
-  ) {
+  while (Date.now() < deadline && !harness.messages.some((m) => m.method === "error")) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   const error = harness.messages.find((m) => m.method === "error");
@@ -436,10 +398,7 @@ it("a steer still queued when the run ends is reported dropped through the deliv
   expect(
     harness
       .deltasOf(threadId)
-      .some(
-        (d) =>
-          d.kind === "item.textDelta" && String(d.text).includes("Steered:"),
-      ),
+      .some((d) => d.kind === "item.textDelta" && String(d.text).includes("Steered:")),
   ).toBe(false);
 }, 90_000);
 
@@ -449,10 +408,7 @@ it("recovers from one transient model mismatch by respawning", async () => {
   });
   expect(catalog.error).toBeUndefined();
   const catalogPids = new Set(harness.readProcessLog().spawned);
-  vi.stubEnv(
-    "FAKE_PI_SPAWN_COUNTER_FILE",
-    join(harness.workspaceDir, "spawns"),
-  );
+  vi.stubEnv("FAKE_PI_SPAWN_COUNTER_FILE", join(harness.workspaceDir, "spawns"));
   vi.stubEnv("FAKE_PI_MISMATCH_FIRST_SPAWN", "1");
   const threadId = "thr_r2_mismatch";
   const response = await harness.startThread(threadId, {
@@ -461,24 +417,18 @@ it("recovers from one transient model mismatch by respawning", async () => {
   expect(response.result).toMatchObject({
     providerThreadId: expect.stringMatching(/^pi_/u),
   });
-  const spawned = harness
-    .readProcessLog()
-    .spawned.filter((pid) => !catalogPids.has(pid));
+  const spawned = harness.readProcessLog().spawned.filter((pid) => !catalogPids.has(pid));
   expect(spawned).toHaveLength(2);
   const deadline = Date.now() + 10_000;
   while (
     Date.now() < deadline &&
-    !spawned
-      .slice(0, 1)
-      .every((pid) => harness.readProcessLog().exited.includes(pid))
+    !spawned.slice(0, 1).every((pid) => harness.readProcessLog().exited.includes(pid))
   ) {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   expect(harness.readProcessLog().exited).toContain(spawned[0]);
   expect(harness.messages.some((m) => m.method === "error")).toBe(false);
-  expect(harness.messages.some((m) => m.method === "session/ended")).toBe(
-    false,
-  );
+  expect(harness.messages.some((m) => m.method === "session/ended")).toBe(false);
 }, 90_000);
 
 it("a child whose extension never reports ready is a construction error, not a hung tool call", async () => {
@@ -491,11 +441,7 @@ it("a child whose extension never reports ready is a construction error, not a h
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
     const log = harness.readProcessLog();
-    if (
-      log.spawned.length > 0 &&
-      log.spawned.every((pid) => log.exited.includes(pid))
-    )
-      break;
+    if (log.spawned.length > 0 && log.spawned.every((pid) => log.exited.includes(pid))) break;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   const log = harness.readProcessLog();
@@ -512,10 +458,7 @@ it("evicts an idle catalog child", async () => {
   const { spawned } = harness.readProcessLog();
   expect(spawned).toHaveLength(1);
   const deadline = Date.now() + 10_000;
-  while (
-    Date.now() < deadline &&
-    !harness.readProcessLog().exited.includes(spawned[0]!)
-  ) {
+  while (Date.now() < deadline && !harness.readProcessLog().exited.includes(spawned[0]!)) {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   expect(harness.readProcessLog().exited).toContain(spawned[0]);

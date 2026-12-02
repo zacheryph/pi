@@ -36,9 +36,7 @@ it.each([160, 161, 200, 201, 4096])(
     expect(responses).toEqual([]);
     expect(sent).toHaveLength(1);
     const payload = sent[0]!.params.payload;
-    expect(payload.title.length).toBeLessThanOrEqual(
-      PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
-    );
+    expect(payload.title.length).toBeLessThanOrEqual(PLUGIN_INTERACTION_MAX_TITLE_LENGTH);
     if (length <= PLUGIN_INTERACTION_MAX_TITLE_LENGTH) {
       expect(payload.title).toBe(title);
       expect(payload.data.fullTitle).toBeUndefined();

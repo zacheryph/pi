@@ -1,8 +1,4 @@
-import type {
-  Question,
-  QuestionOption,
-  QuestionAnswer,
-} from "./question-form-state";
+import type { Question, QuestionOption, QuestionAnswer } from "./question-form-state";
 import {
   useQuestionFormHost,
   type QuestionFormAction,
@@ -60,10 +56,7 @@ function autoGrowTextarea(
   maxHeight: number,
 ): void {
   element.style.height = "auto";
-  element.style.height = `${Math.min(
-    Math.max(element.scrollHeight, minHeight),
-    maxHeight,
-  )}px`;
+  element.style.height = `${Math.min(Math.max(element.scrollHeight, minHeight), maxHeight)}px`;
 }
 
 function useAutoGrow(
@@ -104,18 +97,14 @@ function QuestionOptionRow({
         className={cn(
           "flex size-4 shrink-0 items-center justify-center border",
           multiSelect ? "rounded" : "rounded-full",
-          checked
-            ? "border-primary bg-primary text-primary-foreground"
-            : "border-input",
+          checked ? "border-primary bg-primary text-primary-foreground" : "border-input",
         )}
       >
         {checked ? <Icon name="Check" className="size-3" aria-hidden /> : null}
       </span>
       {density === "compact" ? (
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <span className="min-w-0 break-words text-xs text-foreground">
-            {label}
-          </span>
+          <span className="min-w-0 break-words text-xs text-foreground">{label}</span>
           {description ? (
             <span
               title={description}
@@ -136,10 +125,7 @@ function QuestionOptionRow({
         </span>
       )}
       {shortcut ? (
-        <kbd
-          aria-hidden="true"
-          className="shrink-0 text-xs font-normal text-subtle-foreground"
-        >
+        <kbd aria-hidden="true" className="shrink-0 text-xs font-normal text-subtle-foreground">
           {shortcut.label}
         </kbd>
       ) : null}
@@ -195,9 +181,7 @@ function QuestionTabs({
 
   const applyOverflow = useCallback((next: TabOverflow) => {
     setOverflow((previous) =>
-      previous.start === next.start && previous.end === next.end
-        ? previous
-        : next,
+      previous.start === next.start && previous.end === next.end ? previous : next,
     );
   }, []);
 
@@ -251,10 +235,7 @@ function QuestionTabs({
           className="relative flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {questions.map((question, index) => {
-            const answered = isQuestionAnswered(
-              question,
-              answerStateFor(formState, question),
-            );
+            const answered = isQuestionAnswered(question, answerStateFor(formState, question));
             const isActive = index === currentIndex;
             return (
               <div
@@ -278,10 +259,7 @@ function QuestionTabs({
                   className="flex h-full min-w-0 items-center rounded-md px-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span
-                    className={cn(
-                      "truncate text-xs",
-                      answered ? "line-through" : undefined,
-                    )}
+                    className={cn("truncate text-xs", answered ? "line-through" : undefined)}
                     style={{ maxWidth: "180px" }}
                   >
                     {question.shortLabel}
@@ -340,9 +318,7 @@ function QuestionInputBlock({
     resizeFreeTextArea();
   }, [question.id, resizeFreeTextArea, state.otherSelected, state.otherText]);
 
-  const handleFreeTextKeyDown = (
-    event: KeyboardEvent<HTMLTextAreaElement>,
-  ): void => {
+  const handleFreeTextKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (
       isPointerCoarse ||
       event.nativeEvent.isComposing ||
@@ -362,19 +338,10 @@ function QuestionInputBlock({
     <fieldset disabled={disabled} className="min-w-0">
       <legend className="sr-only">{question.prompt}</legend>
       {showPrompt && question.prompt ? (
-        <div className="text-xs font-medium text-foreground">
-          {question.prompt}
-        </div>
+        <div className="text-xs font-medium text-foreground">{question.prompt}</div>
       ) : null}
-      {question.required ? null : (
-        <div className="text-xs text-muted-foreground">Optional</div>
-      )}
-      <div
-        className={cn(
-          "space-y-0.5",
-          showPrompt || !question.required ? "mt-1" : undefined,
-        )}
-      >
+      {question.required ? null : <div className="text-xs text-muted-foreground">Optional</div>}
+      <div className={cn("space-y-0.5", showPrompt || !question.required ? "mt-1" : undefined)}>
         {options.map((option: QuestionOption, index) => {
           const checked = state.selected.includes(option.value);
           return (
@@ -447,9 +414,7 @@ export function QuestionForm({
 }: QuestionFormProps) {
   const { formState, setFormState, currentIndex, setCurrentIndex, clearDraft } =
     useQuestionFormDraft(draftKey, questions);
-  const [settledAction, setSettledAction] = useState<
-    "submit" | "cancel" | null
-  >(null);
+  const [settledAction, setSettledAction] = useState<"submit" | "cancel" | null>(null);
   const disabled = inputDisabled || settledAction !== null;
   const [voiceBusy, setVoiceBusy] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
@@ -472,14 +437,10 @@ export function QuestionForm({
     [formState, questions],
   );
   const navigationDisabled = disabled || voiceBusy;
-  const cancelBlocked =
-    closeInline === null && (cancelDisabled || settledAction !== null);
+  const cancelBlocked = closeInline === null && (cancelDisabled || settledAction !== null);
 
   const updateQuestionState = useCallback(
-    (
-      question: Question,
-      update: (state: QuestionAnswerState) => QuestionAnswerState,
-    ): void => {
+    (question: Question, update: (state: QuestionAnswerState) => QuestionAnswerState): void => {
       setFormState((current) => ({
         ...current,
         [question.id]: update(answerStateFor(current, question)),
@@ -651,13 +612,9 @@ export function QuestionForm({
           disabled={disabled}
           question={currentQuestion}
           state={currentState}
-          onToggleOption={(optionValue) =>
-            handleToggleOption(currentQuestion, optionValue)
-          }
+          onToggleOption={(optionValue) => handleToggleOption(currentQuestion, optionValue)}
           onSelectOther={() => handleSelectOther(currentQuestion)}
-          onFreeTextChange={(value) =>
-            handleFreeTextChange(currentQuestion, value)
-          }
+          onFreeTextChange={(value) => handleFreeTextChange(currentQuestion, value)}
           onVoiceInputActiveChange={setVoiceBusy}
           onFreeTextSubmit={() => runAction("submit")}
           shortcuts={shortcuts}
@@ -687,9 +644,7 @@ export function QuestionForm({
               size="sm"
               variant="outline"
               className={compactButtonClass}
-              aria-keyshortcuts={
-                actionShortcuts.get("previous")?.ariaKeyshortcuts
-              }
+              aria-keyshortcuts={actionShortcuts.get("previous")?.ariaKeyshortcuts}
               disabled={navigationDisabled}
               onClick={handleBack}
             >
@@ -707,11 +662,7 @@ export function QuestionForm({
             {inputDisabled || settledAction === "submit" ? (
               <Icon name="Spinner" className="size-3 animate-spin" />
             ) : null}
-            {isLast
-              ? density === "compact"
-                ? "Submit"
-                : "Submit answer"
-              : "Next"}
+            {isLast ? (density === "compact" ? "Submit" : "Submit answer") : "Next"}
           </Button>
         </div>
       </div>

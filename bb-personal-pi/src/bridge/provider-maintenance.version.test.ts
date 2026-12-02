@@ -74,9 +74,7 @@ describe("Pi version probe", () => {
   });
 
   it("retains the 15 s timeout even when the child prints a version", async () => {
-    configureNodeProbe(
-      'process.stdout.write("0.85.1\\n"); setInterval(() => {}, 1000);',
-    );
+    configureNodeProbe('process.stdout.write("0.85.1\\n"); setInterval(() => {}, 1000);');
     expect(await probePiVersion()).toMatchObject({
       version: null,
       failure: expect.stringContaining("timed out after 15 s"),
@@ -99,17 +97,9 @@ describe("Pi version probe", () => {
     async ({ signal }) => {
       const root = await mkdtemp(path.join(os.tmpdir(), "bb pi version-"));
       temporaryDirectories.push(root);
-      const pkg = path.join(
-        root,
-        "node_modules",
-        "@earendil-works",
-        "pi-coding-agent",
-      );
+      const pkg = path.join(root, "node_modules", "@earendil-works", "pi-coding-agent");
       await mkdir(pkg, { recursive: true });
-      await writeFile(
-        path.join(pkg, "package.json"),
-        JSON.stringify({ bin: { pi: "cli.cjs" } }),
-      );
+      await writeFile(path.join(pkg, "package.json"), JSON.stringify({ bin: { pi: "cli.cjs" } }));
       await copyFile(process.execPath, path.join(root, "node.exe"));
       const cli = path.join(pkg, "cli.cjs");
       await writeFile(

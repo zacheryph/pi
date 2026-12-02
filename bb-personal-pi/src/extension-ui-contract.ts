@@ -19,10 +19,7 @@ const baseExtensionUiRequestSchema = z.object({
     (value) => value.trim().length > 0,
     "Extension UI title cannot be blank",
   ),
-  options: z
-    .array(boundedText(512))
-    .max(PI_EXTENSION_UI_MAX_OPTIONS)
-    .optional(),
+  options: z.array(boundedText(512)).max(PI_EXTENSION_UI_MAX_OPTIONS).optional(),
   message: boundedText(8192).optional(),
   placeholder: boundedText(1024).optional(),
   prefill: boundedText(65536).optional(),
@@ -30,8 +27,7 @@ const baseExtensionUiRequestSchema = z.object({
 });
 
 export const piExtensionUiRequestSchema = baseExtensionUiRequestSchema.refine(
-  (request) =>
-    request.method !== "select" || (request.options?.length ?? 0) > 0,
+  (request) => request.method !== "select" || (request.options?.length ?? 0) > 0,
   { message: "select requests require a non-empty options list" },
 );
 
@@ -49,18 +45,14 @@ export const piExtensionUiPayloadDataSchema = z.object({
   }).shape,
 });
 
-export type PiExtensionUiPayloadData = z.infer<
-  typeof piExtensionUiPayloadDataSchema
->;
+export type PiExtensionUiPayloadData = z.infer<typeof piExtensionUiPayloadDataSchema>;
 
 export const piExtensionUiResolutionSchema = z.object({
   kind: z.literal("request_answer"),
   value: z.unknown(),
 });
 
-export type PiExtensionUiResolution = z.infer<
-  typeof piExtensionUiResolutionSchema
->;
+export type PiExtensionUiResolution = z.infer<typeof piExtensionUiResolutionSchema>;
 
 export type PiExtensionUiResponseFields =
   | { value: string }
@@ -95,9 +87,7 @@ export function resolveExtensionUiResponseFields(
 ): PiExtensionUiResponseFields {
   const { value } = result;
   if (request.method === "confirm") {
-    return typeof value === "boolean"
-      ? { confirmed: value }
-      : { cancelled: true };
+    return typeof value === "boolean" ? { confirmed: value } : { cancelled: true };
   }
   if (typeof value !== "string") {
     return { cancelled: true };

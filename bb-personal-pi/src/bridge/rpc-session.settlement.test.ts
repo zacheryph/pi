@@ -5,10 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import {
-  InMemoryCredentialStore,
-  type AssistantMessage,
-} from "@earendil-works/pi-ai";
+import { InMemoryCredentialStore, type AssistantMessage } from "@earendil-works/pi-ai";
 import {
   createAgentSession,
   DefaultResourceLoader,
@@ -33,9 +30,7 @@ function deferred() {
 function harness(settlement = true) {
   const events: PiRpcEvent[] = [];
   const aDelivered = deferred();
-  const requestOk = vi.fn<
-    (command: Record<string, unknown>) => Promise<unknown>
-  >(async (command) =>
+  const requestOk = vi.fn<(command: Record<string, unknown>) => Promise<unknown>>(async (command) =>
     command.type === "prompt" ? { disposition: "started" } : undefined,
   );
   const onDone = vi.fn();
@@ -100,9 +95,7 @@ function harness(settlement = true) {
     event({
       type: "agent_end",
       willRetry,
-      messages: [
-        { role: "assistant", stopReason, errorMessage: `failure-${name}` },
-      ],
+      messages: [{ role: "assistant", stopReason, errorMessage: `failure-${name}` }],
     });
   };
   const settle = (name: string, fields: Record<string, unknown> = {}) => {
@@ -149,9 +142,10 @@ it("keeps B processing and checkpoints run-local when A delivery is delayed", as
   h.leaf("agent-settled-leaf", "checkpoint-B");
   expect(await b.settled).toEqual({ boundaryDelivered: true });
   await h.control.deliveryChain;
-  expect(
-    h.events.filter((e) => e.settlementOnly).map((e) => e.providerCheckpointId),
-  ).toEqual(["checkpoint-A", "checkpoint-B"]);
+  expect(h.events.filter((e) => e.settlementOnly).map((e) => e.providerCheckpointId)).toEqual([
+    "checkpoint-A",
+    "checkpoint-B",
+  ]);
   expect(
     h.events
       .filter((e) => e.type === "agent_start" || e.settlementOnly)
@@ -168,9 +162,7 @@ function flushIo(): Promise<void> {
 }
 
 function stateRequests(requestOk: ReturnType<typeof harness>["requestOk"]) {
-  return requestOk.mock.calls.filter(
-    ([command]) => command.type === "get_state",
-  );
+  return requestOk.mock.calls.filter(([command]) => command.type === "get_state");
 }
 
 it.each([
@@ -256,9 +248,7 @@ it.each([
   expect(await dispatch.settled).toEqual({ boundaryDelivered: true });
   expect(h.control.isProcessing).toBe(false);
   expect(h.control.pendingRunSettlements).toHaveLength(0);
-  expect(stateRequests(h.requestOk)).toHaveLength(
-    order === "run-first" ? 0 : 1,
-  );
+  expect(stateRequests(h.requestOk)).toHaveLength(order === "run-first" ? 0 : 1);
 });
 
 it.each(["retry", "overflow", "followUp"])(
@@ -278,16 +268,13 @@ it.each(["retry", "overflow", "followUp"])(
         aborted: false,
         willRetry: true,
       });
-    if (kind === "retry")
-      h.event({ type: "auto_retry_start", attempt: 1, maxAttempts: 3 });
+    if (kind === "retry") h.event({ type: "auto_retry_start", attempt: 1, maxAttempts: 3 });
     await h.control.deliveryChain;
     expect(settled).not.toHaveBeenCalled();
     expect(h.control.isProcessing).toBe(true);
-    expect(
-      h.events
-        .filter((e) => e.type === "agent_end")
-        .every((e) => e.deferSettlement),
-    ).toBe(true);
+    expect(h.events.filter((e) => e.type === "agent_end").every((e) => e.deferSettlement)).toBe(
+      true,
+    );
     h.event({ type: "agent_start" });
     h.end("continuation");
     h.settle("final");
@@ -351,9 +338,7 @@ it.each([false, true])(
     h.settle("failed");
     expect(await dispatch.settled).toEqual({
       boundaryDelivered: true,
-      error: new Error(
-        aborted ? "Automatic context compaction was interrupted" : "exhausted",
-      ),
+      error: new Error(aborted ? "Automatic context compaction was interrupted" : "exhausted"),
     });
     expect(h.events.filter((e) => e.settlementOnly)).toEqual([
       expect.objectContaining({
@@ -435,9 +420,7 @@ it.each([undefined, false, true, "false", null, 0])(
     h.settle("A", aborted === undefined ? {} : { aborted });
     const outcome = await dispatch.settled;
     expect(outcome?.boundaryDelivered).toBe(true);
-    expect(outcome?.error instanceof Error).toBe(
-      aborted !== undefined && aborted !== false,
-    );
+    expect(outcome?.error instanceof Error).toBe(aborted !== undefined && aborted !== false);
     expect(h.requestOk).toHaveBeenCalledTimes(1);
   },
 );
@@ -484,24 +467,21 @@ it.each(["bb-first", "bb-last"])(
       }
       unref(): void {}
     }
-    const bbFactory: ExtensionFactory = runInNewContext(
-      `${source}; bbExtension`,
-      {
-        PiRuntime: { VERSION, SessionManager },
-        StringDecoder,
-        process: {
-          env: {
-            BB_PI_BRIDGE_CHANNEL: "settlement",
-            BB_PI_BRIDGE_CHANNEL_TOKEN: "token",
-          },
-        },
-        connect: () => {
-          const socket = new ChannelSocket();
-          setImmediate(() => socket.emit("connect"));
-          return socket;
+    const bbFactory: ExtensionFactory = runInNewContext(`${source}; bbExtension`, {
+      PiRuntime: { VERSION, SessionManager },
+      StringDecoder,
+      process: {
+        env: {
+          BB_PI_BRIDGE_CHANNEL: "settlement",
+          BB_PI_BRIDGE_CHANNEL_TOKEN: "token",
         },
       },
-    );
+      connect: () => {
+        const socket = new ChannelSocket();
+        setImmediate(() => socket.emit("connect"));
+        return socket;
+      },
+    });
     let runtime!: {
       _isAgentRunActive: boolean;
       _handleAgentEvent(event: Record<string, unknown>): Promise<void>;
@@ -529,12 +509,9 @@ it.each(["bb-first", "bb-last"])(
       noPromptTemplates: true,
       noThemes: true,
       agentsFilesOverride: () => ({ agentsFiles: [] }),
-      extensionFactories:
-        order === "bb-first" ? [bbFactory, startB] : [startB, bbFactory],
+      extensionFactories: order === "bb-first" ? [bbFactory, startB] : [startB, bbFactory],
     });
-    let session:
-      | Awaited<ReturnType<typeof createAgentSession>>["session"]
-      | undefined;
+    let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
     try {
       await loader.reload();
       const modelRuntime = await ModelRuntime.create({
@@ -557,9 +534,7 @@ it.each(["bb-first", "bb-last"])(
         wireOrder.push(event.type);
         h.control.handleEvent(event);
       });
-      const message = (
-        stopReason: AssistantMessage["stopReason"],
-      ): AssistantMessage => ({
+      const message = (stopReason: AssistantMessage["stopReason"]): AssistantMessage => ({
         role: "assistant",
         content: [{ type: "text", text: stopReason }],
         api: "openai-completions",
@@ -608,9 +583,7 @@ it.each(["bb-first", "bb-last"])(
         );
         expect(h.onDone).toHaveBeenCalledTimes(1);
         expect(h.kill).toHaveBeenCalledTimes(1);
-        expect(h.events.filter((event) => event.settlementOnly)).toHaveLength(
-          0,
-        );
+        expect(h.events.filter((event) => event.settlementOnly)).toHaveLength(0);
         return;
       }
       expect(h.onDone).not.toHaveBeenCalled();
@@ -621,12 +594,8 @@ it.each(["bb-first", "bb-last"])(
       expect(h.control.isProcessing).toBe(true);
       expect(
         h.events
-          .filter(
-            (event) => event.type === "agent_start" || event.settlementOnly,
-          )
-          .map((event) =>
-            event.settlementOnly ? event.providerCheckpointId : event.type,
-          ),
+          .filter((event) => event.type === "agent_start" || event.settlementOnly)
+          .map((event) => (event.settlementOnly ? event.providerCheckpointId : event.type)),
       ).toEqual(["agent_start", aLeaf, "agent_start"]);
       expect(h.events.filter((event) => event.settlementOnly)).toEqual([
         expect.objectContaining({
@@ -645,9 +614,7 @@ it.each(["bb-first", "bb-last"])(
       expect(h.control.isProcessing).toBe(false);
       expect(h.control.runs.size).toBe(0);
       expect(
-        h.events
-          .filter((event) => event.settlementOnly)
-          .map((event) => event.providerCheckpointId),
+        h.events.filter((event) => event.settlementOnly).map((event) => event.providerCheckpointId),
       ).toEqual([aLeaf, bLeaf]);
       const translator = createPiDeltaTranslator({
         resolveModelContextWindow: () => null,
@@ -660,18 +627,12 @@ it.each(["bb-first", "bb-last"])(
         }),
       );
       expect(
-        deltas
-          .filter((delta) => delta.kind === "turn.boundary")
-          .map((delta) => delta.status),
+        deltas.filter((delta) => delta.kind === "turn.boundary").map((delta) => delta.status),
       ).toEqual(["failed", "completed"]);
       expect(
-        deltas
-          .filter((delta) => delta.kind === "usage")
-          .map((delta) => delta.total.totalTokens),
+        deltas.filter((delta) => delta.kind === "usage").map((delta) => delta.total.totalTokens),
       ).toEqual([5, 10]);
-      expect(deltas.filter((delta) => delta.kind === "turn.open")).toHaveLength(
-        2,
-      );
+      expect(deltas.filter((delta) => delta.kind === "turn.open")).toHaveLength(2);
     } finally {
       session?.dispose();
       rmSync(dir, { recursive: true, force: true });
@@ -703,9 +664,7 @@ it.each(["start", "settlement"])(
       h.leaf("agent-settled-leaf", "late-A", 1);
       await h.control.deliveryChain;
       expect(h.events.some((event) => event.settlementOnly)).toBe(false);
-      await expect(h.session.prompt("B").consumed).rejects.toThrow(
-        "No active Pi session",
-      );
+      await expect(h.session.prompt("B").consumed).rejects.toThrow("No active Pi session");
     } finally {
       vi.useRealTimers();
     }

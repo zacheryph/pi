@@ -1,17 +1,8 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  PI_BRIDGE_SESSION_DIR_ENV,
-  resolvePiSessionFilePath,
-} from "./session-paths.js";
+import { PI_BRIDGE_SESSION_DIR_ENV, resolvePiSessionFilePath } from "./session-paths.js";
 
 describe("resolvePiSessionFilePath", () => {
   let root: string;
@@ -58,21 +49,15 @@ describe("resolvePiSessionFilePath", () => {
     });
 
     expect(readFileSync(sessionFile, "utf8")).toBe("legacy\n");
-    expect(
-      readFileSync(
-        join(home, ".bb", "pi-bridge-sessions", "pi_existing.jsonl"),
-        "utf8",
-      ),
-    ).toBe("legacy\n");
+    expect(readFileSync(join(home, ".bb", "pi-bridge-sessions", "pi_existing.jsonl"), "utf8")).toBe(
+      "legacy\n",
+    );
   });
 
   it("never replaces a session file the bridge data directory already has", () => {
     writeLegacySession("pi_existing", "legacy\n");
     mkdirSync(join(bridgeDataDir, "sessions"), { recursive: true });
-    writeFileSync(
-      join(bridgeDataDir, "sessions", "pi_existing.jsonl"),
-      "current\n",
-    );
+    writeFileSync(join(bridgeDataDir, "sessions", "pi_existing.jsonl"), "current\n");
 
     const sessionFile = resolvePiSessionFilePath({
       env: process.env,
