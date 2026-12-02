@@ -569,6 +569,11 @@ revoke that announces its withdrawal. `listFormConsumers` and
 `hasFormConsumer` answer for the bus now. `onFormCapabilityChanged` reports
 only real changes: `true` when the first consumer arrives, `false` when the
 last withdraws; a second consumer, or one of two leaving, is not reported.
+A host that renders Pi's own dialogs can advertise `singleQuestionDialogs: true`.
+pi-ask then uses those dialogs for one single-select or text question in RPC mode,
+while questionnaires and multi-select questions still use forms. Other consumers
+and the terminal keep their existing routes.
+
 Saved snapshots and fixtures never advertise: nobody can answer them.
 
 ## Saved snapshots

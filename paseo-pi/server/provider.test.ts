@@ -265,6 +265,25 @@ describe("a new session", () => {
     expect(reasoning[0]?.id).toBe(reasoning[1]?.id);
   });
 
+  test("passes the selected profile at startup and rejects unknown options", async () => {
+    const { pi, open, connection, until, ofType } = await connect();
+    await open({ config: config({ providerOptions: { profile: "dig" } }) });
+    expect(pi.recordedLaunches[0]?.env?.PI_MAIN_AGENT).toBe("dig");
+    await connection.send({
+      type: "session.configure",
+      sessionId: "session-1",
+      requestId: "bad-options",
+      changes: { providerOptions: { invented: true } },
+    });
+    const failed = await until(
+      ofType(
+        "request.failed",
+        (event) => "requestId" in event && event.requestId === "bad-options",
+      ),
+    );
+    expect(failed.error.message).toContain("Unknown Personal Pi option: invented");
+  });
+
   test("a turn that ends in Pi's error fails with that error", async () => {
     const { pi, open, prompt, until, ofType } = await connect();
     await open();

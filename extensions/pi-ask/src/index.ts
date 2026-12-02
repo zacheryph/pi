@@ -17,6 +17,7 @@ import {
   hasFormConsumer,
   isFormAnswer,
   isJsonObject,
+  listFormConsumers,
   onFormCapabilityChanged,
   viewRegistry,
   type FormAnswer,
@@ -224,11 +225,15 @@ export default function piAsk(pi: ExtensionAPI): void {
         "No one can answer questions in this session: it has no interactive terminal and no delegating agent. Continue with your best judgment and say what you assumed.",
       );
     if (signal?.aborted) throw new Error("ask was cancelled before the questions were shown.");
+    const nativeSingle =
+      questions.length === 1 &&
+      !questions[0]!.multiSelect &&
+      listFormConsumers(pi.events).some((consumer) => consumer.singleQuestionDialogs);
     const outcome = await (current.mode === "tui"
       ? askInline(toolCallId, questions, signal, ctx)
-      : hasFormConsumer(pi.events)
+      : hasFormConsumer(pi.events) && !nativeSingle
         ? askForm(toolCallId, questions, signal, ctx)
-        : // No consumer can answer a form: Pi's own dialogs, exactly as before forms existed.
+        : // No form consumer, or this host prefers a native single question: use Pi dialogs.
           askWithDialogs(ctx.ui, questions, signal ? { signal } : {}));
     return {
       content: [{ type: "text", text: formatOutcome(outcome) }],

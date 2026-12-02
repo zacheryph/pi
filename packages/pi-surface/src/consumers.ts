@@ -15,6 +15,8 @@ export const FORM_CONSUMERS_VERSION = 1;
 export interface FormConsumerInfo {
   /** Who answers, for logs and diagnostics, e.g. `bb` or `dashboard`. */
   name: string;
+  /** Prefer Pi dialogs for one text or single-select question; questionnaires still use forms. */
+  singleQuestionDialogs?: true;
 }
 
 type ConsumerRequest = {
@@ -36,10 +38,11 @@ function announce(bus: ActionBus): void {
  */
 export function advertiseFormConsumer(bus: ActionBus, info: FormConsumerInfo): () => void {
   if (!isText()(info.name)) throw new Error("A form consumer needs a name.");
-  const { name } = info;
+  const { name, singleQuestionDialogs } = info;
   const off = bus.on(FORM_CONSUMERS_CHANNEL, (data) => {
     const req = data as ConsumerRequest | null | undefined;
-    if (req?.version === FORM_CONSUMERS_VERSION && req.kind === "list") req.add({ name });
+    if (req?.version === FORM_CONSUMERS_VERSION && req.kind === "list")
+      req.add({ name, ...(singleQuestionDialogs ? { singleQuestionDialogs } : {}) });
   });
   announce(bus);
   let revoked = false;

@@ -234,6 +234,16 @@ it("asks pi-ask's questions in Paseo only while a client that answers them watch
       prompts: {
         "Ask in Pi": [[ASK], "Using what you picked."],
         "Ask in Paseo": [[ASK], "Using what you picked."],
+        "Ask one in Paseo": [
+          [
+            tool("ask", {
+              questions: [
+                { question: "Which attempt limit?", options: [{ label: "5" }, { label: "8" }] },
+              ],
+            }),
+          ],
+          "Using what you picked.",
+        ],
         "Ask, then leave": [[ASK], "Using what you picked."],
       },
     }),
@@ -270,7 +280,9 @@ it("asks pi-ask's questions in Paseo only while a client that answers them watch
 
   // A client that answers forms watches the agent: the questionnaire comes to Paseo instead.
   const stop = router.answerForms(AGENT);
-  await vi.waitFor(() => expect(listFormConsumers(bus!)).toEqual([{ name: "paseo" }]));
+  await vi.waitFor(() =>
+    expect(listFormConsumers(bus!)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
+  );
   const turn = pi.prompt("Ask in Paseo");
   await vi.waitFor(() => expect(model<FormModel>("ask.questions")?.questionnaires).toHaveLength(1));
   const questionnaire = model<FormModel>("ask.questions")!.questionnaires[0]!;
@@ -306,6 +318,13 @@ it("asks pi-ask's questions in Paseo only while a client that answers them watch
     error: `Questionnaire "${questionnaire.id}" is no longer open.`,
   });
 
+  // Even with a form consumer, one single-select question uses the native RPC dialog.
+  await pi.prompt("Ask one in Paseo");
+  expect(dialog).toHaveBeenCalledTimes(3);
+  expect(dialog.mock.calls.at(-1)?.[0]).toBe("Which attempt limit?");
+  expect(runsOf(pi, "ask").at(-1)!.text).toContain('Which attempt limit? → "8"');
+  expect(published.size).toBe(1);
+
   // The client leaves while a questionnaire is open: pi-ask takes it off the form and asks
   // through Pi's dialogs, as it does when bb's consumer goes (pi-bb withdraws it the same way).
   const left = pi.prompt("Ask, then leave");
@@ -315,7 +334,7 @@ it("asks pi-ask's questions in Paseo only while a client that answers them watch
   await left;
   expect(listFormConsumers(bus!)).toEqual([]);
   expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
-  expect(dialog).toHaveBeenCalledTimes(4);
+  expect(dialog).toHaveBeenCalledTimes(5);
   await vi.waitFor(() => expect(model("ask.questions")).toBeNull());
   expect(await router.answer(AGENT, open.id, answer)).toMatchObject({ ok: false, code: "failed" });
 

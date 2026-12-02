@@ -281,21 +281,23 @@ function writePiWrapper(paths) {
   // Paseo runs this instead of `pi` (agents.providers.pi.command) for agents,
   // the model list and the version probe. It keeps Paseo's variables
   // (PASEO_AGENT_ID, …) and drops everything else, API keys included.
-  writeFileSync(
-    paths.wrapper,
-    `#!/usr/bin/env bash
+  writeFileSync(paths.wrapper, piWrapperScript(paths, pi));
+  chmodSync(paths.wrapper, 0o755);
+}
+
+/** The isolated Pi launcher; its profile setting also survives a resumed session's launch. */
+export function piWrapperScript(paths, pi) {
+  return `#!/usr/bin/env bash
 keep=()
 while IFS= read -r -d '' kv; do
-  case "$kv" in PASEO_*|PI_PASEO_*|PATH=*|HOME=*|USER=*|LANG=*|LC_ALL=*) keep+=("$kv");; esac
+  case "$kv" in PASEO_*|PI_PASEO_*|PI_MAIN_AGENT=*|PATH=*|HOME=*|USER=*|LANG=*|LC_ALL=*) keep+=("$kv");; esac
 done < <(env -0)
 scenario=$(cat ${JSON.stringify(paths.scenario)} 2>/dev/null)
 exec env -i "\${keep[@]}" \\
   PI_CODING_AGENT_DIR=${JSON.stringify(paths.agent)} TMPDIR=${JSON.stringify(paths.piTmp)} \\
   PI_SCRIPTED_MODEL=1 PI_OFFLINE=1 \\
   ${JSON.stringify(pi)} \${scenario:+-e "$scenario"} "$@"
-`,
-  );
-  chmodSync(paths.wrapper, 0o755);
+`;
 }
 
 function setScenario(paths, file) {

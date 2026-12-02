@@ -41,6 +41,35 @@ const pick = (id: string, option: number) => ({
 });
 
 describe("the ask.questions form", () => {
+  it("uses the host's native single-question dialog without publishing a form", async () => {
+    const h = harness({ mode: "rpc" });
+    await h.start();
+    const revoke = advertiseFormConsumer(h.events, { name: "native", singleQuestionDialogs: true });
+    h.ui.select.mockResolvedValue("Postgres");
+    const result = await h.ask(params);
+    expect(result.details.status).toBe("answered");
+    expect(h.ui.select).toHaveBeenCalledOnce();
+    expect(h.form()).toBeUndefined();
+    revoke();
+  });
+
+  it("keeps a multi-select question on forms despite the native single-question preference", async () => {
+    const h = harness({ mode: "rpc" });
+    await h.start();
+    const revoke = advertiseFormConsumer(h.events, { name: "native", singleQuestionDialogs: true });
+    const abort = new AbortController();
+    const pending = h.ask(
+      { questions: [{ ...params.questions[0], multiSelect: true }] },
+      abort.signal,
+    );
+    await h.until(() => Boolean(h.form()?.questionnaires.length));
+    expect(h.ui.select).not.toHaveBeenCalled();
+    expect(h.ui.input).not.toHaveBeenCalled();
+    abort.abort();
+    await pending;
+    revoke();
+  });
+
   it("is defined from session start to shutdown, empty while nothing waits", async () => {
     const h = harness();
     await h.start();

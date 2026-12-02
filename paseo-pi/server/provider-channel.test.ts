@@ -336,12 +336,16 @@ describe("the session's channel", () => {
     // A client that answers this agent's forms is watching before its Pi connects.
     const stopAnswering = router.answerForms(agent);
     const extension = runExtension(env, bus);
-    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+    await vi.waitFor(() =>
+      expect(listFormConsumers(bus)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
+    );
     // It leaves: forms go back to Pi's dialogs; it returns: they come to Paseo again.
     stopAnswering();
     await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));
     router.answerForms(agent);
-    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+    await vi.waitFor(() =>
+      expect(listFormConsumers(bus)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
+    );
     expect(await router.run(agent, "todo.unblock", { key: "limit", text: "8" })).toEqual({
       ok: true,
       result: { unblocked: "limit" },
@@ -525,6 +529,58 @@ describe("the session's channel", () => {
     expect(
       events.some((event) => event.type === "session.opened" && "parentSessionId" in event),
     ).toBe(false);
+  });
+
+  test("switches profiles through the channel and reports only the profile Pi applied", async () => {
+    const { connection, events, env } = await openSession("/plugin/pi/index.ts");
+    const bus = testBus();
+    const registry = viewRegistry(bus);
+    let current = "assist";
+    registry.define({
+      id: "subagent.summary",
+      kind: "summary",
+      title: "Subagents",
+      model: () => ({ counts: [], profile: { name: current } }),
+    });
+    const actions = actionRegistry(bus);
+    actions.define({
+      id: "subagent.profiles",
+      title: "Profiles",
+      parse: () => undefined,
+      handler: () => ({ profiles: [{ name: "assist" }, { name: "dig" }] }),
+    });
+    const requested = vi.fn();
+    actions.define({
+      id: "subagent.switch",
+      title: "Switch",
+      parse: (args) => args,
+      handler: (args) => {
+        requested(args);
+        return { switching: "dig" };
+      },
+    });
+    runExtension(env, bus);
+    const config = () => events.filter((event) => event.type === "session.config").at(-1)?.config;
+    await vi.waitFor(() =>
+      expect(config()).toMatchObject({
+        providerOptions: { profile: "assist" },
+        controls: [{ key: "profile", type: "select" }],
+      }),
+    );
+    await connection.send({
+      type: "session.configure",
+      sessionId: "session-1",
+      requestId: "profile-1",
+      changes: { providerOptions: { profile: "dig" } },
+    });
+    await vi.waitFor(() =>
+      expect(events).toContainEqual({ type: "request.completed", requestId: "profile-1" }),
+    );
+    expect(requested).toHaveBeenCalledWith({ profile: "dig" });
+    expect(config()?.providerOptions).toEqual({ profile: "assist" });
+    current = "dig";
+    registry.changed("subagent.summary");
+    await vi.waitFor(() => expect(config()?.providerOptions).toEqual({ profile: "dig" }));
   });
 
   test("starts Pi without a channel when there is no internal extension", async () => {

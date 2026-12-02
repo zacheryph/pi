@@ -13,6 +13,7 @@ import type {
   ProviderCommand,
   ProviderEvent,
   ProviderMetric,
+  ProviderOptionControl,
   ProviderPermissionRequest,
   ProviderTimelineItem,
 } from "@getpaseo/plugin/server/provider";
@@ -46,6 +47,8 @@ export class SessionEventMapper {
   private currentTurnId: string | null = null;
   private readonly config: SessionConfigState;
   private models: ProviderModel[] = [];
+  private profileControls: readonly ProviderOptionControl[] = [];
+  private profile: string | null = null;
   // `session.metrics` replaces the whole list: Pi's usage metrics, then the bundle's counts.
   private usageMetrics: readonly ProviderMetric[] = [];
   private countMetrics: readonly ProviderMetric[] = [];
@@ -69,6 +72,13 @@ export class SessionEventMapper {
     this.config.thinkingOption = config.thinkingOption;
   }
 
+  /** The profile choices and actual running profile, as reported by Pi. */
+  setProfiles(controls: readonly ProviderOptionControl[], profile: string | null): ProviderEvent {
+    this.profileControls = controls;
+    this.profile = profile;
+    return this.configEvent();
+  }
+
   /**
    * The `session.config` event for the session's model and thinking option, with Pi's models
    * and the thinking options of the current one. Pi has no modes.
@@ -84,6 +94,8 @@ export class SessionEventMapper {
         models: this.models,
         modes: [],
         thinkingOptions: current?.thinkingOptions ?? [],
+        controls: this.profileControls,
+        providerOptions: { profile: this.profile },
       },
     };
   }

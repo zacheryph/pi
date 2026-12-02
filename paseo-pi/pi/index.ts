@@ -219,7 +219,10 @@ export default function personalPiChannel(
           revokeForms = undefined;
         } else if (!revokeForms) {
           try {
-            revokeForms = advertiseFormConsumer(bus, { name: FORM_CONSUMER });
+            revokeForms = advertiseFormConsumer(bus, {
+              name: FORM_CONSUMER,
+              singleQuestionDialogs: true,
+            });
           } catch (error) {
             warn(`Personal Pi: could not offer to answer the session's forms: ${String(error)}`);
           }

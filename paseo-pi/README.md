@@ -12,6 +12,17 @@ Provider id `personal-pi`, plugin id `personal-pi`, package
 one of the bundle's npm workspaces. Provenance and the exact upstream commit are
 in [CHANGELOG.md](CHANGELOG.md#initial-import).
 
+The composer's **Profile** selector lists the profiles this Pi session can run.
+Selecting one compacts and switches through Pi's `subagent.switch` action; the
+selected value changes when Pi reports that profile applied. A profile can also
+be supplied as the provider's `profile` option for a new agent. Existing sessions
+restore their saved profile. A switch during a turn is refused.
+
+A single pi-ask question uses Paseo's native question prompt, even while an
+Attention client is connected. Questionnaires and multi-select questions stay
+on the Attention screen. Pi session names currently remain separate from
+Paseo agent names: Paseo 0.18.2 does not expose rename to plugins.
+
 ## At a glance
 
 - **What you see:** a Personal Pi provider with an outlined Pi icon in Paseo's

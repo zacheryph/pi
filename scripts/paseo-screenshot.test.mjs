@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import {
   DEFAULT_PORT,
   daemonConfig,
   parseHarnessArgs,
   patchIdlePeriod,
+  piWrapperScript,
 } from "../.agents/skills/paseo-screenshot/scripts/paseo-harness.mjs";
 import {
   agentPath,
@@ -98,4 +102,34 @@ void test("paseo-shot opens an agent by its route and validates its options", ()
   assert.throws(() => parseShotArgs(["--theme", "blue", "--measure"], env), /dark or light/);
   assert.throws(() => parseShotArgs(["--agent", "a", "--path", "/", "--measure"], env), /not both/);
   assert.ok(parseShotArgs(["--measure"], {}).work.endsWith("pi-paseo-harness"));
+});
+
+void test("the isolated Pi launcher keeps a selected profile and resume arguments, but drops keys", () => {
+  const work = mkdtempSync(join(tmpdir(), "paseo-wrapper-"));
+  try {
+    const wrapper = join(work, "pi-scripted");
+    writeFileSync(
+      wrapper,
+      piWrapperScript(
+        {
+          scenario: join(work, "scenario"),
+          agent: join(work, "agent"),
+          piTmp: join(work, "tmp"),
+        },
+        process.execPath,
+      ),
+    );
+    const report =
+      "process.stdout.write(JSON.stringify({ profile: process.env.PI_MAIN_AGENT, key: process.env.TEST_API_KEY, args: process.argv.slice(1) }))";
+    for (const args of [[], ["--session", join(work, "saved.jsonl")]]) {
+      const result = spawnSync("bash", [wrapper, "-e", report, "--", ...args], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, PI_MAIN_AGENT: "dig", TEST_API_KEY: "never-forward" },
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), { profile: "dig", args });
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });

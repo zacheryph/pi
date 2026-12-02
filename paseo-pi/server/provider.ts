@@ -40,6 +40,7 @@ import { channelViews, createViewStore, type ViewStore } from "./views.js";
 import { createActionRouter, type ActionRouter } from "./actions.js";
 import { createAttentionFiles, type AttentionFiles } from "./attention-files.js";
 import { owedIn } from "../shared/attention.js";
+import { readProfileOptions, watchProfiles } from "./profiles.js";
 import { createStopGate, type StopGate } from "./stop-gate.js";
 import { createSubsessions, type Subsessions } from "./subsessions.js";
 import type { ChannelSubagent } from "../shared/channel-protocol.js";
@@ -156,6 +157,7 @@ interface OpenSession {
    * while it replays its history when it reopens.
    */
   subsessions: Subsessions | null;
+  stopProfiles: () => void;
 }
 
 function createConnection(input: {
@@ -277,7 +279,11 @@ function createConnection(input: {
   async function openSession(request: Extract<ProviderInput, { type: "session.open" }>) {
     const { sessionId, config } = request;
     const data = request.persistence ? readPersistence(request.persistence) : null;
-    const channelEnv = openChannel(sessionId, config.env.PASEO_AGENT_ID || null);
+    const initialProfile = readProfileOptions({ ...config.settings, ...config.providerOptions });
+    const channelEnv = {
+      ...openChannel(sessionId, config.env.PASEO_AGENT_ID || null),
+      ...(initialProfile ? { PI_MAIN_AGENT: initialProfile } : {}),
+    };
     const session = data
       ? await client.resumeSession(
           persistenceHandle(data),
@@ -317,6 +323,7 @@ function createConnection(input: {
         persistence,
         stopDisplays: () => undefined,
         subsessions: null,
+        stopProfiles: () => undefined,
       };
       sessions.set(sessionId, open);
       emit({
@@ -343,6 +350,14 @@ function createConnection(input: {
       emit({ type: "session.ready", requestId: request.requestId, sessionId });
       showDisplays(sessionId, open);
       showSubsessions(sessionId, open, config.cwd);
+      open.stopProfiles = watchProfiles({
+        sessionId,
+        views,
+        actions,
+        changed: (controls, profile) => {
+          if (sessions.get(sessionId) === open) emit(open.mapper.setProfiles(controls, profile));
+        },
+      });
     } catch (error) {
       // A session that cannot finish opening stops its Pi; Paseo gets `request.failed`.
       unsubscribe?.();
@@ -503,8 +518,12 @@ function createConnection(input: {
     const open = requireSession(request.sessionId);
     const { model, mode, thinkingOption, providerOptions, settings } = request.changes;
     if (mode) throw new Error("Pi has no modes");
-    if (Object.keys({ ...providerOptions, ...settings }).length > 0) {
-      throw new Error("Personal Pi has no provider options");
+    const profile = readProfileOptions({ ...settings, ...providerOptions });
+    if (profile !== undefined) {
+      const outcome = await actions.run({ sessionId: request.sessionId }, "subagent.switch", {
+        profile,
+      });
+      if (!outcome.ok) throw new Error(outcome.error);
     }
     if (model !== undefined) await open.session.setModel(model);
     if (thinkingOption !== undefined) await open.session.setThinkingOption(thinkingOption);
@@ -524,6 +543,7 @@ function createConnection(input: {
     open.stopDisplays();
     // Paseo closes the children with their parent: only stop following their files.
     open.subsessions?.close();
+    open.stopProfiles();
     // The channel this session had: an open for the same id may start while Pi stops.
     const channel = channels.get(sessionId);
     const agentId = agentOf.get(sessionId);
