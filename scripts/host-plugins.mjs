@@ -6,14 +6,19 @@
  * boundary holds it to `reaches`, the repository packages its source may import
  * (by package name, from `packages/`).
  *
+ * An `inert` plugin is imported source that is not a package yet: it has no
+ * `package.json`, so nothing installs, type-checks, tests or boundary-checks it
+ * until its integration gives it one and drops the flag.
+ *
  * @typedef {"bb" | "paseo"} PluginHost
- * @typedef {{ dir: string, host: PluginHost, reaches: string[] }} HostPlugin
+ * @typedef {{ dir: string, host: PluginHost, reaches: string[], inert?: boolean }} HostPlugin
  * @type {readonly HostPlugin[]}
  */
 export const HOST_PLUGINS = Object.freeze([
   { dir: "bb-plugin", host: "bb", reaches: ["pi-surface"] },
   { dir: "bb-ideas", host: "bb", reaches: [] },
   { dir: "bb-personal-pi", host: "bb", reaches: [] },
+  { dir: "paseo-pi", host: "paseo", reaches: [], inert: true },
 ]);
 
 /**
@@ -23,3 +28,10 @@ export const HOST_PLUGINS = Object.freeze([
  */
 export const pluginsFor = (host, plugins = HOST_PLUGINS) =>
   plugins.filter((plugin) => plugin.host === host);
+
+/**
+ * The plugins that are packages, in registry order: every one but the inert ones.
+ * @param {readonly HostPlugin[]} [plugins]
+ */
+export const packagedPlugins = (plugins = HOST_PLUGINS) =>
+  plugins.filter((plugin) => !plugin.inert);

@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HOST_PLUGINS } from "./host-plugins.mjs";
+import { HOST_PLUGINS, packagedPlugins } from "./host-plugins.mjs";
 import { isDocumentation, selectExtensions } from "./select-test-extensions.mjs";
 import { testCommands } from "./test-workspaces.mjs";
 import { readWorkspaces, repositoryRoot } from "./workspaces.mjs";
@@ -37,7 +37,8 @@ export function parseArgs(argv) {
  * repository root: `check` and the script tests always, the subjects of the
  * branch's commits since `base` when there is one, then the selected
  * workspaces' tests, `verify:bundle` whenever any workspace is selected, and
- * each host plugin's own type check and tests when it or a package it reaches changed.
+ * each host plugin's own type check and tests when it or a package it reaches changed
+ * (none for an inert one, which has no package yet).
  *
  * @param {{ workspaces: ReturnType<typeof readWorkspaces>, changed: string[], all?: boolean, base?: string, root?: string, plugins?: readonly import("./host-plugins.mjs").HostPlugin[] }} input
  * @returns {Array<{ label: string, cwd: string, command: { npm: string[] } | { node: string[] }, plugin?: string }>}
@@ -87,7 +88,7 @@ export function precommitPlan({
       command: { npm: ["run", "verify:bundle"] },
     });
   }
-  for (const plugin of plugins) {
+  for (const plugin of packagedPlugins(plugins)) {
     const inputs = pluginInputs(plugin);
     const touched = changed.some(
       (path) => !isDocumentation(path) && inputs.some((prefix) => path.startsWith(prefix)),

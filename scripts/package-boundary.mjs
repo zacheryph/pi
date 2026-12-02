@@ -7,7 +7,7 @@
 // pi-surface's portable models), and the dashboard's standalone hub only pi-surface.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { HOST_PLUGINS } from "./host-plugins.mjs";
+import { HOST_PLUGINS, packagedPlugins } from "./host-plugins.mjs";
 
 const SOURCE = /\.(?:[cm]?[jt]s|tsx)$/;
 const MANIFEST_DEPENDENCIES = [
@@ -263,7 +263,8 @@ export function clientProblems(root, client) {
 
 /**
  * This repository's clients outside Pi. Each host plugin builds only against the
- * packages it declares it reaches (bb-plugin: pi-surface's models); the dashboard
+ * packages it declares it reaches (bb-plugin: pi-surface's models), except an inert
+ * one, whose imported source still names files of its upstream; the dashboard
  * hub runs under plain Node, so it reaches only its own hub and protocol modules,
  * pi-surface and Node's built-ins.
  * @param {string} root
@@ -273,7 +274,7 @@ export function repositoryClients(root, plugins = HOST_PLUGINS) {
   const surface = join(root, "packages", "pi-surface", "src");
   const dashboard = join(root, "extensions", "pi-dashboard", "src");
   return [
-    ...plugins.map(({ dir, reaches }) => {
+    ...packagedPlugins(plugins).map(({ dir, reaches }) => {
       const plugin = join(root, dir);
       return {
         name: dir,

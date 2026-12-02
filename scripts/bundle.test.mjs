@@ -83,12 +83,13 @@ void test("deps installs the root workspaces and bb-plugin from its lockfile, an
   ]);
 });
 
-void test("deps cover every host plugin and bb setup every bb plugin, each installed after its dependencies", () => {
+void test("deps cover every packaged host plugin and bb setup every bb plugin, each installed after its dependencies", () => {
   const root = join(tmpdir(), "pi-deps");
   const plugins = [
     { dir: "bb-plugin", host: "bb", reaches: ["pi-surface"] },
     { dir: "paseo-other", host: "paseo", reaches: [] },
     { dir: "bb-other", host: "bb", reaches: [] },
+    { dir: "paseo-inert", host: "paseo", reaches: [], inert: true },
   ];
   const ci = (dir) => ({ file: "npm", args: ["ci", "--include=dev"], cwd: join(root, dir) });
   const install = (dir) => ({

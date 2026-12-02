@@ -247,4 +247,9 @@ void test("each host plugin reaches only the packages it lists", (t) => {
     "bb-other/package.json: dependencies names pi-surface, not no repository package",
     "bb-other reaches packages/pi-surface/src/model.ts",
   ]);
+  const inert = [...plugins, { dir: "paseo-inert", host: "paseo", reaches: [], inert: true }];
+  const imported = fixture(t, {
+    "paseo-inert/agent.ts": 'import { run } from "../provider-runner.js";\n',
+  });
+  assert.deepEqual(boundaryProblems(imported, inert), []);
 });

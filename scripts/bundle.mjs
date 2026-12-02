@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HOST_PLUGINS, pluginsFor } from "./host-plugins.mjs";
+import { HOST_PLUGINS, packagedPlugins, pluginsFor } from "./host-plugins.mjs";
 import {
   dependencyInputs,
   installedDependencies,
@@ -48,9 +48,15 @@ const bbInstall = (root, plugin) => ({
   cwd: root,
 });
 
-/** Every dependency in the repository: the root workspaces and each host plugin, which are not ones. */
+/**
+ * Every dependency in the repository: the root workspaces and each host plugin, which are
+ * not ones. An inert plugin has no package to install.
+ */
 export function dependencyCommands(root = repositoryRoot, plugins = HOST_PLUGINS) {
-  return [rootDependencies(root), ...plugins.map((plugin) => pluginDependencies(root, plugin))];
+  return [
+    rootDependencies(root),
+    ...packagedPlugins(plugins).map((plugin) => pluginDependencies(root, plugin)),
+  ];
 }
 
 export function installCommands(
@@ -110,7 +116,7 @@ function setupDependencies(root, state, workspaceDirs, report) {
   }
 
   const rootChanged = installIfNeeded(rootDependencies(root), workspaceDirs);
-  for (const plugin of HOST_PLUGINS) {
+  for (const plugin of packagedPlugins()) {
     installIfNeeded(pluginDependencies(root, plugin), reachedPackages(plugin));
   }
   return rootChanged;

@@ -78,6 +78,7 @@ void test("each host plugin runs its own checks for its files and the packages i
   const plugins = [
     { dir: "bb-plugin", host: "bb", reaches: ["pi-surface"] },
     { dir: "bb-other", host: "bb", reaches: [] },
+    { dir: "paseo-inert", host: "paseo", reaches: [], inert: true },
   ];
   const plan = (changed, all = false) =>
     precommitPlan({ workspaces, changed, all, plugins }).filter((step) => step.plugin);
@@ -95,6 +96,7 @@ void test("each host plugin runs its own checks for its files and the packages i
     plan([], true).map((step) => step.plugin),
     ["bb-plugin", "bb-plugin", "bb-other", "bb-other"],
   );
+  assert.deepEqual(plan(["paseo-inert/agent.ts"]), []);
 });
 
 void test("workspace documentation runs only the repository checks", () => {
