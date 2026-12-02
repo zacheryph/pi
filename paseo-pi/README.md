@@ -32,18 +32,22 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
 - **What runs:** `pi --mode rpc --extension <plugin>/pi/index.ts` on the
   daemon's host, from `PATH`, or the command in
   `agents.providers.personal-pi.command` of Paseo's `config.json`. Paseo
-  compiles the plugin itself: it has no build step and no runtime
-  dependencies beyond what Paseo supplies (`@getpaseo/plugin`, zod). Pi loads
-  `pi/index.ts` from this checkout, so install the plugin from its directory:
-  it imports [pi-surface](../packages/pi-surface/README.md), the one
-  repository package the plugin reaches, from the checkout's `node_modules`.
+  compiles the plugin's server bundle (`index.server.ts`, `server/`,
+  `shared/`) itself: it has no build step and no runtime dependencies beyond
+  what Paseo supplies (`@getpaseo/plugin`, zod). The Pi extension is another
+  matter: Pi loads `pi/index.ts` from this checkout, so install the plugin from
+  its directory. The extension imports
+  [pi-surface](../packages/pi-surface/README.md), the one repository package
+  the plugin reaches, from the checkout's `node_modules`.
 - **What a client calls:** plugin RPC `views.list` and the subscription
   `views.watch` give every Personal Pi session's pi-surface views (todos,
   subagents, stash, Git, attention, open questions, counts), live;
   `actions.run` runs an action in a session's Pi, such as dismissing or
   replying to an attention item, and `forms.answer` answers or declines one of
   its open questionnaires. See [Views](#views) and
-  [Actions and forms](#actions-and-forms) below.
+  [Actions and forms](#actions-and-forms) below. The views live in the plugin's
+  process, so a plugin reload ends every `views.watch` subscription with it:
+  a client subscribes again once the plugin is back.
 
 **A plugin reload stops every Personal Pi session.** Reinstalling, updating or
 reloading the plugin (`paseo plugin reload personal-pi`) ends its process, and

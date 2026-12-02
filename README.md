@@ -115,7 +115,8 @@ Extensions describe what they show as plain JSON **views**
 ([pi-surface](packages/pi-surface/README.md)). In the terminal
 [pi-ui](packages/pi-ui/README.md) draws them; the same views are published on
 the session's event bus, where the dashboard and the bb plugin collect and draw
-them, calling actions by name. Anything a session
+them, and [Personal Pi for Paseo](paseo-pi/README.md) sends them to Paseo's
+clients one view at a time; each calls actions by name. Anything a session
 waits on (a job, a subagent, a question for the parent, a watched pull request)
 is an item in its **work host** ([pi-work](packages/pi-work/README.md)), which
 wakes the session when the result arrives.
@@ -147,6 +148,7 @@ flowchart LR
   surface --> attention["pi-attention<br/>status hint, /attention"]
   surface --> dashboard["pi-dashboard<br/>browser"]
   surface --> bb["pi-bb → bb-plugin<br/>bb"]
+  surface --> paseo["paseo-pi<br/>Paseo (Personal Pi)"]
 ```
 
 Subagents are full Pi sessions in the same process, so the extensions also
@@ -183,9 +185,13 @@ flowchart LR
 
 ### Who imports what
 
-Every extension imports [pi-foundations](packages/pi-foundations/README.md);
-pi-git and pi-todo also share its task-links module (`#foundations/task-links`),
-one to announce links and the other to show them. Beyond that:
+Every extension in the bundle imports
+[pi-foundations](packages/pi-foundations/README.md); pi-git and pi-todo also
+share its task-links module (`#foundations/task-links`), one to announce links
+and the other to show them. Beyond that, each imports these packages. The last
+row is not a bundle extension: it is the Pi extension Personal Pi for Paseo
+starts Pi with (`paseo-pi/pi/`), which imports pi-surface and nothing else, not
+even pi-foundations.
 
 | Extension          | pi-surface | pi-ui | pi-work | pi-session-state | pi-session-tree |
 | ------------------ | :--------: | :---: | :-----: | :--------------: | :-------------: |
