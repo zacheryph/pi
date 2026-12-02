@@ -70,6 +70,7 @@ import {
   switchAction,
   type SwitchCommandDeps,
 } from "#src/handlers/switch-command";
+import { stopAction } from "#src/handlers/stop-action";
 import { SUBAGENT_RECORD_ENTRY } from "#src/persisted-record";
 import { SubagentRuntime } from "#src/runtime";
 import { readBranchRecords } from "#src/roster";
@@ -483,12 +484,14 @@ export default function (pi: ExtensionAPI) {
     activate: activateProfile(pi, agentModels, mainProfile),
     show: (c, text, level) => output.show(c, text, level),
   };
-  // The same switch for hosts that do not list slash commands (bb's composer runs these).
+  // The same switch for hosts that do not list slash commands (bb's composer runs these), and a
+  // stop for hosts that draw a subagent's Stop themselves (Paseo's Pi panel).
   const actions = actionRegistry(pi.events);
   pi.on("session_start", (_event, ctx) => {
     actions.dispose();
     actions.define(profilesAction(() => ctx, switchDeps));
     actions.define(switchAction(() => ctx, switchDeps));
+    actions.define(stopAction(manager));
   });
   pi.on("session_shutdown", () => actions.dispose());
 

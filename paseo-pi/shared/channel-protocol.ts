@@ -139,6 +139,62 @@ export interface FormsMessage {
   answer: boolean;
 }
 
+/**
+ * How a subagent stands, from pi-subagent's records: queued or running, waiting on open work,
+ * or idle after a run that ended this way.
+ */
+export type SubagentState =
+  | "queued"
+  | "running"
+  | "waiting"
+  | "completed"
+  | "failed"
+  | "stopped"
+  | "interrupted";
+
+export const SUBAGENT_STATES: readonly SubagentState[] = [
+  "queued",
+  "running",
+  "waiting",
+  "completed",
+  "failed",
+  "stopped",
+  "interrupted",
+];
+
+/** The most subagents one `subagents` message lists: the newest ones. */
+export const MAX_CHANNEL_SUBAGENTS = 100;
+/** The longest title or error a subagent entry carries, in UTF-16 units. */
+export const MAX_SUBAGENT_TEXT_LENGTH = 500;
+
+/** One subagent the session started, as `subagents` lists it. */
+export interface ChannelSubagent {
+  /** pi-subagent's record id: the same across the agent's runs and the session's restarts. */
+  id: string;
+  /** Its profile (`Explore`, `general-purpose`). */
+  agentType: string;
+  /** What it was asked to do, in the spawn's words (its `description`). */
+  title: string;
+  state: SubagentState;
+  /** The parent's `subagent_start` call that spawned it, once known. */
+  toolCallId?: string;
+  /** Its own Pi session file (JSONL), once its session exists. */
+  file?: string;
+  cwd?: string;
+  /** Why its last run failed. */
+  error?: string;
+}
+
+/**
+ * Extension → provider: every subagent the session's branch started, oldest first, whenever any
+ * of them changed, and once on connect. It replaces the provider's list. Added
+ * after version 1: a provider that does not know it ignores it, as it ignores any unknown line.
+ */
+export interface SubagentsMessage {
+  type: "subagents";
+  agents: ChannelSubagent[];
+}
+
 /** Extension → provider, the last line: Pi is ending this session. */
 export interface CloseMessage {
   type: "close";
@@ -157,6 +213,7 @@ export type ExtensionMessage =
   | ViewMessage
   | ViewsMessage
   | ActionResultMessage
+  | SubagentsMessage
   | CloseMessage;
 
 /** What the provider sends. */
@@ -175,6 +232,17 @@ type Fields = Record<string, unknown>;
 const isRecord = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+const isOptionalText = (value: unknown) => value === undefined || typeof value === "string";
+const isSubagent = (value: unknown): value is ChannelSubagent =>
+  isRecord(value) &&
+  isText(value.id) &&
+  typeof value.agentType === "string" &&
+  typeof value.title === "string" &&
+  SUBAGENT_STATES.includes(value.state as SubagentState) &&
+  isOptionalText(value.toolCallId) &&
+  isOptionalText(value.file) &&
+  isOptionalText(value.cwd) &&
+  isOptionalText(value.error);
 const isView = (value: unknown): value is ChannelView =>
   isRecord(value) &&
   isText(value.id) &&
@@ -219,6 +287,12 @@ export function parseExtensionMessage(line: string): ExtensionMessage | undefine
     case "action.result":
       return isText(m.requestId) && (m.ok === true || (m.ok === false && isText(m.error)))
         ? (m as unknown as ActionResultMessage)
+        : undefined;
+    case "subagents":
+      return Array.isArray(m.agents) &&
+        m.agents.length <= MAX_CHANNEL_SUBAGENTS &&
+        m.agents.every(isSubagent)
+        ? (m as unknown as SubagentsMessage)
         : undefined;
     case "close":
       return END_REASONS.includes(m.reason as string) &&

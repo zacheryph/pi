@@ -89,17 +89,8 @@ export function readPiTranscript(contents: string): PiTranscript {
   const branch = legacy ? records : activeBranch(records);
   const result: PiTranscript = { messages: [], userEntries: [] };
   for (const entry of branch) {
-    if (entry.type !== "message" && entry.type !== "custom_message") continue;
-    const parsed = message.parse(
-      entry.type === "custom_message" ? { ...entry, role: "custom" } : entry.message,
-    );
-    // These native context messages had no display mapping in get_messages replay.
-    if (
-      parsed.role === "system" ||
-      parsed.role === "branchSummary" ||
-      parsed.role === "compactionSummary"
-    )
-      continue;
+    const parsed = entryMessage(entry);
+    if (!parsed) continue;
     result.messages.push(parsed);
     if (parsed.role === "user" && entry.id)
       result.userEntries.push({
@@ -108,6 +99,27 @@ export function readPiTranscript(contents: string): PiTranscript {
       });
   }
   return result;
+}
+
+/**
+ * The message one transcript entry holds, as history shows it, or null for an entry that shows
+ * nothing (the header, a model change, a compaction, a context message). Throws on a message
+ * entry it cannot read.
+ */
+export function entryMessage(entry: unknown): PiAgentMessage | null {
+  const row = record.parse(entry);
+  if (row.type !== "message" && row.type !== "custom_message") return null;
+  const parsed = message.parse(
+    row.type === "custom_message" ? { ...row, role: "custom" } : row.message,
+  );
+  // These native context messages had no display mapping in get_messages replay.
+  if (
+    parsed.role === "system" ||
+    parsed.role === "branchSummary" ||
+    parsed.role === "compactionSummary"
+  )
+    return null;
+  return parsed as PiAgentMessage;
 }
 
 function activeBranch(records: z.infer<typeof record>[]): z.infer<typeof record>[] {

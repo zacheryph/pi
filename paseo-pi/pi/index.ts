@@ -6,6 +6,7 @@
  * session lasts: `hello` on `session_start`, `close` on `session_shutdown`.
  * Once the provider has answered, it sends the session's pi-surface views over
  * it, every view at once and then each changed view on its own (`views.ts`),
+ * sends the subagents it started, for Paseo's subsessions (`subagents.ts`),
  * runs the actions and form answers the provider sends (`actions.ts`), and,
  * while the provider says a Paseo client that answers forms is watching
  * (`forms`), advertises itself as the session's form consumer `paseo`, so
@@ -38,6 +39,7 @@ import {
   type SessionStartReason,
 } from "../shared/channel-protocol.js";
 import { FORM_CONSUMER, serveRequests, type RequestServer } from "./actions.js";
+import { sendSubagents, type SubagentSender } from "./subagents.js";
 import { sendViews, type ViewSender, type ViewTimers } from "./views.js";
 
 /** What this extension needs of a session's context: the part of Pi's `ExtensionContext` it reads. */
@@ -47,6 +49,8 @@ export interface ChannelSessionContext {
     getSessionId(): string;
     getSessionFile(): string | undefined;
     getCwd(): string;
+    /** The session's branch, where pi-subagent records its agents (`subagents.ts`). */
+    getBranch?(): readonly unknown[];
   };
 }
 
@@ -165,6 +169,7 @@ export default function personalPiChannel(
     // This connection's own: a later connection's views never stop with this one.
     let ended = false;
     let views: ViewSender | undefined;
+    let subagents: SubagentSender | undefined;
     let requests: RequestServer | undefined;
     let revokeForms: (() => void) | undefined;
     link = openLink({
@@ -185,6 +190,21 @@ export default function personalPiChannel(
           warn(`Personal Pi: could not read the session's views: ${String(error)}`);
         }
         requests = serveRequests({ bus, send });
+        const sessionManager = ctx.sessionManager;
+        try {
+          subagents = sendSubagents({
+            bus,
+            send,
+            sessionId: sessionManager.getSessionId(),
+            branch: () => sessionManager.getBranch?.() ?? [],
+            ...(dependencies.viewDelayMs === undefined
+              ? {}
+              : { delayMs: dependencies.viewDelayMs }),
+            ...(dependencies.viewTimers ? { timers: dependencies.viewTimers } : {}),
+          });
+        } catch (error) {
+          warn(`Personal Pi: could not read the session's subagents: ${String(error)}`);
+        }
       },
       onRequest: (message) => {
         if (ended) return;
@@ -209,6 +229,7 @@ export default function personalPiChannel(
         if (ended) return;
         ended = true;
         views?.dispose();
+        subagents?.dispose();
         requests?.dispose();
         revokeForms?.();
         revokeForms = undefined;

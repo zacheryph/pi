@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setImmediate as nextTick } from "node:timers/promises";
@@ -47,16 +47,23 @@ async function sendOpen(
   extensionPath: string | null,
   views?: ViewStore,
   actions?: ActionRouter,
-  more: { attention?: AttentionFiles; stopGate?: StopGate } = {},
+  more: {
+    attention?: AttentionFiles;
+    stopGate?: StopGate;
+    subagentListWaitMs?: number;
+    /** Reopen Pi's saved session, replaying its history. */
+    reopen?: boolean;
+  } = {},
 ) {
   const { logger, lines } = recordingLogger();
+  const { reopen, ...options } = more;
   const provider = createPersonalPiProvider({
     runtime,
     logger,
     extensionPath,
     ...(views ? { views } : {}),
     ...(actions ? { actions } : {}),
-    ...more,
+    ...options,
   });
   const connection = await provider.connect({ versions: [1], capabilities: PROVIDER_CAPABILITIES });
   onTestFinished(() => connection.close());
@@ -73,7 +80,15 @@ async function sendOpen(
       settings: {},
       persist: true,
     },
-    history: "skip",
+    ...(reopen
+      ? {
+          history: "replay" as const,
+          persistence: {
+            version: 1,
+            data: { sessionId: "pi-session-1", sessionFile: "/tmp/pi-session", cwd: "/work" },
+          },
+        }
+      : { history: "skip" as const }),
   });
   const until = async (type: ProviderEvent["type"]) => {
     for (let i = 0; i < 200 && !events.some((event) => event.type === type); i += 1) {
@@ -103,7 +118,11 @@ function socketOf(env: Record<string, string> | undefined): string {
 }
 
 /** The internal extension as Pi would run it for the session Paseo started, in RPC mode. */
-function runExtension(env: Record<string, string | undefined>, bus = testBus()) {
+function runExtension(
+  env: Record<string, string | undefined>,
+  bus = testBus(),
+  branch: unknown[] = [],
+) {
   let start: ((event: { reason: "startup" }, ctx: ChannelSessionContext) => void) | undefined;
   let shutdown: ((event: { reason: "quit" }) => void) | undefined;
   const pi = {
@@ -122,6 +141,7 @@ function runExtension(env: Record<string, string | undefined>, bus = testBus()) 
         getSessionId: () => "pi-session-1",
         getSessionFile: () => "/tmp/pi-session",
         getCwd: () => "/work",
+        getBranch: () => branch,
       },
     },
   );
@@ -367,6 +387,144 @@ describe("the session's channel", () => {
       }),
     );
     expect(calls).toHaveLength(3);
+  });
+
+  /** A subagent's session file: its task and its answer. */
+  async function subagentFile() {
+    const dir = await mkdtemp(path.join(tmpdir(), "paseo-subagent-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "child.jsonl");
+    const lines = [
+      { type: "session", version: 3, id: "child", timestamp: "t", cwd: "/work" },
+      {
+        type: "message",
+        id: "m1",
+        parentId: null,
+        timestamp: "t",
+        message: { role: "user", content: [{ type: "text", text: "Find every retry" }] },
+      },
+      {
+        type: "message",
+        id: "m2",
+        parentId: "m1",
+        timestamp: "t",
+        message: { role: "assistant", content: [{ type: "text", text: "Two call sites." }] },
+      },
+    ];
+    await writeFile(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    return file;
+  }
+  /** pi-subagent's record of subagent a1, as it appends one on the parent's branch. */
+  const record = (status: string, outcome?: string, outputFile?: string) => ({
+    type: "custom",
+    customType: "subagent:record",
+    data: {
+      version: 2,
+      id: "a1",
+      type: "Explore",
+      description: "Find every retry call site",
+      status,
+      outcome,
+      outputFile,
+    },
+  });
+  /** The result of the `subagent_start` call that spawned a1. */
+  const spawned = {
+    type: "message",
+    message: {
+      role: "toolResult",
+      toolName: "subagent_start",
+      toolCallId: "call-spawn",
+      content: [],
+      details: { agentId: "a1" },
+    },
+  };
+  const CHILD = "subagent:agent-1:a1";
+  const ofChild = (events: ProviderEvent[]) =>
+    events.filter((event) => "sessionId" in event && event.sessionId === CHILD);
+
+  test("opens each subagent as a child of the session, with its own timeline, and closes it when it is done", async () => {
+    const file = await subagentFile();
+    const { events, env } = await openSession("/plugin/pi/index.ts");
+    const bus = testBus();
+    // pi-subagent's records, in its order: queued with no session, then its session file.
+    const branch: unknown[] = [record("queued")];
+    runExtension(env, bus, branch);
+    // The spawn's result names the call (the bus names it too, once the extension listens).
+    branch.push(spawned);
+    branch.push(record("running", undefined, file));
+    bus.emit("subagent:started", { id: "a1" });
+    await vi.waitFor(() =>
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "session.opened",
+          sessionId: CHILD,
+          parentSessionId: "session-1",
+          toolCallId: "call-spawn",
+          restoration: "parent",
+          title: "Find every retry call site",
+          description: "Explore",
+        }),
+      ),
+    );
+    const child = () => ofChild(events);
+    await vi.waitFor(() =>
+      expect(child().map((event) => event.type)).toEqual([
+        "session.opened",
+        "session.turn",
+        "timeline.item",
+        "timeline.item",
+      ]),
+    );
+
+    branch.push(record("idle", "completed", file));
+    bus.emit("subagent:completed", { id: "a1" });
+    await vi.waitFor(() => expect(child().at(-1)?.type).toBe("session.closed"));
+    expect(child().at(-2)).toMatchObject({ type: "session.turn", state: "completed" });
+  });
+
+  test("replays a reopened session's subagents with its history, before it is ready, once", async () => {
+    const file = await subagentFile();
+    const pi = new FakePi();
+    const { events, until } = await sendOpen(pi, "/plugin/pi/index.ts", undefined, undefined, {
+      reopen: true,
+      subagentListWaitMs: 5_000,
+    });
+    // The extension connects while Pi resumes; the session waits for its list.
+    await vi.waitFor(() => expect(pi.recordedLaunches[0]?.env).toBeDefined());
+    const bus = testBus();
+    runExtension(pi.recordedLaunches[0]!.env!, bus, [spawned, record("idle", "completed", file)]);
+    await until("session.ready");
+    const ready = events.findIndex((event) => event.type === "session.ready");
+    expect(ofChild(events).map((event) => event.type)).toEqual([
+      "session.opened",
+      "session.turn",
+      "timeline.item",
+      "timeline.item",
+      "session.turn",
+      "session.closed",
+    ]);
+    expect(ofChild(events).every((event) => events.indexOf(event) < ready)).toBe(true);
+    expect(
+      events.find((event) => event.type === "session.opened" && "parentSessionId" in event),
+    ).toMatchObject({ parentSessionId: "session-1", toolCallId: "call-spawn" });
+
+    // The extension lists it again as its views change: nothing more for the child.
+    bus.emit("subagent:completed", { id: "a1" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(ofChild(events)).toHaveLength(6);
+  });
+
+  test("announces a reopened session whose extension lists no subagents in time", async () => {
+    const pi = new FakePi();
+    const { events, until } = await sendOpen(pi, "/plugin/pi/index.ts", undefined, undefined, {
+      reopen: true,
+      subagentListWaitMs: 20,
+    });
+    await vi.waitFor(() => until("session.ready"));
+    expect(
+      events.some((event) => event.type === "session.opened" && "parentSessionId" in event),
+    ).toBe(false);
   });
 
   test("starts Pi without a channel when there is no internal extension", async () => {
