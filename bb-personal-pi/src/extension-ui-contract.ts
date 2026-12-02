@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const PI_PLUGIN_ID = "provider-pi";
+export const PI_PLUGIN_ID = "personal-pi";
 
 export const PI_EXTENSION_UI_KIND = `${PI_PLUGIN_ID}/extension-ui`;
 

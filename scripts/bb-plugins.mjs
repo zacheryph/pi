@@ -10,4 +10,5 @@
 export const BB_PLUGINS = Object.freeze([
   { dir: "bb-plugin", reaches: ["pi-surface"] },
   { dir: "bb-ideas", reaches: [] },
+  { dir: "bb-personal-pi", reaches: [] },
 ]);

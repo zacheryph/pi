@@ -1,13 +1,34 @@
-# Pi provider
+# Personal Pi (bb provider)
 
-First-party plugin for the [Pi coding agent](https://github.com/earendil-works/pi/tree/main/packages/coding-agent).
-Pi is user-installed (`npm install -g @earendil-works/pi-coding-agent`, 0.84.0
-or newer); the plugin ships no agent tree.
+Run bb threads on Pi with a provider this repository owns. It is bb's own Pi
+provider, imported at bb 0.50.1, so we can change how bb runs Pi without waiting
+on bb: it shows up in bb's model picker as **Personal Pi**, beside bb's
+built-in Pi.
 
-What lives here:
+![bb's model picker on the Personal Pi tab](../docs/images/bb/personal-pi-picker.png)
 
-- `server.ts` — the plugin's runtime: one `bb.providers.register` for `pi`
-  (`src/declaration.ts`).
+Provider id `personal-pi`, plugin id `personal-pi`, package
+`bb-plugin-personal-pi`. It is its own package with its own toolchain, not one
+of the bundle's npm workspaces. Provenance and the exact upstream commit are in
+[CHANGELOG.md](CHANGELOG.md#initial-import).
+
+## At a glance
+
+- **What you see:** a fifth tab in bb's model picker with an outlined Pi icon,
+  and threads on it marked with that icon in teal. Inside a thread it behaves
+  like bb's Pi: the timeline, forks, compaction and extension dialogs, and the
+  [pi-bb](../extensions/pi-bb/README.md) cards above the composer.
+- **What you do:** `npm run setup` (or `npm run setup:bb`) installs it with the
+  other bb plugins; start a thread and pick Personal Pi in the model picker.
+  A thread keeps the provider it started on: threads on bb's built-in Pi stay
+  there.
+- **What runs:** `pi --mode rpc` on the host, from `PATH` or
+  `BB_PI_BRIDGE_COMMAND`, with the bb extension the bridge injects.
+
+## How it works
+
+- `server.ts` — the plugin's runtime: one `bb.providers.register` for
+  `personal-pi` (`src/declaration.ts`).
 - `src/host.ts` — the `bb.host` artifact, two surfaces in one file: the
   provider bridge (`src/bridge/`, a thin bridge over `pi --mode rpc` plus the
   bb extension pi loads) and the host entry that answers `resolveNativeRoots`
@@ -21,7 +42,7 @@ What lives here:
 - `src/bridge/extension-ui.ts` — pi extension dialogs reach the user:
   `ctx.ui.select/confirm/input/editor` inside a pi extension arrive as pi RPC
   `extension_ui_request` lines, the bridge forwards each dialog as a
-  `provider-pi/extension-ui` interaction request, and the plugin's pending
+  `personal-pi/extension-ui` interaction request, and the plugin's pending
   interaction renderer (`app.tsx`) shows it and returns the answer to pi.
   Fire-and-forget requests (`notify`, `setStatus`, `setWidget`, `setTitle`,
   `set_editor_text`) are accepted and dropped. A dialog left pending when the
@@ -29,6 +50,8 @@ What lives here:
   answered cancelled, never forwarded. Select answers must match an offered
   option. Helper sessions without a dialog handler automatically cancel dialogs
   so extensions cannot block helper startup waiting for user input.
+- `components/` and `lib/` — the bb UI components `app.tsx` uses, copied from
+  bb's component registry at the same release (`components.json`).
 
 ## Skills
 
@@ -98,7 +121,6 @@ the lifecycle and steering tests inject.
 installed: pi ships as a Bun standalone binary, so the extension's channel
 socket has to work under Bun's `node:net` as well as Node's.
 
-The recorded-conformance replay of bb's committed pi recordings
-(`packages/provider-bridge-protocol/recordings/pi`) runs in
-`@bb/provider-parity` (`pi-recorded-conformance.test.ts`), because the
-recordings live outside the plugin.
+bb also replays recorded Pi sessions against its own provider
+(`packages/provider-bridge-protocol/recordings/pi` and `@bb/provider-parity` in
+bb's repository). Those recordings stay in bb and do not run here.
