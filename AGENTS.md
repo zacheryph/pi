@@ -226,6 +226,7 @@ Skills for working on this repository, in `.agents/skills/`:
 | `surface-view`     | Publish an extension's state or actions so the dashboard and bb show them |
 | `tui-screenshot`   | Screenshot the TUI on a scripted model; regenerate the README images      |
 | `bb-screenshot`    | Run a private bb with the plugin, screenshot it and check its insets      |
+| `paseo-screenshot` | Run a private Paseo with Pi on the scripted model; screenshot its web UI  |
 
 `make-it-easy` and `execute-roadmap` ship in `skills/` and are also linked into
 `.agents/skills/`, so agents working on this repository plan and carry out
