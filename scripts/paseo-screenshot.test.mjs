@@ -38,7 +38,10 @@ void test("run needs a prompt and an output, and passes what follows -- to paseo
     env,
   );
   assert.equal(values.prompt, "Plan it");
+  assert.equal(values.provider, "pi");
   assert.deepEqual(passthrough, ["--expand", "--target", "chat"]);
+  const plugin = parseHarnessArgs(["agent", "--prompt", "x", "--provider", "personal-pi"], env);
+  assert.equal(plugin.values.provider, "personal-pi");
   assert.throws(() => parseHarnessArgs(["run", "--out", "a.png"], env), /--prompt/);
   assert.throws(() => parseHarnessArgs(["run", "--prompt", "x"], env), /--out/);
   assert.throws(() => parseHarnessArgs(["agent", "--prompt", "x", "--", "y"], env), /Only run/);
@@ -80,6 +83,7 @@ void test("the daemon config turns plugins and the web UI on and keeps installed
   assert.deepEqual(config.daemon.relay, { enabled: false });
   assert.deepEqual(config.features.webUi, { enabled: true, distDir: "/w" });
   assert.deepEqual(config.agents.providers.pi.command, ["/pi-scripted"]);
+  assert.deepEqual(config.agents.providers["personal-pi"].command, ["/pi-scripted"]);
   assert.equal(config.agents.providers.claude.enabled, false);
   assert.deepEqual(config.plugins, plugins);
 });

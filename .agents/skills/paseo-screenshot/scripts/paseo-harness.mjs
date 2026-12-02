@@ -5,8 +5,8 @@
  * Paseo's web UI with real Pi sessions and no API key.
  *
  *   paseo-harness.mjs up [--plugin <dir>]… [--idle-seconds <n>]
- *   paseo-harness.mjs agent --prompt <text> [--scenario <ts>] [--title <t>]
- *   paseo-harness.mjs run --prompt <text> [--scenario <ts>] --out <png> [-- <paseo-shot options>]
+ *   paseo-harness.mjs agent --prompt <text> [--scenario <ts>] [--title <t>] [--provider <id>]
+ *   paseo-harness.mjs run --prompt <text> [--scenario <ts>] [--provider <id>] --out <png> [-- <paseo-shot options>]
  *   paseo-harness.mjs plugin <dir>                install (or re-install) a plugin
  *   paseo-harness.mjs reload <id>                 reload an installed plugin
  *   paseo-harness.mjs paseo <args…>               run the Paseo CLI against it
@@ -51,6 +51,11 @@ const IDLE_CLEANUP =
   "node_modules/@getpaseo/server/dist/server/server/agent/idle-runtime-cleanup/index.js";
 /** Built-in providers other than Pi, switched off so the daemon never probes your own CLIs. */
 const OTHER_PROVIDERS = ["claude", "codex", "copilot", "opencode", "omp"];
+/**
+ * Providers that start Pi: Paseo's built-in one and this repository's paseo-pi plugin. Each
+ * runs the harness's wrapper. An entry for a plugin that is not installed does nothing.
+ */
+export const PI_PROVIDERS = ["pi", "personal-pi"];
 const COMMANDS = ["up", "agent", "run", "plugin", "reload", "paseo", "env", "down"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -87,6 +92,7 @@ export function parseHarnessArgs(argv, env = process.env) {
       scenario: { type: "string" },
       prompt: { type: "string" },
       title: { type: "string" },
+      provider: { type: "string" },
       out: { type: "string" },
       timeout: { type: "string" },
       clean: { type: "boolean" },
@@ -119,6 +125,7 @@ function defaults(env) {
     port: String(DEFAULT_PORT),
     "paseo-version": PASEO_VERSION,
     timeout: "90000",
+    provider: "pi",
     clean: false,
     plugin: [],
   };
@@ -151,7 +158,8 @@ export function patchIdlePeriod(source, seconds) {
 export function daemonConfig({ port, webUiDir, wrapper, previous = {} }) {
   const providers = { ...previous.agents?.providers };
   for (const id of OTHER_PROVIDERS) providers[id] = { ...providers[id], enabled: false };
-  providers.pi = { ...providers.pi, command: [wrapper], enabled: true };
+  for (const id of PI_PROVIDERS)
+    providers[id] = { ...providers[id], command: [wrapper], enabled: true };
   return {
     ...previous,
     version: 1,
@@ -406,7 +414,7 @@ function createAgent(values) {
   const args = [
     "run",
     "--provider",
-    "pi",
+    values.provider,
     "--model",
     MODEL,
     "--title",

@@ -84,13 +84,16 @@ node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs agent \
 Runs `paseo run --provider pi --model pi-scripted/scripted-model` in the demo
 repository, waits for the turn to end and prints the agent id. `--scenario`
 stays selected for later agents; `--title` names the agent. Later agents join
-the first agent's workspace. `scenarios/waiting.ts` leaves a task waiting on
+the first agent's workspace. `--provider personal-pi` (also on `run`) creates the
+agent on this repository's Personal Pi plugin instead; install it first with
+`up --plugin paseo-pi`. `scenarios/waiting.ts` leaves a task waiting on
 you, for idle-veto work.
 
 The harness's Pi wrapper is `<work>/pi-scripted` (also `piWrapper` in
 `<work>/state.json`). Paseo's built-in Pi runs it through
 `agents.providers.pi.command`; a provider plugin under test can run the same
-file to get the bundle on the scripted model.
+file to get the bundle on the scripted model: the harness sets the same
+command for `personal-pi` (`agents.providers.personal-pi.command`).
 
 ## 3. Screenshot or measure
 
