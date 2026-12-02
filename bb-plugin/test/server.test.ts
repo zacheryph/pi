@@ -156,6 +156,16 @@ describe("pi-surface server", () => {
     ).toEqual([]);
   });
 
+  it("gives a Personal Pi thread the same endpoint and token as a built-in Pi thread", async () => {
+    const { harness, tokenFor } = await setup();
+    const context = { threadId: THREAD, projectId: "proj_1", hostId: "host_1" };
+    const entries = await harness.behavior.resolveProviderEnv("personal-pi", context);
+    expect(entries).toEqual(await harness.behavior.resolveProviderEnv("pi", context));
+    expect(entries.find((entry) => entry.name === "PI_BB_SURFACE_TOKEN")?.value).toBe(
+      await tokenFor(THREAD),
+    );
+  });
+
   it("welcomes a session's hello, serves its snapshot and replaces it with each update", async () => {
     const { harness, connect, update, read, sessions } = await setup();
     expect(await read()).toEqual({ snapshot: null, source: null, connected: false });

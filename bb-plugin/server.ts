@@ -8,7 +8,7 @@ import {
 import { DismissalQueue, findItem } from "./attention.ts";
 import { rpcContract, type ActionRequest } from "./contract.ts";
 import { fixtureResponder, fixtureSnapshot } from "./fixture.ts";
-import { ENV_TOKEN, ENV_URL, SESSION_PATH } from "./protocol.ts";
+import { ENV_TOKEN, ENV_URL, PI_PROVIDERS, SESSION_PATH } from "./protocol.ts";
 import { QUESTIONNAIRE_RENDERER, QuestionBridge } from "./questions.ts";
 import { snapshotArchive } from "./archive.ts";
 import { SessionError, SessionStore, type SessionConnection } from "./sessions.ts";
@@ -229,22 +229,25 @@ export function createPlugin(options: PluginOptions = {}) {
       },
     });
 
-    bb.providers.experimental_contributeEnv("pi", async ({ threadId }) => {
-      // Model listing serves no thread.
-      if (!threadId) return [];
-      return [
-        {
-          name: ENV_URL,
-          value: { serverPath: `/api/v1/plugins/${bb.pluginId}/http${SESSION_PATH}` },
-          reason: "pi-surface: where this thread's pi-bb extension reports its session",
-        },
-        {
-          name: ENV_TOKEN,
-          value: threadToken(await signingSecret(), threadId),
-          reason: "pi-surface: this thread's session credential (valid for this thread only)",
-        },
-      ];
-    });
+    // bb's built-in Pi and this repository's own (bb-personal-pi). bb accepts a
+    // contribution for a provider that is not installed and never calls it.
+    for (const provider of PI_PROVIDERS)
+      bb.providers.experimental_contributeEnv(provider, async ({ threadId }) => {
+        // Model listing serves no thread.
+        if (!threadId) return [];
+        return [
+          {
+            name: ENV_URL,
+            value: { serverPath: `/api/v1/plugins/${bb.pluginId}/http${SESSION_PATH}` },
+            reason: "pi-surface: where this thread's pi-bb extension reports its session",
+          },
+          {
+            name: ENV_TOKEN,
+            value: threadToken(await signingSecret(), threadId),
+            reason: "pi-surface: this thread's session credential (valid for this thread only)",
+          },
+        ];
+      });
 
     // A plugin with no `configure` callback puts every skill in its `skills/` directory
     // into every thread's prompt. Select none: the skill stays installed for `bb skill`,
