@@ -5,7 +5,14 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { attentionEventSchema, attentionList } from "../shared/attention-rpc.js";
 import type { ChannelView } from "../shared/channel-protocol.js";
-import { listAttention, serveAttention, type AttentionRpcServer } from "./attention.js";
+import {
+  createAttentionPruner,
+  listAttention,
+  lookupAgents,
+  serveAttention,
+  type AgentPresence,
+  type AttentionRpcServer,
+} from "./attention.js";
 import { createAttentionFiles } from "./attention-files.js";
 import { createViewStore, whenConnected } from "./views.js";
 
@@ -44,6 +51,8 @@ const widget: ChannelView = { id: "todo.widget", kind: "widget", title: "T", mod
 function served(
   store: ReturnType<typeof createViewStore>,
   saved: Awaited<ReturnType<typeof files>>,
+  options: Parameters<typeof serveAttention>[3] = {},
+  context: Record<string, unknown> = {},
 ) {
   const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
   serveAttention(
@@ -54,9 +63,10 @@ function served(
     } as unknown as AttentionRpcServer,
     store,
     saved,
+    options,
   );
   return {
-    list: (input: unknown) => handlers.get("attention.list")!(input, {}),
+    list: (input: unknown) => handlers.get("attention.list")!(input, context),
     watch(input: unknown) {
       const events: unknown[] = [];
       const abort = new AbortController();
@@ -65,6 +75,7 @@ function served(
           if (!abort.signal.aborted) events.push(attentionEventSchema.parse(event));
         },
         signal: abort.signal,
+        ...context,
       });
       return { events, release: () => abort.abort() };
     },
@@ -157,5 +168,68 @@ describe("every agent's attention", () => {
     expect(await whenConnected(store, "agent-1", 5)).toBe(true);
     store.ended("s1");
     expect(store.isConnected("s1")).toBe(false);
+  });
+  it("forgets the saved attention of deleted and archived agents, and only theirs", async () => {
+    const saved = await files();
+    for (const id of ["deleted", "archived", "kept", "unsure", "running"])
+      saved.save(id, "old", [task]);
+    const store = createViewStore();
+    store.open("s1", "running");
+    const asked: string[] = [];
+    let presence: Record<string, AgentPresence> = {
+      deleted: "gone",
+      archived: "gone",
+      kept: "present",
+      unsure: "unknown",
+    };
+    const lookup = async (agentId: string) => {
+      asked.push(agentId);
+      return presence[agentId] ?? "gone";
+    };
+    let now = 0;
+    const prune = createAttentionPruner(store, saved, { now: () => now, recheckMs: 1_000 });
+    const rpc = served(store, saved, { prune, lookup: () => lookup }, { paseo: {} });
+    const watch = rpc.watch({});
+    // The first events wait for pruning: the gone agents are never heard of.
+    await flush();
+    await flush();
+    expect(watch.events.map((event) => (event as { agentId: string }).agentId)).toEqual([
+      "kept",
+      "running",
+      "unsure",
+    ]);
+    // An agent with a session is never asked about.
+    expect(asked.sort()).toEqual(["archived", "deleted", "kept", "unsure"]);
+    expect(saved.list().map(({ agentId }) => agentId)).toEqual(["kept", "running", "unsure"]);
+
+    // A list prunes too; one found present is not asked about again for a while.
+    presence = { kept: "gone", unsure: "gone" };
+    asked.length = 0;
+    const listed = (await rpc.list({})) as { agents: { agentId: string }[] };
+    expect(asked).toEqual(["unsure"]);
+    expect(listed.agents.map(({ agentId }) => agentId)).toEqual(["kept", "running"]);
+    expect(watch.events.at(-1)).toEqual({ type: "removed", agentId: "unsure" });
+    now = 1_000;
+    await rpc.list({});
+    expect(saved.list().map(({ agentId }) => agentId)).toEqual(["running"]);
+    watch.release();
+  });
+
+  it("asks the daemon whether an agent is deleted or archived", async () => {
+    const paseo = (agent: unknown, fail = false) =>
+      ({
+        agents: {
+          ref: () => ({
+            refresh: async () => {
+              if (fail) throw new Error("offline");
+              return agent;
+            },
+          }),
+        },
+      }) as never;
+    expect(await lookupAgents(paseo(null))("a")).toBe("gone");
+    expect(await lookupAgents(paseo({ agent: { archivedAt: "2026-12-02" } }))("a")).toBe("gone");
+    expect(await lookupAgents(paseo({ agent: { archivedAt: null } }))("a")).toBe("present");
+    expect(await lookupAgents(paseo(null, true))("a")).toBe("unknown");
   });
 });

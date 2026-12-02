@@ -14,7 +14,8 @@
  * arrived with an `error` keeps the copy saved before it, if any.
  *
  * The provider saves on every change its sessions' channels report and flushes on close; the
- * file goes when the agent owes nothing. Each write replaces the file whole (a temporary file,
+ * file goes when the agent owes nothing, or once it is deleted or archived (`remove`, from the RPC
+ * in `attention.ts`). Each write replaces the file whole (a temporary file,
  * then a rename) and is held to `MAX_ATTENTION_FILE_BYTES`: past it, items lose their `detail`,
  * then the longest view loses items from its end (its `total` still counts them).
  */
@@ -61,6 +62,8 @@ export interface AttentionFiles {
    * written when they changed, and the file is removed when they owe nothing.
    */
   save(agentId: string, sessionId: string, views: readonly ChannelView[]): void;
+  /** Forget the agent's saved attention and delete its file: the agent is gone or archived. */
+  remove(agentId: string): void;
   /** Wait for the agent's writes, or every agent's, to reach the disk. */
   flush(agentId?: string): Promise<void>;
   /** Hear which agent's saved attention changed. Returns the unsubscribe. */
@@ -225,6 +228,16 @@ export function createAttentionFiles(
     });
   };
 
+  const announce = (agentId: string) => {
+    for (const listener of [...listeners]) {
+      try {
+        listener(agentId);
+      } catch {
+        // One listener's failure never stops the others.
+      }
+    }
+  };
+
   return {
     get: (agentId) => loaded().get(agentId),
     list: () => [...loaded().values()].sort((a, b) => (a.agentId < b.agentId ? -1 : 1)),
@@ -260,13 +273,12 @@ export function createAttentionFiles(
         });
       }
       persist(agentId);
-      for (const listener of [...listeners]) {
-        try {
-          listener(agentId);
-        } catch {
-          // One listener's failure never stops the others.
-        }
-      }
+      announce(agentId);
+    },
+    remove(agentId) {
+      if (!loaded().delete(agentId)) return;
+      persist(agentId);
+      announce(agentId);
     },
     async flush(agentId) {
       if (agentId !== undefined) await writes.get(agentId);

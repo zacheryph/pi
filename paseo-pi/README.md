@@ -484,9 +484,13 @@ end with the process too. A view that arrives with an error keeps the copy
 saved before it. Each write replaces the file whole (a temporary file, then a
 rename), held to 512 KiB: past it, items lose their `detail`, then the longest
 view loses items from its end, its `total` still counting them. The file is
-removed when the agent owes nothing. A later plugin process reads every file
-back on first use. Not done yet: the files of agents that were deleted
-or archived are never cleaned up; each stays until its agent owes nothing.
+removed when the agent owes nothing, and when its agent is deleted or
+archived: before answering `attention.list` or starting `attention.watch`, and
+once a minute while a watch lasts, the plugin asks the daemon about each agent
+that has a file and no session. A later plugin process reads every file back on
+first use. What was saved holds a session between two connections of its Pi,
+but only for 60 s after the last one ended (or after the open), so a Pi that
+never connects again can't keep a reopened runtime forever.
 
 **Clients read every agent's attention** through `attention.list` and
 `attention.watch` (contracts in `shared/attention-rpc.ts`), both taking an

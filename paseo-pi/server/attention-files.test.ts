@@ -138,6 +138,21 @@ describe("the attention files", () => {
     expect(createAttentionFiles({ directory: path.join(dir, "none") }).list()).toEqual([]);
   });
 
+  it("go when the agent is removed, and say so", async () => {
+    const dir = await directory();
+    const files = createAttentionFiles({ directory: dir });
+    const changed: string[] = [];
+    files.watch((agentId) => changed.push(agentId));
+    files.save("agent-1", "s1", [attention("todo.attention", [item("limit")])]);
+    await files.flush();
+    files.remove("agent-1");
+    files.remove("agent-2");
+    await files.flush();
+    expect(files.get("agent-1")).toBeUndefined();
+    expect(readdirSync(dir)).toEqual([]);
+    expect(changed).toEqual(["agent-1", "agent-1"]);
+  });
+
   it("write whole files only, and never for an id that is not a file name", async () => {
     const dir = await directory();
     const files = createAttentionFiles({ directory: dir });

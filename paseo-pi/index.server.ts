@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { createActionRouter, serveActions } from "./server/actions.js";
-import { serveAttention } from "./server/attention.js";
+import { createAttentionPruner, serveAttention } from "./server/attention.js";
 import { createAttentionFiles } from "./server/attention-files.js";
 import { consoleLogger } from "./server/logger.js";
 import { createPersonalPiProvider } from "./server/provider.js";
@@ -18,6 +18,9 @@ export default function contribute(server: PluginServerContext) {
   server.registerProvider(createPersonalPiProvider({ views, actions, attention }));
   serveViews(server, views);
   serveActions(server, actions, views, logger, { reopen: reopenAgent });
-  serveAttention(server, views, attention);
+  // Files of deleted or archived agents go as clients list or watch attention.
+  serveAttention(server, views, attention, {
+    prune: createAttentionPruner(views, attention, { logger }),
+  });
   return () => {};
 }
