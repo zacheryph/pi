@@ -110,7 +110,7 @@ it("forwards a select dialog to the runtime and returns the chosen option to pi"
     '/ui {"method":"select","title":"Allow access?","options":["Allow once","Deny"]}',
   );
   const interaction = await waitForInteractionRequest(threadId);
-  expect(interaction.params.payload.kind).toBe("provider-pi/extension-ui");
+  expect(interaction.params.payload.kind).toBe("personal-pi/extension-ui");
   expect(interaction.params.payload.title).toBe("Allow access?");
   expect(interaction.params.payload.data.method).toBe("select");
   expect(interaction.params.payload.data.options).toEqual([

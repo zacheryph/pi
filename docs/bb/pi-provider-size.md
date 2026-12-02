@@ -138,3 +138,10 @@ what the option should look like.
 2. File D with bb.
 3. Fork (C) only if upstream declines and the model picker proves the wrong
    place for the choice.
+
+## Since
+
+The provider is now imported as [Personal Pi](../../bb-personal-pi/README.md)
+(`bb-personal-pi/`, bb 0.50.1), a bb plugin under the provider id
+`personal-pi`. It runs beside bb's built-in Pi, so threads choose one or the
+other in the model picker.

@@ -1,4 +1,4 @@
-Start a thread, pick Pi, and let the Pi coding agent work in your repository from bb. The plugin drives the Pi CLI on the host machine. It streams the agent's work into the bb timeline.
+Start a thread, pick Personal Pi, and let the Pi coding agent work in your repository from bb. The plugin drives the Pi CLI on the host machine, beside bb's built-in Pi provider. It streams the agent's work into the bb timeline.
 
 ## What you get
 

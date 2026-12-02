@@ -30,9 +30,10 @@ npm run setup
 ```
 
 Run it again after pulling or editing. It installs dependencies, registers the
-checkout with Pi, and builds and installs the bb plugins, [Pi surface](bb-plugin/README.md)
-and [Ideas](bb-ideas/README.md). It prints what changed and whether to run
-`/reload` in open Pi sessions. Pi loads files directly from the checkout. bb
+checkout with Pi, and builds and installs the bb plugins,
+[Pi surface](bb-plugin/README.md), [Ideas](bb-ideas/README.md) and
+[Personal Pi](bb-personal-pi/README.md). It prints what changed and whether to
+run `/reload` in open Pi sessions. Pi loads files directly from the checkout. bb
 uses built copies of its plugins.
 
 Use `npm run setup:pi` to register the checkout without bb, `npm run setup:bb`
@@ -77,6 +78,7 @@ place.
 | [**pi-dashboard**](extensions/pi-dashboard/README.md)             | A local web page of every running session: status, tasks, agents, stash, Git. Answer questions from the browser.                             | `/dashboard`, `http://127.0.0.1:7317/`              |
 | [**pi-bb**](extensions/pi-bb/README.md)                           | Everything above inside [bb](https://getbb.app): cards above the composer, a Pi tab, an Attention inbox. Pairs with the bb plugin.           | [`bb-plugin/`](bb-plugin/README.md), `/bb`          |
 | [**bb Ideas**](bb-ideas/README.md)                                | Capture an idea anywhere in bb with ⌘I, keep it on an Ideas page, and start a thread from it in bb's composer, edited first. Needs no Pi.    | [`bb-ideas/`](bb-ideas/README.md)                   |
+| [**Personal Pi**](bb-personal-pi/README.md)                       | bb's Pi provider as our own, beside bb's built-in Pi in the model picker, so how bb runs Pi can change here.                                 | [`bb-personal-pi/`](bb-personal-pi/README.md)       |
 
 ### Skills
 
@@ -236,3 +238,5 @@ licenses: [pi-subagent](extensions/pi-subagent/LICENSE),
 [pi-todo](extensions/pi-todo/LICENSE), [pi-job](extensions/pi-job/LICENSE).
 pi-git's GitHub retry classifier (`extensions/pi-git/src/retry.ts`) is copied
 from `@gotgenes/pi-github-tools` and keeps its MIT notice in the file.
+The Personal Pi bb provider is bb's Pi provider and keeps bb's MIT license:
+[bb-personal-pi](bb-personal-pi/LICENSE).

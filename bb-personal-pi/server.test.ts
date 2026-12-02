@@ -3,10 +3,10 @@ import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import piPlugin from "./server.js";
 
 function registeredDeclaration() {
-  const host = createFakePluginHost({ pluginId: "provider-pi" });
+  const host = createFakePluginHost({ pluginId: "personal-pi" });
   piPlugin(host.bb);
   const declaration = host.harness.registrations.providerRegistrations.find(
-    (entry) => entry.id === "pi",
+    (entry) => entry.id === "personal-pi",
   );
   if (declaration === undefined)
     throw new Error("expected pi to be registered");
