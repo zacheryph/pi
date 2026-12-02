@@ -1,23 +1,83 @@
-import type { PluginClientContext } from "@getpaseo/plugin/client";
+import {
+  openExternalUrl,
+  type PluginClientContext,
+  type PluginSidebarItemProps,
+} from "@getpaseo/plugin/client";
+import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
+import { useSyncExternalStore } from "react";
+import { Text, View } from "react-native";
 
 import { PERSONAL_PI, trackPersonalPiAgents } from "./client/agents.js";
+import { agentPillText, agentRows, countText } from "./client/attention-model.js";
+import { ATTENTION_SCREEN, createAttentionScreen } from "./client/attention-screen.js";
+import { createAttentionStore, type AttentionStore } from "./client/attention-store.js";
+import { keepWatching } from "./client/live.js";
 import { createPiPanel } from "./client/panel.js";
-import { actionsRun } from "./shared/actions-rpc.js";
+import { actionsRun, formsAnswer, formsWatch } from "./shared/actions-rpc.js";
+import { attentionWatch } from "./shared/attention-rpc.js";
 import { viewsWatch } from "./shared/views-rpc.js";
 
 /** The Pi panel's id: `openPanel("pi", …)`. */
 const PANEL = "pi";
+/** The composer pill that says how much an agent needs you. */
+const ATTENTION_PILL = "attention";
 
 export default function contribute(client: PluginClientContext) {
+  // Every agent's attention, for as long as the plugin runs here: the sidebar's count, the
+  // Attention screen and the composer pills read it.
+  const attention = createAttentionStore((onEvent, onClosed) =>
+    client.subscribe(attentionWatch, {}, onEvent, { onClosed: ({ error }) => onClosed(error) }),
+  );
+  // This client answers pi-ask's questionnaires, on the Attention screen, so it holds
+  // `forms.watch` for every agent for as long as it runs, not only while the screen is open:
+  // while any client does, questionnaires come to Paseo (counted in the sidebar, pushed, and on
+  // the screen); once none does, pi-ask asks through Pi's dialogs, which Paseo shows as
+  // permission requests in the agent. Either way somebody shows them.
+  const stopAnswering = keepWatching(
+    (_onEvent, onClosed) =>
+      client.subscribe(formsWatch, {}, () => undefined, {
+        onClosed: ({ error }) => onClosed(error),
+      }),
+    { reset: () => undefined, event: () => undefined, status: () => undefined },
+  );
+
+  const removeScreen = client.addScreen({
+    id: ATTENTION_SCREEN,
+    title: "Attention",
+    Component: createAttentionScreen(attention, {
+      run: ({ agentId, action, args }) =>
+        client.rpc(actionsRun, {
+          agentId,
+          action,
+          ...(args === undefined ? {} : { args: args as JsonValue }),
+        }),
+      answer: (input) => client.rpc(formsAnswer, input as never),
+      openUrl: (url) => void openExternalUrl(url).catch(() => undefined),
+    }),
+  });
+  const removeSidebarItem = client.addSidebarHeaderItem({
+    id: ATTENTION_SCREEN,
+    title: "Attention",
+    Component: createSidebarItem(attention),
+  });
+  // A tap on a question's push opens it on the screen; anything else opens its agent.
+  const removeOpen = client.onNotificationOpen(({ event, navigation, openScreen }) => {
+    const data = event.data ?? {};
+    if (data.kind === "question" && typeof data.key === "string")
+      openScreen({ screenId: ATTENTION_SCREEN, params: { item: data.key } });
+    else if (typeof data.agentId === "string") navigation.openAgent({ agentId: data.agentId });
+    // Not ours to read: Paseo falls back to the notification's own target.
+    else throw new Error("Personal Pi does not know this notification");
+  });
+
   // An agent panel opens only through `openPanel`: Paseo lists agent panels in no menu.
   const removePanel = client.addAgentPanel({
     id: PANEL,
     title: "Pi",
     icon: "PanelsTopLeft",
     // Details that a view loads on request (todo.inspect, stash.inspect) run in Pi through the
-    // provider. The panel never subscribes to forms.watch: that would take pi-ask's
-    // questionnaires away from Pi's dialogs.
+    // provider.
     Component: createPiPanel({
       subscribeViews: (agentId, onEvent, onClosed) =>
         client.subscribe(viewsWatch, { agentId }, onEvent, {
@@ -27,9 +87,20 @@ export default function contribute(client: PluginClientContext) {
         client.rpc(actionsRun, { agentId, action, args: args as JsonValue }),
     }),
   });
-  // A "Pi" pill in the composer of every Personal Pi agent, and nowhere else.
-  const stopTracking = trackPersonalPiAgents(client.paseo, (agent) =>
-    client.addComposerPill({
+
+  // Each Personal Pi agent's composer: a "Pi" pill for the panel, and one that says what the
+  // agent needs from you (shown only while it needs something) and opens it on the screen.
+  const pills = new Map<string, { update(text: string | null): void }>();
+  const refreshPills = () => {
+    const { entries } = attention.get();
+    for (const [agentId, pill] of pills) {
+      const entry = entries.get(agentId);
+      pill.update(entry ? agentPillText(agentRows(entry)) : null);
+    }
+  };
+  const stopPills = attention.listen(refreshPills);
+  const stopTracking = trackPersonalPiAgents(client.paseo, (agent) => {
+    const panel = client.addComposerPill({
       id: PANEL,
       workspaceId: agent.workspaceId,
       agentId: agent.id,
@@ -43,9 +114,47 @@ export default function contribute(client: PluginClientContext) {
             client.openPanel(PANEL, { workspaceId: agent.workspaceId, agentId: agent.id }),
         },
       },
-    }),
-  );
-  // The Command Center can open it too; it does nothing on another provider's agent.
+    });
+    let shown: string | null | undefined;
+    const needs = client.addComposerPill({
+      id: ATTENTION_PILL,
+      workspaceId: agent.workspaceId,
+      agentId: agent.id,
+      button: {
+        title: "What this agent needs from you",
+        label: "Needs you",
+        icon: "Bell",
+        visible: false,
+        behavior: {
+          kind: "action",
+          onPress: () => {
+            const entry = attention.get().entries.get(agent.id);
+            const first = entry ? agentRows(entry).rows[0] : undefined;
+            client.openScreen({
+              screenId: ATTENTION_SCREEN,
+              params: first ? { item: first.key } : {},
+            });
+          },
+        },
+      },
+    });
+    pills.set(agent.id, {
+      update(text) {
+        if (text === shown) return;
+        shown = text;
+        needs.update({ visible: text !== null, ...(text ? { label: text } : {}) });
+      },
+    });
+    refreshPills();
+    return {
+      remove() {
+        pills.delete(agent.id);
+        needs.remove();
+        panel.remove();
+      },
+    };
+  });
+  // The Command Center can open the panel too; it does nothing on another provider's agent.
   const removeCommand = client.addCommandCenterItem({
     id: "open-pi-panel",
     title: "Open the Pi panel",
@@ -56,9 +165,67 @@ export default function contribute(client: PluginClientContext) {
       if (agent.provider === PERSONAL_PI) openPanel(PANEL);
     },
   });
+  const removeAttentionCommand = client.addCommandCenterItem({
+    id: "open-attention",
+    title: "Open Attention",
+    icon: "Bell",
+    keywords: ["attention", "inbox", "questions", "waiting", "reviews", "pi"],
+    context: "global",
+    onSelect({ openScreen }) {
+      openScreen({ screenId: ATTENTION_SCREEN });
+    },
+  });
   return () => {
+    removeAttentionCommand();
     removeCommand();
     stopTracking();
+    stopPills();
     removePanel();
+    removeOpen();
+    removeSidebarItem();
+    removeScreen();
+    stopAnswering();
+    attention.stop();
+  };
+}
+
+/** The sidebar's "Attention" row, with how many items need you. */
+function createSidebarItem(store: AttentionStore) {
+  return function AttentionSidebarItem(props: PluginSidebarItemProps) {
+    const { list } = useSyncExternalStore(store.listen, store.get);
+    const count = countText(list);
+    const { colors } = props.theme;
+    return (
+      <SidebarRow
+        icon="Bell"
+        label="Attention"
+        active={props.currentScreen?.screenId === ATTENTION_SCREEN}
+        onPress={() => props.openScreen({ screenId: ATTENTION_SCREEN })}
+        trailing={
+          count ? (
+            <View
+              testID="personal-pi-attention-count"
+              style={{
+                minWidth: 20,
+                paddingHorizontal: 6,
+                borderRadius: 999,
+                backgroundColor: list.blocking ? colors.statusDanger : colors.surface2,
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{
+                  color: list.blocking ? colors.accentForeground : colors.foreground,
+                  fontSize: 11,
+                  fontWeight: "600",
+                }}
+              >
+                {count}
+              </Text>
+            </View>
+          ) : null
+        }
+      />
+    );
   };
 }

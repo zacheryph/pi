@@ -65,7 +65,7 @@ export type SubscribeViews = (
 type Theme = PluginAgentPanelProps["theme"];
 type Colors = Theme["colors"];
 
-interface Look {
+export interface Look {
   colors: Colors;
   /** The inset from the panel's edges: 16 on phones, as Paseo's chat has, and 24 on desktop, as Paseo's plugin guide has. */
   inset: number;
@@ -504,7 +504,7 @@ function LoadedDetail(props: {
 // Detail blocks and text
 // ---------------------------------------------------------------------------------------------
 
-function Blocks({ look, blocks }: { look: Look; blocks: readonly Block[] }) {
+export function Blocks({ look, blocks }: { look: Look; blocks: readonly Block[] }) {
   if (!blocks.length)
     return <Text style={{ color: look.colors.foregroundMuted, fontSize: 13 }}>No details.</Text>;
   return (
@@ -570,7 +570,7 @@ function BlockView({ look, block }: { look: Look; block: Block }) {
   return <Text style={{ color: toneColor(block.tone, colors), fontSize: 13 }}>{block.text}</Text>;
 }
 
-function LineText(props: { look: Look; line: Line; size: number; muted?: boolean }) {
+export function LineText(props: { look: Look; line: Line; size: number; muted?: boolean }) {
   const { colors } = props.look;
   return (
     <Text
@@ -641,7 +641,7 @@ function SectionLabel({ look, text }: { look: Look; text: string }) {
   );
 }
 
-function Message(props: { look: Look; text: string; tone?: "error" }) {
+export function Message(props: { look: Look; text: string; tone?: "error" }) {
   return (
     <Text
       style={{

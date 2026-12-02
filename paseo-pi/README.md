@@ -28,7 +28,13 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   the context meter's popover, under Pi's usage. A **Pi** pill above its
   composer opens the [Pi panel](#the-pi-panel): the session's todos,
   subagents, stash, pull requests and worktrees, and any other explorer or
-  detail view the bundle publishes, live while it is open.
+  detail view the bundle publishes, live while it is open. **Attention** in
+  Paseo's sidebar, with a count (red while a question waits), opens the
+  [Attention screen](#the-attention-screen): what every Personal Pi agent
+  needs from you, running or stopped, beside a reading pane where you reply,
+  dismiss or answer Pi's questions. An agent that owes you something has a
+  pill above its composer ("1 question", "2 need you") that opens it there,
+  and a new question pushes one notification.
 - **What you type:** messages with images (sent to Pi as images when the
   model takes them, as file paths when it does not), a message while a turn
   runs (Pi takes it into the turn), Stop, and slash commands: the `/` menu
@@ -63,7 +69,10 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   [What is owed](#what-is-owed) below. The views live in the plugin's
   process, so a plugin reload ends every `views.watch` subscription with it:
   a client subscribes again once the plugin is back. The
-  [Pi panel](#the-pi-panel) is one such client.
+  [Pi panel](#the-pi-panel) and the
+  [Attention screen](#the-attention-screen) are such clients, and every
+  Paseo client with plugins on holds `forms.watch`, so pi-ask's questions
+  come to Paseo while one runs.
 - **What stays running:** an agent that owes you something (a task waiting
   on you, a review request, an open question) is not stopped when idle. Once
   it has stopped for another reason, what it owed still shows, and acting on
@@ -91,8 +100,7 @@ plugin API leaves:
 
 Not there yet (the next steps of the
 [roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): rewinding and importing
-Pi sessions, subagents as Paseo subsessions, and attention in Paseo's own
-displays.
+Pi sessions, and subagents as Paseo subsessions.
 
 ## How it works
 
@@ -426,8 +434,8 @@ detail views:
   item's `{ id }`), and again only when the request changes. A failure shows
   in place of the details, as what to do about it: Pi not running, not
   connected yet, too slow, gone before it answered, or the action's own error,
-  with **Retry** where one may help. The panel never subscribes to
-  `forms.watch`, so it leaves pi-ask's questionnaires with Pi's dialogs.
+  with **Retry** where one may help. Questions are not the panel's: the
+  [Attention screen](#the-attention-screen) answers them.
 - **Where it opens:** Paseo lists agent panels in no menu, so the client puts a
   **Pi** pill above the composer of every Personal Pi agent (it follows the
   host's agents with `paseo.agents.list` and `subscribe`, `client/agents.ts`),
@@ -437,6 +445,60 @@ detail views:
 - **Layout:** React Native with the theme's colors, inset 16 on phones and 24
   on desktop, and no wider than Paseo's chat column (820). On a phone the
   panel takes the screen like any tab.
+
+### The Attention screen
+
+![The Attention screen: the sidebar's red count, every agent's items with a stopped agent's marked "Pi stopped", and a live agent's question being answered in the reading pane](../docs/images/paseo/attention.png)
+
+A plugin screen (`addScreen`, id `attention`) with every Personal Pi agent's
+items, the way pi-surface's `attentionRows` makes them, from one
+`attention.watch` subscription the client holds while it runs
+(`client/attention-store.ts`):
+
+- **Where it opens:** the **Attention** row at the top of Paseo's sidebar
+  (`addSidebarHeaderItem`), whose badge counts what is owed (99+ past 99) and
+  turns red while anything blocks; an agent's composer pill, which opens its
+  first item; **Open Attention** in the Command Center; and a question's
+  notification, which opens that question.
+- **The list:** blocking items first (pi-ask's open questions), then the
+  owed ones (tasks waiting on you, review requests), newest last within each,
+  as one list across agents. A row has the item's icon, title and state, and
+  its agent's title with the reason; a stopped agent's items say **Pi
+  stopped**. On a phone the list takes the screen and an item opens in its
+  place, with a way back.
+- **The pane:** the item's agent, state and when it was raised; its detail,
+  and the details its view loads (`todo.inspect`) while the agent runs; a button
+  for its link (**Open acme/api#12**), **Open agent**, **Dismiss** where the
+  view has one, and a reply box where it takes replies. A saved item is marked "last
+  known".
+- **Answers:** a reply or a dismissal goes through `actions.run`, and a
+  question's form (options as chips, words in a text field, **Send answers**
+  or **Decline**) through `forms.answer`. Acting on a stopped agent's item
+  reopens the agent first ([below](#what-is-owed)): the item clears once its
+  Pi has the reply. A failure shows under the buttons as what to do about it.
+- **Live:** a plugin reload ends the subscription; the screen says it lost the
+  connection, keeps what it had and subscribes again (1, 2, 5, then every 10
+  s), starting over from what the plugin sends (`client/live.ts`). The Pi
+  panel does the same.
+
+**Who answers pi-ask's questions.** pi-ask sends its questionnaires to Paseo
+only while some client holds `forms.watch`, and asks through Pi's dialogs
+otherwise. The client holds it for every agent for as long as it runs, not
+only while the screen is open: a question sent to Paseo then always shows in
+the sidebar's count, the agent's pill, the screen and a notification, and
+with no Paseo client running, Pi's dialog shows in the agent as a permission
+request instead. A question is never left where nobody sees it.
+
+**Notifications** (`server/push.ts`): each new open question sends one
+notification (`notifications.send`): "Pi asks: …", the question, and an
+`open` target for its agent, which a tap opens on the screen. Tasks and
+reviews are owed, not blocking, and send none; a dialog shows in Paseo as a
+permission request, which alerts on its own. The plugin keeps the questions it
+pushed, by agent, view and questionnaire id, in
+`$PASEO_HOME/plugin-data/personal-pi/notified.json` for seven days (at most
+1000), so a reconnect, a reopen or a plugin restart that sends the same open
+question again does not push it twice. A push Paseo rate-limits is tried again
+7 s later while the question is still open.
 
 ### What is owed
 
@@ -561,9 +623,11 @@ and
 answers forms, `forms.watch`, the RPC, and a stopped agent reopened before a
 request runs). What is owed has `shared/attention.test.ts` (the count, checked
 against pi-surface's `attentionRows`), `server/stop-gate.test.ts` (the wait
-for views and its bound, holding while owed), `server/attention-files.test.ts`
-(saving, removing, `live` items, failed views, reading back, the size bound),
-`server/attention.test.ts` (live and saved entries, `attention.watch`) and
+for views and its bound, holding while owed, and the bound on holding from a
+saved file), `server/attention-files.test.ts` (saving, removing, `live` items,
+failed views, reading back, the size bound and its linear trim),
+`server/attention.test.ts` (live and saved entries, `attention.watch`, and
+forgetting deleted and archived agents) and
 `server/provider-channel.test.ts` (stop probes before and after views, while a
 task waits and once answered, and from the saved file after a close and a
 reopen). The bundle scenarios `test/scenarios/paseo-channel.test.ts`,
@@ -577,7 +641,15 @@ when that client leaves; and a waiting task is owed and saved, kept past the
 session's end, and removed once a reply answers it. The client has
 `client/model.test.ts` (which views the panel lists and how, tabs, counts,
 details, loaded details and their failures, and live events) and
-`client/agents.test.ts` (which agents get the pill); `npm run typecheck`
+`client/agents.test.ts` (which agents get the pills, removals before the
+list arrives, every page of it), `client/live.test.ts` (resubscribing after a
+close, starting over for another key), `client/attention-model.test.ts` (the
+screen's rows, checked against pi-surface's `attentionRows`, counts,
+selection, what a row offers and answers) and `client/attention-store.test.ts`;
+`client/model.test.ts` and `client/attention-model.test.ts` also check at
+compile time that the client's copies of pi-surface's types still match
+them. `server/push.test.ts` covers which items push, one push per question,
+and no second push across a reconnect, a reopen or a restart. `npm run typecheck`
 checks the client with its own `tsconfig.client.json`, against React Native's
 types. The other tests are Paseo's own
 tests of the core, kept with it. To see it in a real Paseo, use the
