@@ -227,10 +227,10 @@ void test("the dashboard hub loads only its own modules, pi-surface and Node bui
   assert.deepEqual(dashboard(dependency), ["hub imports zod from outside the repository"]);
 });
 
-void test("each bb plugin reaches only the packages it lists", (t) => {
+void test("each host plugin reaches only the packages it lists", (t) => {
   const plugins = [
-    { dir: "bb-plugin", reaches: ["pi-surface"] },
-    { dir: "bb-other", reaches: [] },
+    { dir: "bb-plugin", host: "bb", reaches: ["pi-surface"] },
+    { dir: "bb-other", host: "bb", reaches: [] },
   ];
   const within = fixture(t, {
     "bb-other/package.json": { name: "bb-other", dependencies: { zod: "^4.0.0" } },

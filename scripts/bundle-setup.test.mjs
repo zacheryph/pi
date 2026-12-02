@@ -23,7 +23,7 @@ void test("setup skips repeat installs, retries bb failures and reports when Pi 
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, typeof content === "string" ? content : JSON.stringify(content));
   };
-  for (const name of ["bundle.mjs", "bundle-state.mjs", "bb-plugins.mjs", "workspaces.mjs"]) {
+  for (const name of ["bundle.mjs", "bundle-state.mjs", "host-plugins.mjs", "workspaces.mjs"]) {
     mkdirSync(join(root, "scripts"), { recursive: true });
     copyFileSync(new URL(name, import.meta.url), join(root, "scripts", name));
   }

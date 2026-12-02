@@ -8,7 +8,7 @@
 //    uncommitted for review: removes upstream CI and lockfiles, marks the
 //    package private, writes import provenance into CHANGELOG.md, and registers
 //    the extension in the root package.json, or the bb plugin in
-//    scripts/bb-plugins.mjs.
+//    scripts/host-plugins.mjs.
 //
 //   node .agents/skills/import-extension/scripts/import.mjs <pi-name | bb-name> \
 //     --source <git url or local repository> [--ref <commit, tag or branch>] \
@@ -112,10 +112,10 @@ const dir = bbPlugin ? name : `extensions/${name}`;
 if (existsSync(join(root, dir))) fail(`${dir} already exists`);
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 if (manifest.workspaces.includes(dir)) fail(`${dir} is already a workspace`);
-const pluginList = join(root, "scripts/bb-plugins.mjs");
-if (bbPlugin && !existsSync(pluginList)) fail("scripts/bb-plugins.mjs is missing");
+const pluginList = join(root, "scripts/host-plugins.mjs");
+if (bbPlugin && !existsSync(pluginList)) fail("scripts/host-plugins.mjs is missing");
 if (bbPlugin && readFileSync(pluginList, "utf8").includes(`dir: "${dir}"`))
-  fail(`${dir} is already in scripts/bb-plugins.mjs`);
+  fail(`${dir} is already in scripts/host-plugins.mjs`);
 if (
   values.after &&
   !manifest.pi.extensions.some((entry) => entry.startsWith(`./extensions/${values.after}/`))
@@ -321,10 +321,10 @@ const rootEntries = entries.map((entry) => `./${dir}/${entry.replace(/^\.\//, ""
 if (bbPlugin) {
   const list = readFileSync(pluginList, "utf8");
   const end = list.lastIndexOf("]);");
-  if (end < 0) fail("could not find the end of BB_PLUGINS in scripts/bb-plugins.mjs");
+  if (end < 0) fail("could not find the end of HOST_PLUGINS in scripts/host-plugins.mjs");
   writeFileSync(
     pluginList,
-    `${list.slice(0, end)}  { dir: "${dir}", reaches: [] },\n${list.slice(end)}`,
+    `${list.slice(0, end)}  { dir: "${dir}", host: "bb", reaches: [] },\n${list.slice(end)}`,
   );
 } else {
   manifest.workspaces.push(dir);
@@ -350,7 +350,7 @@ execFileSync(
   [
     formatter,
     "--write",
-    bbPlugin ? "scripts/bb-plugins.mjs" : "package.json",
+    bbPlugin ? "scripts/host-plugins.mjs" : "package.json",
     `${dir}/package.json`,
     `${dir}/CHANGELOG.md`,
   ],
@@ -377,7 +377,7 @@ const monorepo = Object.entries({
 if (monorepo.length) notes.push(`Replace catalog:/workspace: versions for ${monorepo.join(", ")}.`);
 if (bbPlugin)
   notes.push(
-    `Install its dependencies (npm install --ignore-scripts in ${dir}/) and commit its package-lock.json; set the reaches list in scripts/bb-plugins.mjs if it imports repository packages.`,
+    `Install its dependencies (npm install --ignore-scripts in ${dir}/) and commit its package-lock.json; set the reaches list in scripts/host-plugins.mjs if it imports repository packages.`,
   );
 else {
   if (local.devDependencies)
@@ -399,7 +399,7 @@ console.log(`
 Committed ${importCommit}: ${dir}/ is upstream ${short} verbatim (tree ${tree}).
 
 Integration changes, not committed:
-${[...changes, `Wrote initial import provenance in ${dir}/CHANGELOG.md.`, bbPlugin ? `Registered ${dir} in scripts/bb-plugins.mjs.` : `Registered ${rootEntries.join(", ")} in package.json${values["no-install"] ? "" : " and updated package-lock.json"}.`].map((line) => `  - ${line}`).join("\n")}
+${[...changes, `Wrote initial import provenance in ${dir}/CHANGELOG.md.`, bbPlugin ? `Registered ${dir} in scripts/host-plugins.mjs.` : `Registered ${rootEntries.join(", ")} in package.json${values["no-install"] ? "" : " and updated package-lock.json"}.`].map((line) => `  - ${line}`).join("\n")}
 
 Still to do before committing the integration:
 ${[

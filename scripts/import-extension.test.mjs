@@ -214,7 +214,7 @@ void test("refuses an unreviewed license and staged changes without writing anyt
   assert.equal(existsSync(join(repo, "extensions/pi-fixture")), false);
 });
 
-void test("imports a bb plugin to the repository root and lists it in bb-plugins.mjs", async (t) => {
+void test("imports a bb plugin to the repository root and lists it in host-plugins.mjs", async (t) => {
   const base = fixture(t);
   const upstream = join(base, "upstream");
   mkdirSync(upstream);
@@ -239,7 +239,7 @@ void test("imports a bb plugin to the repository root and lists it in bb-plugins
 
   const repo = targetRepo(base);
   mkdirSync(join(repo, "scripts"));
-  cpSync(join(root, "scripts/bb-plugins.mjs"), join(repo, "scripts/bb-plugins.mjs"));
+  cpSync(join(root, "scripts/host-plugins.mjs"), join(repo, "scripts/host-plugins.mjs"));
   git(repo, ["add", "-A"]);
   git(repo, ["commit", "-q", "-m", "plugins"]);
   const result = spawnSync(
@@ -275,7 +275,7 @@ void test("imports a bb plugin to the repository root and lists it in bb-plugins
   const manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
   assert.deepEqual(manifest.workspaces, []);
   assert.deepEqual(manifest.pi.extensions, ["./extensions/pi-first/src/index.ts"]);
-  const { BB_PLUGINS } = await import(join(repo, "scripts/bb-plugins.mjs"));
-  assert.deepEqual(BB_PLUGINS.at(-1), { dir: "bb-fixture", reaches: [] });
+  const { HOST_PLUGINS } = await import(join(repo, "scripts/host-plugins.mjs"));
+  assert.deepEqual(HOST_PLUGINS.at(-1), { dir: "bb-fixture", host: "bb", reaches: [] });
   assert.match(result.stdout, /Workspace dependencies|workspace: versions/);
 });

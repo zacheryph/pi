@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { BB_PLUGINS } from "./bb-plugins.mjs";
+import { HOST_PLUGINS, pluginsFor } from "./host-plugins.mjs";
 import {
   dependencyInputs,
   installedDependencies,
@@ -48,8 +48,8 @@ const bbInstall = (root, plugin) => ({
   cwd: root,
 });
 
-/** Every dependency in the repository: the root workspaces and each bb plugin, which are not ones. */
-export function dependencyCommands(root = repositoryRoot, plugins = BB_PLUGINS) {
+/** Every dependency in the repository: the root workspaces and each host plugin, which are not ones. */
+export function dependencyCommands(root = repositoryRoot, plugins = HOST_PLUGINS) {
   return [rootDependencies(root), ...plugins.map((plugin) => pluginDependencies(root, plugin))];
 }
 
@@ -57,12 +57,12 @@ export function installCommands(
   target,
   root = repositoryRoot,
   node = process.execPath,
-  plugins = BB_PLUGINS,
+  plugins = HOST_PLUGINS,
 ) {
   if (!["pi", "bb"].includes(target)) throw new Error("Expected install target pi or bb");
   const commands = [rootDependencies(root), piInstall(root, node)];
   if (target === "bb")
-    for (const plugin of plugins)
+    for (const plugin of pluginsFor("bb", plugins))
       commands.push(pluginDependencies(root, plugin), bbInstall(root, plugin));
   return commands;
 }
@@ -83,7 +83,7 @@ function run(command, capture = false) {
   return result.stdout;
 }
 
-export function installBundle(target, root = repositoryRoot, plugins = BB_PLUGINS) {
+export function installBundle(target, root = repositoryRoot, plugins = HOST_PLUGINS) {
   for (const command of installCommands(target, root, process.execPath, plugins)) run(command);
 }
 
@@ -110,7 +110,7 @@ function setupDependencies(root, state, workspaceDirs, report) {
   }
 
   const rootChanged = installIfNeeded(rootDependencies(root), workspaceDirs);
-  for (const plugin of BB_PLUGINS) {
+  for (const plugin of HOST_PLUGINS) {
     installIfNeeded(pluginDependencies(root, plugin), reachedPackages(plugin));
   }
   return rootChanged;
@@ -159,7 +159,7 @@ function setupBb(root, state, report) {
   const { plugins } = JSON.parse(
     run({ file: "bb", args: ["plugin", "list", "--json"], cwd: root }, true),
   );
-  for (const plugin of BB_PLUGINS) {
+  for (const plugin of pluginsFor("bb")) {
     const directory = realpathSync(join(root, plugin.dir));
     const current = plugins.find((item) => item.rootDir === directory);
     const files = [plugin.dir, ...reachedPackages(plugin)].flatMap((path) =>
@@ -239,7 +239,7 @@ export async function main(argv) {
   if (action === "deps") {
     if (args.length) throw new Error("deps takes no arguments");
     installDependencies();
-    console.log("Installed the dependencies of the root workspaces and the bb plugins.");
+    console.log("Installed the dependencies of the root workspaces and the host plugins.");
     return;
   }
   if (action === "setup:pi" || action === "setup:bb") {

@@ -74,10 +74,10 @@ void test("a pi-surface change tests every workspace and bb-plugin", () => {
   ]);
 });
 
-void test("each bb plugin runs its own checks for its files and the packages it reaches", () => {
+void test("each host plugin runs its own checks for its files and the packages it reaches", () => {
   const plugins = [
-    { dir: "bb-plugin", reaches: ["pi-surface"] },
-    { dir: "bb-other", reaches: [] },
+    { dir: "bb-plugin", host: "bb", reaches: ["pi-surface"] },
+    { dir: "bb-other", host: "bb", reaches: [] },
   ];
   const plan = (changed, all = false) =>
     precommitPlan({ workspaces, changed, all, plugins }).filter((step) => step.plugin);

@@ -3,14 +3,14 @@ import { existsSync, readdirSync } from "node:fs";
 import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { BB_PLUGINS } from "./bb-plugins.mjs";
+import { HOST_PLUGINS } from "./host-plugins.mjs";
 import { isDocumentation, selectExtensions } from "./select-test-extensions.mjs";
 import { testCommands } from "./test-workspaces.mjs";
 import { readWorkspaces, repositoryRoot } from "./workspaces.mjs";
 
 const usage = "Usage: npm run precommit -- [--base <ref>] [--all] [--dry-run]";
 
-/** A bb plugin's own files and the packages it builds against through file: dependencies. */
+/** A host plugin's own files and the packages it builds against through file: dependencies. */
 const pluginInputs = (plugin) => [
   `${plugin.dir}/`,
   ...plugin.reaches.map((name) => `packages/${name}/`),
@@ -37,9 +37,9 @@ export function parseArgs(argv) {
  * repository root: `check` and the script tests always, the subjects of the
  * branch's commits since `base` when there is one, then the selected
  * workspaces' tests, `verify:bundle` whenever any workspace is selected, and
- * each bb plugin's own type check and tests when it or a package it reaches changed.
+ * each host plugin's own type check and tests when it or a package it reaches changed.
  *
- * @param {{ workspaces: ReturnType<typeof readWorkspaces>, changed: string[], all?: boolean, base?: string, root?: string, plugins?: readonly import("./bb-plugins.mjs").BbPlugin[] }} input
+ * @param {{ workspaces: ReturnType<typeof readWorkspaces>, changed: string[], all?: boolean, base?: string, root?: string, plugins?: readonly import("./host-plugins.mjs").HostPlugin[] }} input
  * @returns {Array<{ label: string, cwd: string, command: { npm: string[] } | { node: string[] }, plugin?: string }>}
  */
 export function precommitPlan({
@@ -48,7 +48,7 @@ export function precommitPlan({
   all = false,
   base,
   root = repositoryRoot,
-  plugins = BB_PLUGINS,
+  plugins = HOST_PLUGINS,
 }) {
   const steps = [
     { label: "npm run check", cwd: root, command: { npm: ["run", "check"] } },

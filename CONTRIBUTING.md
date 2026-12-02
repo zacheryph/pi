@@ -91,9 +91,10 @@ project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
 The root `npm run check` formats the bb plugins but neither lints nor type-checks
 them: run `npm run typecheck` and `npm test` inside each plugin's directory.
-`scripts/bb-plugins.mjs` lists the bb plugins and the packages each may reach;
-precommit, `npm run deps`, `npm run setup:bb`, the stats and the package boundary
-read that list, so a new plugin needs one entry there.
+`scripts/host-plugins.mjs` lists the host plugins, each with its host (`"bb"` or
+`"paseo"`) and the packages it may reach; precommit, `npm run deps`, the stats
+and the package boundary read every entry, and `npm run setup:bb` installs those
+whose host is bb, so a new plugin needs one entry there.
 
 ## Tests
 
@@ -132,7 +133,7 @@ in the pull request has a subject that is not `type(scope): description` (see
 `npm run precommit` (`scripts/precommit.mjs`) uses the same selection locally.
 It compares with the merge base of `origin/main`, and counts commits, staged and
 unstaged edits and untracked files. It also checks the subject of every commit
-on the branch since that merge base. It adds a bb plugin's type check and tests
+on the branch since that merge base. It adds a host plugin's type check and tests
 when the plugin or a package it reaches changed (`bb-plugin/`: `packages/pi-surface/`). Every step runs even after
 one fails, and a summary lists the results. `--dry-run` prints the plan,
 `--base <ref>` changes the comparison and `--all` runs everything.

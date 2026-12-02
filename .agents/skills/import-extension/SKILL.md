@@ -98,8 +98,9 @@ import commit is the same verbatim, tree-checked copy. The integration differs:
 - It keeps the plugin's `tsconfig.json`, `vitest.config.ts` and `scripts`:
   precommit runs its own `npm run typecheck` and `npm test`, as for
   `bb-plugin/`. It still removes upstream CI and foreign lockfiles.
-- It registers the directory in `scripts/bb-plugins.mjs` with `reaches: []`,
-  not in the root workspaces or `pi.extensions`, and installs nothing.
+- It registers the directory in `scripts/host-plugins.mjs` with `host: "bb"`
+  and `reaches: []`, not in the root workspaces or `pi.extensions`, and installs
+  nothing.
 - Replace `workspace:` and `catalog:` versions with published ones, copy any
   unpublished monorepo source the plugin imports into it, then run
   `npm install --ignore-scripts` in its directory and commit the lockfile.
