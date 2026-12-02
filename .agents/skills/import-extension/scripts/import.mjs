@@ -245,8 +245,9 @@ const removed = REMOVED.filter(
     !(host && TOOLCHAIN.includes(path)) &&
     files.some((file) => file.path === path || file.path.startsWith(`${path}/`)),
 );
+// A plugin with no package.json of its own is inert until its integration gives it one.
 const registration = host
-  ? `{ dir: "${dir}", host: "${host}", reaches: [] }`
+  ? `{ dir: "${dir}", host: "${host}", reaches: []${ownPackage ? "" : ", inert: true"} }`
   : `${entries.map((entry) => `./${dir}/${entry.replace(/^\.\//, "")}`).join(", ")}`;
 
 // ---- 1. Verbatim import commit ----
@@ -472,6 +473,10 @@ const monorepo = Object.entries({
   .filter(([, version]) => /^(catalog|workspace):/.test(String(version)))
   .map(([dep]) => dep);
 if (monorepo.length) notes.push(`Replace catalog:/workspace: versions for ${monorepo.join(", ")}.`);
+if (host && !ownPackage)
+  notes.push(
+    `Write ${dir}/package.json with its own typecheck and test scripts, then drop inert: true from its entry in scripts/host-plugins.mjs.`,
+  );
 if (host)
   notes.push(
     `Install its dependencies (npm install --ignore-scripts in ${dir}/) and commit its package-lock.json; set the reaches list in scripts/host-plugins.mjs if it imports repository packages.`,

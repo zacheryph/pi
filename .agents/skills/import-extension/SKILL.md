@@ -138,11 +138,14 @@ node .agents/skills/import-extension/scripts/import.mjs paseo-pi \
 - Name, version and license come from the nearest `package.json` above the
   directory; the entry records it as the enclosing package.
 - It registers the directory in `scripts/host-plugins.mjs` with
-  `host: "paseo"` and `reaches: []`, and installs nothing.
-- The integration writes the plugin's `package.json` (private, Paseo's plugin
-  manifest, its own `typecheck` and `test` scripts), copies in or replaces what
-  the code imports from outside the directory, and installs its dependencies
-  as for a bb plugin.
+  `host: "paseo"`, `reaches: []` and, when the directory has no `package.json`
+  of its own, `inert: true`, and installs nothing. An inert plugin is left out
+  of precommit, `npm run deps` and the package boundary until it has a package.
+- The integration writes the plugin's `package.json` (private, its own
+  `typecheck` and `test` scripts) and its `paseo-plugin.json` manifest, drops
+  `inert: true` (a script test fails while a plugin has a `package.json` and the
+  flag, or the reverse), copies in or replaces what the code imports from
+  outside the directory, and installs its dependencies as for a bb plugin.
 - Pass the GitHub URL as `--source`, not a local clone: the entry records the
   source as given.
 

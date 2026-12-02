@@ -381,7 +381,12 @@ void test("imports a Paseo plugin from a source subtree inside a monorepo packag
   assert.deepEqual(manifest.workspaces, []);
   assert.deepEqual(manifest.pi.extensions, ["./extensions/pi-first/src/index.ts"]);
   const { HOST_PLUGINS } = await import(join(repo, "scripts/host-plugins.mjs"));
-  assert.deepEqual(HOST_PLUGINS.at(-1), { dir: "paseo-fixture", host: "paseo", reaches: [] });
+  assert.deepEqual(HOST_PLUGINS.at(-1), {
+    dir: "paseo-fixture",
+    host: "paseo",
+    reaches: [],
+    inert: true,
+  });
   assert.match(result.stdout, /Give it a package\.json/);
   assert.match(result.stdout, /outside `packages\/server\/src\/providers\/pi\/`/);
 });
@@ -396,7 +401,10 @@ void test("a dry run checks the tree hash and leaves nothing behind", (t) => {
   assert.ok(result.stdout.includes(git(upstream, ["rev-parse", `v0.18.2:${PASEO_DIR}`])));
   assert.match(result.stdout, /equals upstream's \(3 files, Apache-2\.0\)/);
   assert.match(result.stdout, /copy LICENSE from upstream packages\/server\/LICENSE/);
-  assert.match(result.stdout, /register \{ dir: "paseo-fixture", host: "paseo", reaches: \[\] \}/);
+  assert.match(
+    result.stdout,
+    /register \{ dir: "paseo-fixture", host: "paseo", reaches: \[\], inert: true \}/,
+  );
   assert.equal(git(repo, ["rev-parse", "HEAD"]), head);
   assert.equal(git(repo, ["status", "--porcelain"]), "");
   assert.equal(existsSync(join(repo, "paseo-fixture")), false);
