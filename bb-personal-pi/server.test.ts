@@ -8,8 +8,7 @@ function registeredDeclaration() {
   const declaration = host.harness.registrations.providerRegistrations.find(
     (entry) => entry.id === "personal-pi",
   );
-  if (declaration === undefined)
-    throw new Error("expected pi to be registered");
+  if (declaration === undefined) throw new Error("expected pi to be registered");
   return declaration;
 }
 

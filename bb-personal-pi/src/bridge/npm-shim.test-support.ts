@@ -1,7 +1,4 @@
-export function npmNodeShim(
-  cliPath: string,
-  template: "modern" | "legacy" = "modern",
-): string {
+export function npmNodeShim(cliPath: string, template: "modern" | "legacy" = "modern"): string {
   const lines =
     template === "legacy"
       ? [

@@ -1,11 +1,4 @@
-import {
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
@@ -47,12 +40,9 @@ it.each(["retained", "removed before relocation", "removed after relocation"])(
     writeFileSync(sessionFile, `${JSON.stringify(header)}\n${history}`, {
       mode: 0o600,
     });
-    if (previousState === "removed before relocation")
-      rmSync(previous, { recursive: true });
+    if (previousState === "removed before relocation") rmSync(previous, { recursive: true });
     const cli = join(
-      dirname(
-        fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")),
-      ),
+      dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"))),
       "cli.js",
     );
     const lifecycleFile = join(target, "lifecycle.jsonl");
@@ -71,10 +61,7 @@ export default function (pi) {
 }
 `,
     );
-    vi.stubEnv(
-      PI_BRIDGE_ARGS_ENV,
-      JSON.stringify([cli, "--extension", lifecycleExtension]),
-    );
+    vi.stubEnv(PI_BRIDGE_ARGS_ENV, JSON.stringify([cli, "--extension", lifecycleExtension]));
     vi.stubEnv("PI_CODING_AGENT_DIR", join(target, "agent"));
     vi.stubEnv("PI_OFFLINE", "1");
     vi.stubEnv("ANTHROPIC_API_KEY", "unused-local-rpc-test-key");
@@ -86,22 +73,18 @@ export default function (pi) {
       options: FULL_PERMISSION_OPTIONS,
     });
     expect(resumed.error).toBeUndefined();
-    const lifecycle = z
-      .array(z.object({ event: z.string(), pid: z.number() }))
-      .parse(
-        readFileSync(lifecycleFile, "utf8")
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line)),
-      );
+    const lifecycle = z.array(z.object({ event: z.string(), pid: z.number() })).parse(
+      readFileSync(lifecycleFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line)),
+    );
     expect(lifecycle).toEqual([
       { event: "start", pid: expect.any(Number) },
       { event: "shutdown", pid: lifecycle[0]?.pid },
       { event: "start", pid: expect.any(Number) },
     ]);
-    const { providerThreadId } = z
-      .object({ providerThreadId: z.string() })
-      .parse(resumed.result);
+    const { providerThreadId } = z.object({ providerThreadId: z.string() }).parse(resumed.result);
     expect(providerThreadId).not.toBe("pi_relocation");
     expect(harness.messages).toContainEqual(
       expect.objectContaining({
@@ -121,13 +104,8 @@ export default function (pi) {
     });
     expect(stopped.error).toBeUndefined();
     const relocatedBytes = readFileSync(relocatedFile, "utf8");
-    expect(
-      relocatedBytes
-        .slice(relocatedBytes.indexOf("\n") + 1)
-        .startsWith(history),
-    ).toBe(true);
-    if (previousState === "removed after relocation")
-      rmSync(previous, { recursive: true });
+    expect(relocatedBytes.slice(relocatedBytes.indexOf("\n") + 1).startsWith(history)).toBe(true);
+    if (previousState === "removed after relocation") rmSync(previous, { recursive: true });
     const resumedAgain = await harness.request(202, "thread/resume", {
       threadId: "thr_relocation",
       providerThreadId,
@@ -146,14 +124,7 @@ export default function (pi) {
     const child = new PiRpcChild({
       cwd: target,
       env: process.env,
-      args: [
-        "--mode",
-        "rpc",
-        "--session",
-        relocatedFile,
-        "--session-dir",
-        harness.sessionDir,
-      ],
+      args: ["--mode", "rpc", "--session", relocatedFile, "--session-dir", harness.sessionDir],
       recordThreadId: null,
       onEvent: () => undefined,
       onChannelMessage: () => undefined,
@@ -172,14 +143,10 @@ export default function (pi) {
         .parse(JSON.parse(bytes.split("\n")[0]!));
       expect(forkHeader.id).not.toBe(header.id);
       expect(forkHeader.cwd).toBe(target);
-      expect(realpathSync(forkHeader.parentSession)).toBe(
-        realpathSync(sessionFile),
-      );
+      expect(realpathSync(forkHeader.parentSession)).toBe(realpathSync(sessionFile));
       const messages = await child.request({ type: "get_messages" });
       expect(JSON.stringify(messages.data)).toContain("Keep this conversation");
-      expect(readFileSync(sessionFile, "utf8")).toBe(
-        `${JSON.stringify(header)}\n${history}`,
-      );
+      expect(readFileSync(sessionFile, "utf8")).toBe(`${JSON.stringify(header)}\n${history}`);
       expect(bytes.slice(bytes.indexOf("\n") + 1)).toContain(history);
     } finally {
       child.kill();
@@ -218,9 +185,7 @@ it("keeps the original session and discards an unsuccessful relocation before re
   });
   expect(readFileSync(sessionFile, "utf8")).toBe(contents);
   expect(readdirSync(harness.sessionDir)).toEqual(["pi_original.jsonl"]);
-  expect(
-    harness.messages.some((message) => message.method === "thread/identity"),
-  ).toBe(false);
+  expect(harness.messages.some((message) => message.method === "thread/identity")).toBe(false);
   const retried = await harness.request(201, "thread/resume", {
     ...params,
     options: FULL_PERMISSION_OPTIONS,

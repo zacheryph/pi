@@ -22,10 +22,7 @@ const FIRE_AND_FORGET_METHODS = new Set([
 interface PendingExtensionUiRequest {
   scope: object;
   request: PiExtensionUiRequest;
-  respond: (
-    requestId: string | number,
-    fields: PiExtensionUiResponseFields,
-  ) => void;
+  respond: (requestId: string | number, fields: PiExtensionUiResponseFields) => void;
 }
 
 export interface ExtensionUiCoordinatorOptions {
@@ -37,10 +34,7 @@ export interface HandleExtensionUiRequestArgs {
   request: Record<string, unknown>;
   threadId: string;
   providerThreadId: string;
-  respond: (
-    requestId: string | number,
-    fields: PiExtensionUiResponseFields,
-  ) => void;
+  respond: (requestId: string | number, fields: PiExtensionUiResponseFields) => void;
 }
 
 export interface ExtensionUiCoordinator {
@@ -65,10 +59,7 @@ function cardTitle(title: string): string {
   }
   let shortened = "";
   for (const codePoint of trimmed) {
-    if (
-      shortened.length + codePoint.length >
-      PLUGIN_INTERACTION_MAX_TITLE_LENGTH - 1
-    ) {
+    if (shortened.length + codePoint.length > PLUGIN_INTERACTION_MAX_TITLE_LENGTH - 1) {
       break;
     }
     shortened += codePoint;
@@ -103,9 +94,7 @@ export function createExtensionUiCoordinator(
         method: request.method,
         ...(request.options ? { options: request.options } : {}),
         ...(request.message !== undefined ? { message: request.message } : {}),
-        ...(request.placeholder !== undefined
-          ? { placeholder: request.placeholder }
-          : {}),
+        ...(request.placeholder !== undefined ? { placeholder: request.placeholder } : {}),
         ...(request.prefill !== undefined ? { prefill: request.prefill } : {}),
       });
       nextRequestId += 1;

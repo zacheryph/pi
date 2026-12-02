@@ -8,21 +8,15 @@ const sessionHeaderSchema = z
   })
   .passthrough();
 
-export function piSessionNeedsRelocation(
-  sessionFile: string,
-  cwd: string,
-): boolean {
+export function piSessionNeedsRelocation(sessionFile: string, cwd: string): boolean {
   if (!statSync(cwd).isDirectory()) {
-    throw new Error(
-      `Cannot resume: working directory "${cwd}" is not a directory.`,
-    );
+    throw new Error(`Cannot resume: working directory "${cwd}" is not a directory.`);
   }
   let contents: string;
   try {
     contents = readFileSync(sessionFile, "utf8");
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return false;
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
     throw error;
   }
   const newline = contents.indexOf("\n");
@@ -44,15 +38,12 @@ const sessionIdentitySchema = z
 
 export type PiSessionFileState = "missing" | "valid" | "invalid";
 
-export function readPiSessionFileState(
-  sessionFile: string,
-): PiSessionFileState {
+export function readPiSessionFileState(sessionFile: string): PiSessionFileState {
   let contents: string;
   try {
     contents = readFileSync(sessionFile, "utf8");
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return "missing";
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return "missing";
     throw error;
   }
   for (const line of contents.split("\n")) {

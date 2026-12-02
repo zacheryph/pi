@@ -64,9 +64,7 @@ function toCatalogModel(model: PiRpcModel): PiCatalogModel | undefined {
   return {
     id: model.id,
     input: Array.isArray(model.input)
-      ? model.input.filter(
-          (entry): entry is string => typeof entry === "string",
-        )
+      ? model.input.filter((entry): entry is string => typeof entry === "string")
       : [],
     name: typeof model.name === "string" ? model.name : model.id,
     provider: model.provider,
@@ -98,16 +96,12 @@ async function spawnCatalog(
     served: boolean;
     refreshing: Promise<void> | null;
     channelRequest(method: string, timeoutMs: number): Promise<unknown>;
-    getModelScope():
-      | { scopedModelIds: string[]; defaultModelId?: string }
-      | undefined;
+    getModelScope(): { scopedModelIds: string[]; defaultModelId?: string } | undefined;
   }
 
   let generation: CatalogChildGeneration | null = null;
   const spawnGeneration = (): CatalogChildGeneration => {
-    let modelScope:
-      | { scopedModelIds: string[]; defaultModelId?: string }
-      | undefined;
+    let modelScope: { scopedModelIds: string[]; defaultModelId?: string } | undefined;
     let settleModelScopeRequest: (() => void) | undefined;
     const pendingReplies = new Map<
       string,
@@ -117,16 +111,11 @@ async function spawnCatalog(
     let exitInfo: PiRpcChildExitInfo | null = null;
     const acceptModelScope = (value: Record<string, unknown>): void => {
       const scopedModelIds = Array.isArray(value.scopedModelIds)
-        ? value.scopedModelIds.filter(
-            (id): id is string => typeof id === "string",
-          )
+        ? value.scopedModelIds.filter((id): id is string => typeof id === "string")
         : [];
       modelScope = {
         scopedModelIds,
-        defaultModelId:
-          typeof value.defaultModelId === "string"
-            ? value.defaultModelId
-            : undefined,
+        defaultModelId: typeof value.defaultModelId === "string" ? value.defaultModelId : undefined,
       };
     };
     const child = new PiRpcChild({
@@ -172,10 +161,7 @@ async function spawnCatalog(
       },
       recordThreadId: null,
     });
-    const channelRequest = (
-      method: string,
-      timeoutMs: number,
-    ): Promise<unknown> => {
+    const channelRequest = (method: string, timeoutMs: number): Promise<unknown> => {
       if (exitInfo !== null) {
         return Promise.reject(new PiRpcChildExitedError(exitInfo));
       }
@@ -215,9 +201,7 @@ async function spawnCatalog(
           method: "model-scope",
         });
       });
-      return typeof data === "object" && data !== null
-        ? (data as Record<string, unknown>)
-        : {};
+      return typeof data === "object" && data !== null ? (data as Record<string, unknown>) : {};
     })();
     return {
       child,
@@ -234,26 +218,21 @@ async function spawnCatalog(
     }
     return generation;
   };
-  const refreshModels = async (
-    active: CatalogChildGeneration,
-  ): Promise<void> => {
+  const refreshModels = async (active: CatalogChildGeneration): Promise<void> => {
     let reason: string;
     try {
-      const reply = (await active.channelRequest(
-        "refresh-models",
-        REFRESH_MODELS_TIMEOUT_MS,
-      )) as { refreshed?: unknown; reason?: unknown } | null | undefined;
+      const reply = (await active.channelRequest("refresh-models", REFRESH_MODELS_TIMEOUT_MS)) as
+        | { refreshed?: unknown; reason?: unknown }
+        | null
+        | undefined;
       if (reply?.refreshed === true) {
         return;
       }
-      reason =
-        typeof reply?.reason === "string" ? reply.reason : "not refreshed";
+      reason = typeof reply?.reason === "string" ? reply.reason : "not refreshed";
     } catch (error) {
       reason = error instanceof Error ? error.message : String(error);
     }
-    process.stderr.write(
-      `pi bridge: restarting the model catalog child: ${reason}\n`,
-    );
+    process.stderr.write(`pi bridge: restarting the model catalog child: ${reason}\n`);
     active.child.kill();
     throw new PiRpcChildExitedError(await active.child.waitForExit());
   };
@@ -266,9 +245,7 @@ async function spawnCatalog(
     });
     return active.refreshing;
   };
-  const fetchRawFrom = async (
-    active: CatalogChildGeneration,
-  ): Promise<PiRpcModel[]> => {
+  const fetchRawFrom = async (active: CatalogChildGeneration): Promise<PiRpcModel[]> => {
     await active.ready;
     await ensureFreshModels(active);
     const data = (await active.child.requestOk({
@@ -277,8 +254,7 @@ async function spawnCatalog(
     active.served = true;
     touch();
     return (data?.models ?? []).filter(
-      (entry): entry is PiRpcModel =>
-        typeof entry === "object" && entry !== null,
+      (entry): entry is PiRpcModel => typeof entry === "object" && entry !== null,
     );
   };
   const fetchGeneration = async (): Promise<{
@@ -296,10 +272,8 @@ async function spawnCatalog(
       return { active, raw: await fetchRawFrom(active) };
     }
   };
-  const fetchRaw = async (): Promise<PiRpcModel[]> =>
-    (await fetchGeneration()).raw;
-  const probe = async (): Promise<Record<string, unknown>> =>
-    activeGeneration().ready;
+  const fetchRaw = async (): Promise<PiRpcModel[]> => (await fetchGeneration()).raw;
+  const probe = async (): Promise<Record<string, unknown>> => activeGeneration().ready;
   await probe();
   return {
     async listModels() {
@@ -335,9 +309,7 @@ async function spawnCatalog(
 
 function catalogIdleMs(): number {
   const configured = Number(process.env.BB_PI_CATALOG_IDLE_MS);
-  return Number.isFinite(configured) && configured > 0
-    ? configured
-    : 5 * 60_000;
+  return Number.isFinite(configured) && configured > 0 ? configured : 5 * 60_000;
 }
 const catalogIdleTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -360,21 +332,18 @@ export function peekPiCatalog(cwd: string): Promise<PiCatalog> | null {
   return catalogsByCwd.get(resolve(cwd)) ?? null;
 }
 
-export function getPiCatalog(
-  cwd: string,
-  extensionPath: string,
-): Promise<PiCatalog> {
+export function getPiCatalog(cwd: string, extensionPath: string): Promise<PiCatalog> {
   const key = resolve(cwd);
   const existing = catalogsByCwd.get(key);
   if (existing) {
     return existing;
   }
-  const created = spawnCatalog(key, extensionPath, () =>
-    touchCatalog(key),
-  ).catch((error: unknown) => {
-    catalogsByCwd.delete(key);
-    throw error;
-  });
+  const created = spawnCatalog(key, extensionPath, () => touchCatalog(key)).catch(
+    (error: unknown) => {
+      catalogsByCwd.delete(key);
+      throw error;
+    },
+  );
   catalogsByCwd.set(key, created);
   return created;
 }
@@ -387,9 +356,7 @@ export async function closeAllPiCatalogs(): Promise<void> {
   const catalogs = [...catalogsByCwd.values()];
   catalogsByCwd.clear();
   await Promise.all(
-    catalogs.map((catalog) =>
-      catalog.then((entry) => entry.close()).catch(() => undefined),
-    ),
+    catalogs.map((catalog) => catalog.then((entry) => entry.close()).catch(() => undefined)),
   );
 }
 

@@ -32,9 +32,7 @@ function questionHasOptions(question: Question): boolean {
   return question.options.length > 0;
 }
 
-export function createInitialFormState(
-  questions: readonly Question[],
-): QuestionFormState {
+export function createInitialFormState(questions: readonly Question[]): QuestionFormState {
   const state: QuestionFormState = {};
   for (const question of questions) {
     state[question.id] = {
@@ -59,26 +57,17 @@ export function answerStateFor(
   );
 }
 
-function validSelectedValues(
-  question: Question,
-  selectedValues: readonly string[],
-): string[] {
+function validSelectedValues(question: Question, selectedValues: readonly string[]): string[] {
   const optionValues = new Set(question.options.map((option) => option.value));
   return selectedValues.filter((value) => optionValues.has(value));
 }
 
-export function isQuestionAnswered(
-  question: Question,
-  state: QuestionAnswerState,
-): boolean {
+export function isQuestionAnswered(question: Question, state: QuestionAnswerState): boolean {
   if (validSelectedValues(question, state.selected).length > 0) return true;
   return state.otherSelected && state.otherText.trim().length > 0;
 }
 
-function buildQuestionAnswer(
-  question: Question,
-  state: QuestionAnswerState,
-): QuestionAnswer {
+function buildQuestionAnswer(question: Question, state: QuestionAnswerState): QuestionAnswer {
   const freeText = state.otherText.trim();
   const includeFreeText = state.otherSelected && freeText.length > 0;
   if (question.multiSelect) {
@@ -112,16 +101,12 @@ export function areRequiredQuestionsAnswered(
     questions.length > 0 &&
     questions.every(
       (question) =>
-        !question.required ||
-        isQuestionAnswered(question, answerStateFor(formState, question)),
+        !question.required || isQuestionAnswered(question, answerStateFor(formState, question)),
     )
   );
 }
 
-export type QuestionShortcutChoice =
-  | { kind: "option"; value: string }
-  | { kind: "other" }
-  | null;
+export type QuestionShortcutChoice = { kind: "option"; value: string } | { kind: "other" } | null;
 
 export function resolveQuestionShortcutChoice(
   question: Question,
@@ -129,11 +114,7 @@ export function resolveQuestionShortcutChoice(
 ): QuestionShortcutChoice {
   const option = question.options[index];
   if (option) return { kind: "option", value: option.value };
-  if (
-    index === question.options.length &&
-    question.options.length > 0 &&
-    question.allowFreeText
-  ) {
+  if (index === question.options.length && question.options.length > 0 && question.allowFreeText) {
     return { kind: "other" };
   }
   return null;

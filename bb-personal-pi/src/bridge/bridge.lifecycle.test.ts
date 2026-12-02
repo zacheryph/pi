@@ -1,16 +1,7 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-} from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  experimental_closeAllForTests,
-  experimental_scratchDirForTests,
-} from "./bridge.js";
+import { experimental_closeAllForTests, experimental_scratchDirForTests } from "./bridge.js";
 import {
   FULL_PERMISSION_OPTIONS,
   type FakePiBridgeHarness,
@@ -34,11 +25,9 @@ afterEach(async () => {
 let nextId = 1000;
 
 function resultProviderThreadId(result: unknown): string {
-  const providerThreadId = (result as { providerThreadId?: unknown })
-    .providerThreadId;
+  const providerThreadId = (result as { providerThreadId?: unknown }).providerThreadId;
   expect(typeof providerThreadId).toBe("string");
-  if (typeof providerThreadId !== "string")
-    throw new Error("missing providerThreadId");
+  if (typeof providerThreadId !== "string") throw new Error("missing providerThreadId");
   return providerThreadId;
 }
 
@@ -120,9 +109,7 @@ it("stop{release} ends the child after a local-file-only turn", async () => {
       .some(
         (delta) =>
           delta.kind === "item.textDelta" &&
-          String(delta.text).includes(
-            `[Attached file "notes.md": ${filePath}]`,
-          ),
+          String(delta.text).includes(`[Attached file "notes.md": ${filePath}]`),
       ),
   ).toBe(true);
   const stop = await harness.request((nextId += 1), "thread/stop", {
@@ -210,9 +197,7 @@ it("the fork helper child exits once the fork is done", async () => {
   expect(forkResponse.result).toMatchObject({
     providerThreadId: "thr_lc_fork",
   });
-  expect(readFileSync(join(sessionDir, "thr_lc_src.jsonl"), "utf8")).toBe(
-    sourceBefore,
-  );
+  expect(readFileSync(join(sessionDir, "thr_lc_src.jsonl"), "utf8")).toBe(sourceBefore);
   expect(existsSync(join(sessionDir, "thr_lc_fork.jsonl"))).toBe(true);
   await harness.request((nextId += 1), "thread/stop", {
     threadId: "thr_lc_fork",
@@ -233,9 +218,7 @@ async function expectScratchFilesGone(): Promise<void> {
   const deadline = Date.now() + 10_000;
   while (scratchFiles().length > 0) {
     if (Date.now() > deadline) {
-      throw new Error(
-        `scratch files left behind: ${scratchFiles().join(", ")}`,
-      );
+      throw new Error(`scratch files left behind: ${scratchFiles().join(", ")}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
@@ -246,10 +229,7 @@ it("start_after_release_selects_fresh_pi_session", async () => {
   const sentinel = "legacy session sentinel";
   const first = await harness.startThread(threadId);
   const oldProviderThreadId = resultProviderThreadId(first.result);
-  const oldSessionFile = join(
-    harness.sessionDir,
-    `${oldProviderThreadId}.jsonl`,
-  );
+  const oldSessionFile = join(harness.sessionDir, `${oldProviderThreadId}.jsonl`);
   expect(existsSync(oldSessionFile)).toBe(true);
 
   const released = await harness.request((nextId += 1), "thread/stop", {
@@ -263,22 +243,12 @@ it("start_after_release_selects_fresh_pi_session", async () => {
   await expectScratchFilesGone();
 
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
-  const session = SessionManager.open(
-    oldSessionFile,
-    harness.sessionDir,
-    harness.workspaceDir,
-  );
+  const session = SessionManager.open(oldSessionFile, harness.sessionDir, harness.workspaceDir);
   session.appendMessage({ role: "user", content: sentinel, timestamp: 3 });
-  const reopened = SessionManager.open(
-    oldSessionFile,
-    harness.sessionDir,
-    harness.workspaceDir,
+  const reopened = SessionManager.open(oldSessionFile, harness.sessionDir, harness.workspaceDir);
+  expect(reopened.getEntries().some((entry) => JSON.stringify(entry).includes(sentinel))).toBe(
+    true,
   );
-  expect(
-    reopened
-      .getEntries()
-      .some((entry) => JSON.stringify(entry).includes(sentinel)),
-  ).toBe(true);
   const oldBytes = readFileSync(oldSessionFile, "utf8");
 
   const second = await harness.startThread(threadId, {
@@ -293,10 +263,7 @@ it("start_after_release_selects_fresh_pi_session", async () => {
     /^pi_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
   );
   expect(readFileSync(oldSessionFile, "utf8")).toBe(oldBytes);
-  const freshSessionFile = join(
-    harness.sessionDir,
-    `${newProviderThreadId}.jsonl`,
-  );
+  const freshSessionFile = join(harness.sessionDir, `${newProviderThreadId}.jsonl`);
   expect(freshSessionFile).not.toBe(oldSessionFile);
   expect(existsSync(freshSessionFile)).toBe(true);
   const freshSession = SessionManager.open(
@@ -308,10 +275,7 @@ it("start_after_release_selects_fresh_pi_session", async () => {
   expect(freshContext.messages).toEqual([]);
   const identities = harness.messages
     .filter((message) => message.method === "thread/identity")
-    .map(
-      (message) =>
-        message.params as { threadId?: unknown; providerThreadId?: unknown },
-    )
+    .map((message) => message.params as { threadId?: unknown; providerThreadId?: unknown })
     .filter((params) => params.threadId === threadId);
   expect(identities).toHaveLength(2);
   expect(identities.map((params) => params.providerThreadId)).toEqual([
@@ -331,8 +295,7 @@ it("start_after_release_selects_fresh_pi_session", async () => {
 it("release_resume_preserves_pi_session_and_replaces_configuration", async () => {
   const threadId = "thr_lc_facet_switch";
   const oldInstructions = "planner instructions: only plan the work";
-  const newInstructions =
-    "orchestrator instructions: implement the approved plan";
+  const newInstructions = "orchestrator instructions: implement the approved plan";
   const oldTool = {
     name: "planner_only_tool",
     description: "Only available to the planner facet.",
@@ -352,9 +315,7 @@ it("release_resume_preserves_pi_session_and_replaces_configuration", async () =>
   expect(providerThreadId).toMatch(/^pi_/u);
   const sessionFile = join(harness.sessionDir, `${providerThreadId}.jsonl`);
   expect(existsSync(sessionFile)).toBe(true);
-  const initialHeader = JSON.parse(
-    readFileSync(sessionFile, "utf8").split("\n", 1)[0]!,
-  );
+  const initialHeader = JSON.parse(readFileSync(sessionFile, "utf8").split("\n", 1)[0]!);
   const initialFiles = scratchFiles();
   expect(initialFiles).toHaveLength(2);
   expect(
@@ -399,20 +360,14 @@ it("release_resume_preserves_pi_session_and_replaces_configuration", async () =>
   expect(existsSync(sessionFile)).toBe(true);
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
   const sentinel = "facet switch persisted sentinel";
-  const seeded = SessionManager.open(
-    sessionFile,
-    harness.sessionDir,
-    harness.workspaceDir,
-  );
+  const seeded = SessionManager.open(sessionFile, harness.sessionDir, harness.workspaceDir);
   seeded.appendMessage({ role: "user", content: sentinel, timestamp: 10 });
   const independentlySeeded = SessionManager.open(
     sessionFile,
     harness.sessionDir,
     harness.workspaceDir,
   );
-  expect(
-    JSON.stringify(independentlySeeded.buildSessionContext().messages),
-  ).toContain(sentinel);
+  expect(JSON.stringify(independentlySeeded.buildSessionContext().messages)).toContain(sentinel);
 
   const resumed = await harness.request((nextId += 1), "thread/resume", {
     threadId,
@@ -432,9 +387,7 @@ it("release_resume_preserves_pi_session_and_replaces_configuration", async () =>
     harness.sessionDir,
     harness.workspaceDir,
   );
-  expect(
-    JSON.stringify(independentlyResumed.buildSessionContext().messages),
-  ).toContain(sentinel);
+  expect(JSON.stringify(independentlyResumed.buildSessionContext().messages)).toContain(sentinel);
   const resumedFiles = scratchFiles();
   expect(resumedFiles).toHaveLength(2);
   const resumedPrompt = readFileSync(
@@ -455,12 +408,8 @@ it("release_resume_preserves_pi_session_and_replaces_configuration", async () =>
   );
   expect(resumedPrompt).toContain(newInstructions);
   expect(resumedPrompt).not.toContain(oldInstructions);
-  expect(resumedTools.map((tool: { name: string }) => tool.name)).toContain(
-    newTool.name,
-  );
-  expect(resumedTools.map((tool: { name: string }) => tool.name)).not.toContain(
-    oldTool.name,
-  );
+  expect(resumedTools.map((tool: { name: string }) => tool.name)).toContain(newTool.name);
+  expect(resumedTools.map((tool: { name: string }) => tool.name)).not.toContain(oldTool.name);
 
   const resumedTurn = await harness.request((nextId += 1), "turn/start", {
     threadId,
@@ -486,10 +435,7 @@ it("resume_legacy_pi_session", async () => {
   const legacyProviderThreadId = "thr_lc_legacy_file";
   const sentinel = "legacy resume sentinel";
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
-  const source = SessionManager.create(
-    harness.workspaceDir,
-    harness.sessionDir,
-  );
+  const source = SessionManager.create(harness.workspaceDir, harness.sessionDir);
   source.appendMessage({ role: "user", content: sentinel, timestamp: 1 });
   source.appendMessage({
     role: "assistant",
@@ -508,20 +454,11 @@ it("resume_legacy_pi_session", async () => {
     stopReason: "stop",
     timestamp: 2,
   });
-  const legacyFile = join(
-    harness.sessionDir,
-    `${legacyProviderThreadId}.jsonl`,
-  );
+  const legacyFile = join(harness.sessionDir, `${legacyProviderThreadId}.jsonl`);
   copyFileSync(source.getSessionFile()!, legacyFile);
   const before = readFileSync(legacyFile, "utf8");
-  const reopened = SessionManager.open(
-    legacyFile,
-    harness.sessionDir,
-    harness.workspaceDir,
-  );
-  expect(JSON.stringify(reopened.buildSessionContext().messages)).toContain(
-    sentinel,
-  );
+  const reopened = SessionManager.open(legacyFile, harness.sessionDir, harness.workspaceDir);
+  expect(JSON.stringify(reopened.buildSessionContext().messages)).toContain(sentinel);
 
   const resumed = await harness.request((nextId += 1), "thread/resume", {
     threadId,
@@ -535,18 +472,10 @@ it("resume_legacy_pi_session", async () => {
   });
   const after = readFileSync(legacyFile, "utf8");
   expect(after).toBe(before);
-  expect(JSON.parse(after.split("\n", 1)[0]!)).toEqual(
-    JSON.parse(before.split("\n", 1)[0]!),
-  );
+  expect(JSON.parse(after.split("\n", 1)[0]!)).toEqual(JSON.parse(before.split("\n", 1)[0]!));
   expect(after).toContain(sentinel);
-  const afterReopen = SessionManager.open(
-    legacyFile,
-    harness.sessionDir,
-    harness.workspaceDir,
-  );
-  expect(JSON.stringify(afterReopen.buildSessionContext().messages)).toContain(
-    sentinel,
-  );
+  const afterReopen = SessionManager.open(legacyFile, harness.sessionDir, harness.workspaceDir);
+  expect(JSON.stringify(afterReopen.buildSessionContext().messages)).toContain(sentinel);
   const identity = harness.messages.find(
     (message) =>
       message.method === "thread/identity" &&
@@ -640,9 +569,7 @@ it("a child that ignores EOF and SIGTERM is SIGKILLed", async () => {
     expect((await stopping).result).toMatchObject({ ok: true });
     expect(harness.runningChildPids()).toContain(pid);
     await vi.advanceTimersByTimeAsync(8_000);
-    await expect
-      .poll(() => harness.runningChildPids(), { timeout: 15_000 })
-      .not.toContain(pid);
+    await expect.poll(() => harness.runningChildPids(), { timeout: 15_000 }).not.toContain(pid);
   } finally {
     await vi.advanceTimersByTimeAsync(8_000);
     vi.useRealTimers();

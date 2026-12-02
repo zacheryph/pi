@@ -58,9 +58,7 @@ it("serves only the connection that presents the token", async () => {
   expect(stranger.received()).toBe("");
 
   const extension = dial(channel, channel.env[PI_BRIDGE_CHANNEL_TOKEN_ENV]);
-  await vi.waitFor(() =>
-    expect(extension.received()).toBe('{"kind":"request","id":"early"}\n'),
-  );
+  await vi.waitFor(() => expect(extension.received()).toBe('{"kind":"request","id":"early"}\n'));
   extension.socket.write('{"kind":"ready"}\n');
   await vi.waitFor(() => expect(lines).toEqual(['{"kind":"ready"}']));
 });

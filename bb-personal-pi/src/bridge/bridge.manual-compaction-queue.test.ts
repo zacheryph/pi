@@ -50,17 +50,13 @@ async function start() {
       .split("\n")
       .filter((line) => line === "prompt").length;
   const releaseCompaction = () => writeFileSync(releasePath, "");
-  const boundaries = () =>
-    bridge.deltasOf(THREAD_ID).filter((d) => d.kind === "turn.boundary");
+  const boundaries = () => bridge.deltasOf(THREAD_ID).filter((d) => d.kind === "turn.boundary");
   const settledAfterReply = (text: string) => {
     const deltas = bridge.deltasOf(THREAD_ID);
     const reply = deltas.findIndex(
       (d) => d.kind === "item.textClose" && d.text === `Response to: ${text}`,
     );
-    return (
-      reply !== -1 &&
-      deltas.slice(reply).some((d) => d.kind === "turn.boundary")
-    );
+    return reply !== -1 && deltas.slice(reply).some((d) => d.kind === "turn.boundary");
   };
   return {
     bridge,
@@ -75,13 +71,8 @@ async function start() {
 
 it("holds a prompt sent while a Pi extension compacts and sends it when compaction ends", async () => {
   const t = await start();
-  expect(
-    (await t.turn("creq_ab23456789", "/compact-on-settle")).error,
-  ).toBeUndefined();
-  await t.bridge.waitFor(
-    () => t.boundaries().length >= 1,
-    "the compacting turn to settle",
-  );
+  expect((await t.turn("creq_ab23456789", "/compact-on-settle")).error).toBeUndefined();
+  await t.bridge.waitFor(() => t.boundaries().length >= 1, "the compacting turn to settle");
 
   const queued = await t.turn("creq_cd23456789", "sent during compaction");
   expect(queued.error).toBeUndefined();
@@ -98,13 +89,8 @@ it("holds a prompt sent while a Pi extension compacts and sends it when compacti
 
 it("retries a prompt Pi rejected before the bridge saw the compaction start", async () => {
   const t = await start();
-  expect(
-    (await t.turn("creq_ab23456789", "/compact-on-settle-late")).error,
-  ).toBeUndefined();
-  await t.bridge.waitFor(
-    () => t.boundaries().length >= 1,
-    "the compacting turn to settle",
-  );
+  expect((await t.turn("creq_ab23456789", "/compact-on-settle-late")).error).toBeUndefined();
+  await t.bridge.waitFor(() => t.boundaries().length >= 1, "the compacting turn to settle");
 
   const queued = await t.turn("creq_cd23456789", "raced with compaction");
   expect(queued.error).toBeUndefined();
@@ -121,13 +107,8 @@ it("retries a prompt Pi rejected before the bridge saw the compaction start", as
 
 it("drops a prompt held behind compaction when the thread is released", async () => {
   const t = await start();
-  expect(
-    (await t.turn("creq_ab23456789", "/compact-on-settle")).error,
-  ).toBeUndefined();
-  await t.bridge.waitFor(
-    () => t.boundaries().length >= 1,
-    "the compacting turn to settle",
-  );
+  expect((await t.turn("creq_ab23456789", "/compact-on-settle")).error).toBeUndefined();
+  await t.bridge.waitFor(() => t.boundaries().length >= 1, "the compacting turn to settle");
   expect((await t.turn("creq_cd23456789", "never sent")).error).toBeUndefined();
 
   const released = await t.bridge.request(++nextId, "thread/stop", {

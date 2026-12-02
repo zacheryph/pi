@@ -19,16 +19,11 @@ const args = process.argv.slice(2);
 if (args.includes("--version")) {
   if (process.env.FAKE_PI_PROCESS_LOG) {
     try {
-      appendFileSync(
-        process.env.FAKE_PI_PROCESS_LOG,
-        `version:${process.pid}:${process.ppid}\n`,
-      );
+      appendFileSync(process.env.FAKE_PI_PROCESS_LOG, `version:${process.pid}:${process.ppid}\n`);
     } catch {}
   }
   if (process.env.FAKE_PI_VERSION === "crash") {
-    process.stderr.write(
-      "Error: pi 0.84.0 failed to start\n    at main (pi.js:1:1)\n",
-    );
+    process.stderr.write("Error: pi 0.84.0 failed to start\n    at main (pi.js:1:1)\n");
     process.exit(1);
   }
   process.stdout.write(`${process.env.FAKE_PI_VERSION ?? "0.84.0"}\n`);
@@ -44,19 +39,14 @@ if (failNextStartFile && existsSync(failNextStartFile)) {
   process.stderr.write("Error: pi failed to start\n");
   process.exit(1);
 }
-const sessionFile = args.includes("--no-session")
-  ? undefined
-  : flag("--session");
+const sessionFile = args.includes("--no-session") ? undefined : flag("--session");
 const extensionPath = flag("--extension");
 const processLogPath = process.env.FAKE_PI_PROCESS_LOG;
 const commandLogPath = process.env.FAKE_PI_COMMAND_LOG;
 const supportsSettlement = process.env.FAKE_PI_SETTLEMENT !== "0";
 const promptDumpPath = process.env.FAKE_PI_PROMPT_DUMP;
 if (process.env.FAKE_PI_ENV_LOG) {
-  appendFileSync(
-    process.env.FAKE_PI_ENV_LOG,
-    `${process.env.FAKE_PI_ENV_MARKER ?? ""}\n`,
-  );
+  appendFileSync(process.env.FAKE_PI_ENV_LOG, `${process.env.FAKE_PI_ENV_MARKER ?? ""}\n`);
 }
 if (sessionFile !== undefined) {
   mkdirSync(dirname(sessionFile), { recursive: true });
@@ -75,9 +65,7 @@ if (sessionFile !== undefined) {
       header = JSON.parse(readFileSync(sessionFile, "utf8").split("\n")[0]);
     } catch {}
     if (header?.type !== "session") {
-      process.stderr.write(
-        `Error: Session file is not a valid pi session: ${sessionFile}\n`,
-      );
+      process.stderr.write(`Error: Session file is not a valid pi session: ${sessionFile}\n`);
       process.exit(1);
     }
   }
@@ -155,28 +143,20 @@ const requestedModel = flag("--model");
 let spawnIndex = 1;
 if (process.env.FAKE_PI_SPAWN_COUNTER_FILE) {
   try {
-    spawnIndex =
-      Number(readFileSync(process.env.FAKE_PI_SPAWN_COUNTER_FILE, "utf8")) + 1;
+    spawnIndex = Number(readFileSync(process.env.FAKE_PI_SPAWN_COUNTER_FILE, "utf8")) + 1;
   } catch {
     spawnIndex = 1;
   }
-  writeFileSync(
-    process.env.FAKE_PI_SPAWN_COUNTER_FILE,
-    String(spawnIndex),
-    "utf8",
-  );
+  writeFileSync(process.env.FAKE_PI_SPAWN_COUNTER_FILE, String(spawnIndex), "utf8");
 }
-const ignoreRequestedModel =
-  process.env.FAKE_PI_MISMATCH_FIRST_SPAWN === "1" && spawnIndex === 1;
+const ignoreRequestedModel = process.env.FAKE_PI_MISMATCH_FIRST_SPAWN === "1" && spawnIndex === 1;
 if (requestedModel !== undefined && !ignoreRequestedModel) {
   const requestedProvider = flag("--provider");
   const candidates = MODELS.filter(
     (entry) => !requestedProvider || entry.provider === requestedProvider,
   );
   model =
-    candidates.find(
-      (entry) => `${entry.provider}/${entry.id}` === requestedModel,
-    ) ??
+    candidates.find((entry) => `${entry.provider}/${entry.id}` === requestedModel) ??
     candidates.find((entry) => entry.id === requestedModel) ??
     MODELS[0];
 }
@@ -223,10 +203,7 @@ function respondError(id, command, error) {
 }
 function event(payload) {
   if (process.env.FAKE_PI_EVENT_LOG) {
-    appendFileSync(
-      process.env.FAKE_PI_EVENT_LOG,
-      `${JSON.stringify(payload)}\n`,
-    );
+    appendFileSync(process.env.FAKE_PI_EVENT_LOG, `${JSON.stringify(payload)}\n`);
   }
   send(payload);
 }
@@ -243,16 +220,11 @@ const extensionTools = new Map();
 const extensionHandlers = new Map();
 let activeTools = ["read", "bash", "edit", "write"];
 const scopedModel =
-  process.env.FAKE_PI_SCOPE_BY_SPAWN === "1"
-    ? MODELS[spawnIndex === 1 ? 0 : 1]
-    : undefined;
+  process.env.FAKE_PI_SCOPE_BY_SPAWN === "1" ? MODELS[spawnIndex === 1 ? 0 : 1] : undefined;
 const modelRegistry = {
   async refresh(options) {
     if (process.env.FAKE_PI_REFRESH_LOG) {
-      appendFileSync(
-        process.env.FAKE_PI_REFRESH_LOG,
-        `${JSON.stringify(options ?? null)}\n`,
-      );
+      appendFileSync(process.env.FAKE_PI_REFRESH_LOG, `${JSON.stringify(options ?? null)}\n`);
     }
     if (process.env.FAKE_PI_REFRESH_FAILURE === "hang") {
       return new Promise(() => undefined);
@@ -298,9 +270,7 @@ async function prepareExtensionLoadPath(path) {
         registerHooks({
           resolve(specifier, context, nextResolve) {
             const url = aliases.get(specifier);
-            return url
-              ? { url, shortCircuit: true }
-              : nextResolve(specifier, context);
+            return url ? { url, shortCircuit: true } : nextResolve(specifier, context);
           },
         });
         return path;
@@ -426,8 +396,7 @@ async function runPrompt(text) {
           content: [
             {
               type: "text",
-              text:
-                released === "steer" ? "Subagent finished" : "Wait interrupted",
+              text: released === "steer" ? "Subagent finished" : "Wait interrupted",
             },
           ],
         },
@@ -435,15 +404,12 @@ async function runPrompt(text) {
       });
     }
     if (released === "steer") {
-      const steerText =
-        process.env.FAKE_PI_DROP_STEER_AT_END === "1" ? null : steering.shift();
+      const steerText = process.env.FAKE_PI_DROP_STEER_AT_END === "1" ? null : steering.shift();
       if (steerText !== null && steerText !== undefined) {
         queueUpdate();
       }
       const reply =
-        steerText === null || steerText === undefined
-          ? "Held run ended"
-          : `Steered: ${steerText}`;
+        steerText === null || steerText === undefined ? "Held run ended" : `Steered: ${steerText}`;
       const steered = {
         role: "assistant",
         content: [{ type: "text", text: reply }],
@@ -609,14 +575,9 @@ async function runPrompt(text) {
     event({ type: "agent_start" });
   }
   const aborted = text === "/unexpected-abort";
-  const overflowFailure =
-    text === "/overflow-failed" || text === "/overflow-aborted";
+  const overflowFailure = text === "/overflow-failed" || text === "/overflow-aborted";
   const failed = text === "/fail-run" || text === "/retry-exhausted" || aborted;
-  const reply = failed
-    ? ""
-    : toolMatch
-      ? `Tool said: ${toolResultText}`
-      : `Response to: ${text}`;
+  const reply = failed ? "" : toolMatch ? `Tool said: ${toolResultText}` : `Response to: ${text}`;
   const assistant = {
     role: "assistant",
     content: [{ type: "text", text: reply }],
@@ -656,10 +617,8 @@ async function runPrompt(text) {
       attempt: 3,
       finalError: "scripted run failure",
     });
-  const optionalOverflow =
-    text === "/stop-overflow-cancel" || text === "/stop-overflow-error";
-  const compactionError =
-    text === "/overflow-failed" || text === "/stop-overflow-error";
+  const optionalOverflow = text === "/stop-overflow-cancel" || text === "/stop-overflow-error";
+  const compactionError = text === "/overflow-failed" || text === "/stop-overflow-error";
   if (overflowFailure || optionalOverflow || text === "/threshold-cancel") {
     event({
       type: "compaction_start",
@@ -670,9 +629,7 @@ async function runPrompt(text) {
       reason: overflowFailure || optionalOverflow ? "overflow" : "threshold",
       willRetry: false,
       aborted: !compactionError,
-      ...(compactionError
-        ? { errorMessage: "overflow recovery exhausted" }
-        : {}),
+      ...(compactionError ? { errorMessage: "overflow recovery exhausted" } : {}),
     });
   }
   isStreaming = false;
@@ -752,24 +709,16 @@ async function handle(command) {
       return;
     case "get_available_models":
       respond(id, "get_available_models", { models: availableModels });
-      if (
-        process.env.FAKE_PI_EXIT_AFTER_FIRST_AVAILABLE === "1" &&
-        spawnIndex === 1
-      ) {
+      if (process.env.FAKE_PI_EXIT_AFTER_FIRST_AVAILABLE === "1" && spawnIndex === 1) {
         setTimeout(exit, 25);
       }
       return;
     case "set_model": {
       const found = MODELS.find(
-        (entry) =>
-          entry.provider === command.provider && entry.id === command.modelId,
+        (entry) => entry.provider === command.provider && entry.id === command.modelId,
       );
       if (!found) {
-        respondError(
-          id,
-          "set_model",
-          `Model not found: ${command.provider}/${command.modelId}`,
-        );
+        respondError(id, "set_model", `Model not found: ${command.provider}/${command.modelId}`);
         return;
       }
       model = found;
@@ -864,8 +813,7 @@ async function handle(command) {
       event({ type: "compaction_start", reason: "manual" });
       await sleep(5);
       if (turnCounter === 0) {
-        const errorMessage =
-          "Compaction failed: Nothing to compact (session too small)";
+        const errorMessage = "Compaction failed: Nothing to compact (session too small)";
         event({
           type: "compaction_end",
           reason: "manual",
@@ -938,8 +886,7 @@ readLines(process.stdin, (line) => {
     command.type === "abort" ||
     command.type === "get_state" ||
     command.type === "get_session_stats" ||
-    (command.type === "prompt" &&
-      (supportsSettlement || command.streamingBehavior === "steer"))
+    (command.type === "prompt" && (supportsSettlement || command.streamingBehavior === "steer"))
   ) {
     void loaded.then(() => handle(command));
     return;

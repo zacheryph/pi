@@ -93,9 +93,7 @@ const piAssistantUsageSchema = z
 const piConversationMessageSchema = z
   .object({
     role: z.string(),
-    content: z
-      .union([z.string(), z.array(piMessageContentBlockSchema)])
-      .optional(),
+    content: z.union([z.string(), z.array(piMessageContentBlockSchema)]).optional(),
     stopReason: z.string().optional(),
     errorMessage: z.string().optional(),
     provider: z.string().optional(),
@@ -199,16 +197,11 @@ function piErrorInfo(message: string): ProviderErrorInfo {
     if (
       httpStatusCode === 401 ||
       httpStatusCode === 403 ||
-      /unauthorized|authentication[_ ](?:error|failed)|invalid api key/i.test(
-        message,
-      )
+      /unauthorized|authentication[_ ](?:error|failed)|invalid api key/i.test(message)
     )
       return "unauthorized";
     if (isContextOverflow(failed)) return "context-window-exceeded";
-    if (
-      httpStatusCode === 402 ||
-      /insufficient[_ ]quota|\bbilling\b/i.test(message)
-    )
+    if (httpStatusCode === 402 || /insufficient[_ ]quota|\bbilling\b/i.test(message))
       return "billing";
     if (
       httpStatusCode === 429 ||
@@ -220,11 +213,8 @@ function piErrorInfo(message: string): ProviderErrorInfo {
       !/\bE(?:CONNRESET|CONNREFUSED|PIPE|TIMEDOUT)\b/.test(message) &&
       !isRetryableAssistantError(failed)
     )
-      return httpStatusCode !== null && httpStatusCode < 500
-        ? "bad-request"
-        : "unknown";
-    if (httpStatusCode === 529 || /\boverloaded(?:_error)?\b/i.test(message))
-      return "overloaded";
+      return httpStatusCode !== null && httpStatusCode < 500 ? "bad-request" : "unknown";
+    if (httpStatusCode === 529 || /\boverloaded(?:_error)?\b/i.test(message)) return "overloaded";
     if (httpStatusCode !== null && httpStatusCode >= 500) return "internal";
     return "connection-failed";
   };
@@ -282,9 +272,7 @@ function hasPiImageContent(result: unknown): boolean {
   const parsed = piToolResultContentSchema.safeParse(result);
   return (
     parsed.success &&
-    parsed.data.content.some(
-      (block) => piImageContentBlockSchema.safeParse(block).success,
-    )
+    parsed.data.content.some((block) => piImageContentBlockSchema.safeParse(block).success)
   );
 }
 
@@ -320,9 +308,7 @@ type PiAssistantErrorMessage = PiAssistantMessage & {
   stopReason: "error";
 };
 type PiConversationMessage = z.infer<typeof piConversationMessageSchema>;
-type PiToolExecutionUpdateEvent = z.infer<
-  typeof piToolExecutionUpdateEventSchema
->;
+type PiToolExecutionUpdateEvent = z.infer<typeof piToolExecutionUpdateEventSchema>;
 
 const PI_EMPTY_BASH_OUTPUT_PLACEHOLDERS = ["(no output)"] as const;
 const PI_COMMAND_TOOL_NAMES = new Set(["bash"]);
@@ -344,9 +330,7 @@ function classifyPiToolUse(
 ): DeltaItemShape {
   if (PI_COMMAND_TOOL_NAMES.has(toolName)) {
     const parsed = bashArgsSchema.safeParse(args);
-    const command = parsed.success
-      ? toOptionalString(parsed.data.command)
-      : undefined;
+    const command = parsed.success ? toOptionalString(parsed.data.command) : undefined;
     const cwd =
       (parsed.success ? toOptionalString(parsed.data.cwd) : undefined) ??
       toOptionalString(sessionCwd);
@@ -384,13 +368,8 @@ function classifyPiToolUse(
       changes: [
         {
           path,
-          kind:
-            toolName === "edit" || parsed.data.oldText !== undefined
-              ? "update"
-              : "add",
-          ...(parsed.data.oldText === undefined
-            ? {}
-            : { oldText: parsed.data.oldText }),
+          kind: toolName === "edit" || parsed.data.oldText !== undefined ? "update" : "add",
+          ...(parsed.data.oldText === undefined ? {} : { oldText: parsed.data.oldText }),
           ...(newText === undefined ? {} : { newText }),
         },
       ],
@@ -458,10 +437,7 @@ function buildPiModelContextWindowLookup(
     if (contextWindow === undefined) {
       continue;
     }
-    byCanonicalId.set(
-      toCanonicalPiModelId(model.provider, model.id),
-      contextWindow,
-    );
+    byCanonicalId.set(toCanonicalPiModelId(model.provider, model.id), contextWindow);
     byModelId.set(model.id, contextWindow);
   }
   return { byCanonicalId, byModelId };
@@ -471,8 +447,7 @@ export function createPiModelContextWindowResolverFrom(
   models: readonly PiContextWindowModel[],
 ): PiModelContextWindowResolver {
   const modelContextWindowLookup = buildPiModelContextWindowLookup(models);
-  return (lastAssistant) =>
-    resolvePiModelContextWindow(lastAssistant, modelContextWindowLookup);
+  return (lastAssistant) => resolvePiModelContextWindow(lastAssistant, modelContextWindowLookup);
 }
 
 function resolvePiModelContextWindow(
@@ -487,9 +462,7 @@ function resolvePiModelContextWindow(
   const providerId = toOptionalString(lastAssistant?.provider);
   if (providerId) {
     return (
-      modelContextWindowLookup.byCanonicalId.get(
-        toCanonicalPiModelId(providerId, modelId),
-      ) ?? null
+      modelContextWindowLookup.byCanonicalId.get(toCanonicalPiModelId(providerId, modelId)) ?? null
     );
   }
 
@@ -513,16 +486,11 @@ interface StartedPiTool {
   deferredImageReadPath: string | null;
 }
 
-export function createPiDeltaTranslator(
-  options: CreatePiDeltaTranslatorOptions,
-) {
+export function createPiDeltaTranslator(options: CreatePiDeltaTranslatorOptions) {
   const { resolveModelContextWindow } = options;
 
   const startedToolShapes = new Map<string, StartedPiTool>();
-  const cumulativeTokensByThreadId = new Map<
-    string,
-    ThreadEventTokenUsageBreakdown
-  >();
+  const cumulativeTokensByThreadId = new Map<string, ThreadEventTokenUsageBreakdown>();
   const promptCacheTtlMsByThreadId = new Map<string, number>();
   const closedAssistantStreams = new Set<string>();
   const openThinkingStreams = new Map<string, Set<number>>();
@@ -551,16 +519,14 @@ export function createPiDeltaTranslator(
     const thinkingIndexes = openThinkingStreams.get(streamKey) ?? [];
     openThinkingStreams.delete(streamKey);
     return [
-      ...[...thinkingIndexes].map(
-        (contentIndex): ThreadDelta => ({
-          kind: "item.textClose",
-          key: {
-            channel: thinkingStreamChannel(contentIndex),
-            ...parentRefField,
-          },
-          channel: "reasoningText",
-        }),
-      ),
+      ...[...thinkingIndexes].map((contentIndex): ThreadDelta => ({
+        kind: "item.textClose",
+        key: {
+          channel: thinkingStreamChannel(contentIndex),
+          ...parentRefField,
+        },
+        channel: "reasoningText",
+      })),
       {
         kind: "item.textClose",
         key: { channel: ASSISTANT_STREAM_KEY, ...parentRefField },
@@ -569,9 +535,7 @@ export function createPiDeltaTranslator(
     ];
   }
 
-  function assistantStreamKey(
-    context: PiDeltaTranslationContext | undefined,
-  ): string {
+  function assistantStreamKey(context: PiDeltaTranslationContext | undefined): string {
     return `${context?.threadId ?? ""} ${context?.parentToolCallId ?? ""}`;
   }
 
@@ -593,9 +557,7 @@ export function createPiDeltaTranslator(
     }
   }
 
-  function clearThreadToolShapes(
-    context: PiDeltaTranslationContext | undefined,
-  ): void {
+  function clearThreadToolShapes(context: PiDeltaTranslationContext | undefined): void {
     const prefix = `${context?.threadId ?? ""} `;
     for (const key of [...startedToolShapes.keys()]) {
       if (key.startsWith(prefix)) {
@@ -614,8 +576,7 @@ export function createPiDeltaTranslator(
       ...(rawEvent.id !== undefined ? { id: rawEvent.id } : {}),
       method: rawEvent.method,
       params: {
-        serializationError:
-          "Provider raw event params were not JSON-serializable.",
+        serializationError: "Provider raw event params were not JSON-serializable.",
       },
     };
   }
@@ -668,22 +629,15 @@ export function createPiDeltaTranslator(
         raw: fallback.raw,
         rawType: fallback.rawType,
         vouchedTurn: true,
-        ...(context?.parentToolCallId
-          ? { parentRef: context.parentToolCallId }
-          : {}),
+        ...(context?.parentToolCallId ? { parentRef: context.parentToolCallId } : {}),
       },
     ];
   }
 
-  function translate(
-    event: unknown,
-    context?: PiDeltaTranslationContext,
-  ): ThreadDelta[] {
+  function translate(event: unknown, context?: PiDeltaTranslationContext): ThreadDelta[] {
     const sdkEnvelope = sdkMessageEnvelopeSchema.safeParse(event);
     if (sdkEnvelope.success) {
-      if (
-        piIgnoredEventSchema.safeParse(sdkEnvelope.data.params.message).success
-      ) {
+      if (piIgnoredEventSchema.safeParse(sdkEnvelope.data.params.message).success) {
         return [];
       }
       const parentToolCallId =
@@ -704,8 +658,7 @@ export function createPiDeltaTranslator(
           );
     }
 
-    const promptSettledEnvelope =
-      piPromptSettledEnvelopeSchema.safeParse(event);
+    const promptSettledEnvelope = piPromptSettledEnvelopeSchema.safeParse(event);
     if (promptSettledEnvelope.success) {
       clearThreadToolShapes(context);
       return [
@@ -720,8 +673,7 @@ export function createPiDeltaTranslator(
       ];
     }
 
-    const contextWindowUsageEnvelope =
-      threadContextWindowUsageEnvelopeSchema.safeParse(event);
+    const contextWindowUsageEnvelope = threadContextWindowUsageEnvelopeSchema.safeParse(event);
     if (contextWindowUsageEnvelope.success) {
       const { contextWindowUsage } = contextWindowUsageEnvelope.data.params;
       const used = contextWindowUsage.usedTokens;
@@ -729,10 +681,7 @@ export function createPiDeltaTranslator(
       return [
         {
           kind: "contextWindow",
-          used:
-            typeof used === "number" && Number.isFinite(used) && used >= 0
-              ? used
-              : null,
+          used: typeof used === "number" && Number.isFinite(used) && used >= 0 ? used : null,
           size: toPositiveNumber(size) ?? null,
           estimated: contextWindowUsage.estimated,
           attach: "currentOrLast",
@@ -748,9 +697,7 @@ export function createPiDeltaTranslator(
           kind: "provider.error",
           message: "Provider error",
           detail: errorEnvelope.data.params?.message ?? "unknown error",
-          errorInfo: piErrorInfo(
-            errorEnvelope.data.params?.message ?? "unknown error",
-          ),
+          errorInfo: piErrorInfo(errorEnvelope.data.params?.message ?? "unknown error"),
           settlesTurn: true,
         },
       ];
@@ -781,8 +728,7 @@ export function createPiDeltaTranslator(
 
       case "message_end":
       case "message_start": {
-        const assistantEvent =
-          piAssistantMessageBoundaryEventSchema.safeParse(event);
+        const assistantEvent = piAssistantMessageBoundaryEventSchema.safeParse(event);
         if (assistantEvent.success) {
           const streamKey = assistantStreamKey(context);
           const message = assistantEvent.data.message;
@@ -790,10 +736,7 @@ export function createPiDeltaTranslator(
             closedAssistantStreams.delete(streamKey);
             return closeUnfinishedAssistantStreams(streamKey, parentRefField);
           }
-          if (
-            message.stopReason === "error" ||
-            message.stopReason === "aborted"
-          ) {
+          if (message.stopReason === "error" || message.stopReason === "aborted") {
             return [];
           }
           closedAssistantStreams.add(streamKey);
@@ -814,10 +757,7 @@ export function createPiDeltaTranslator(
         if (!piEvent.success) {
           return [];
         }
-        if (
-          piEvent.data.type === "message_end" ||
-          !piEvent.data.message.display
-        ) {
+        if (piEvent.data.type === "message_end" || !piEvent.data.message.display) {
           return [];
         }
         const text = extractCustomMessageText(piEvent.data.message.content);
@@ -836,14 +776,10 @@ export function createPiDeltaTranslator(
           kind: "item.open",
           key: { channel: "compaction" },
           item: { type: "compaction" },
-          ...(parsed.data.reason === "manual"
-            ? {}
-            : { attach: "currentOrLast" }),
+          ...(parsed.data.reason === "manual" ? {} : { attach: "currentOrLast" }),
           noTurnFallback: noTurnFallbackFor(event, context),
         };
-        return parsed.data.reason === "manual"
-          ? [{ kind: "turn.open" }, open]
-          : [open];
+        return parsed.data.reason === "manual" ? [{ kind: "turn.open" }, open] : [open];
       }
 
       case "compaction_end": {
@@ -885,9 +821,7 @@ export function createPiDeltaTranslator(
                 : parsed.data.errorMessage
                   ? "failed"
                   : "completed",
-              ...(parsed.data.errorMessage
-                ? { error: { message: parsed.data.errorMessage } }
-                : {}),
+              ...(parsed.data.errorMessage ? { error: { message: parsed.data.errorMessage } } : {}),
             },
           ];
         }
@@ -900,12 +834,9 @@ export function createPiDeltaTranslator(
             message: parsed.data.aborted
               ? "Context compaction interrupted"
               : "Context compaction failed",
-            detail:
-              parsed.data.errorMessage ??
-              "Automatic context compaction was interrupted",
+            detail: parsed.data.errorMessage ?? "Automatic context compaction was interrupted",
             errorInfo: piErrorInfo(
-              parsed.data.errorMessage ??
-                "Automatic context compaction was interrupted",
+              parsed.data.errorMessage ?? "Automatic context compaction was interrupted",
             ),
           },
         ];
@@ -932,8 +863,7 @@ export function createPiDeltaTranslator(
           return [];
         }
         const settlementError =
-          piEvent.data.settlementError ??
-          runSettlementError(piEvent.data, piEvent.data.messages);
+          piEvent.data.settlementError ?? runSettlementError(piEvent.data, piEvent.data.messages);
         if (settlementError && !piEvent.data.deferSettlement) {
           clearThreadToolShapes(context);
           const failure: ThreadDelta[] = [];
@@ -969,15 +899,8 @@ export function createPiDeltaTranslator(
             ...(piEvent.data.willRetry ? { willRetry: true } : {}),
           });
         }
-        const assistantClosed = closedAssistantStreams.delete(
-          assistantStreamKey(context),
-        );
-        if (
-          lastAssistant &&
-          !assistantClosed &&
-          !piEvent.data.settlementOnly &&
-          !settlementError
-        ) {
+        const assistantClosed = closedAssistantStreams.delete(assistantStreamKey(context));
+        if (lastAssistant && !assistantClosed && !piEvent.data.settlementOnly && !settlementError) {
           const text = extractAssistantText(lastAssistant);
           if (text) {
             deltas.push({
@@ -1052,8 +975,7 @@ export function createPiDeltaTranslator(
             return unexpectedSdkEventDeltas(event, context);
           }
           const streamKey = assistantStreamKey(context);
-          const thinkingIndexes =
-            openThinkingStreams.get(streamKey) ?? new Set<number>();
+          const thinkingIndexes = openThinkingStreams.get(streamKey) ?? new Set<number>();
           thinkingIndexes.add(assistantEvent.contentIndex);
           openThinkingStreams.set(streamKey, thinkingIndexes);
           return [
@@ -1076,9 +998,7 @@ export function createPiDeltaTranslator(
           if (typeof assistantEvent.contentIndex !== "number") {
             return unexpectedSdkEventDeltas(event, context);
           }
-          openThinkingStreams
-            .get(assistantStreamKey(context))
-            ?.delete(assistantEvent.contentIndex);
+          openThinkingStreams.get(assistantStreamKey(context))?.delete(assistantEvent.contentIndex);
           return [
             {
               kind: "item.textClose",
@@ -1099,20 +1019,16 @@ export function createPiDeltaTranslator(
         if (!piEvent.success) {
           return unexpectedSdkEventDeltas(event, context);
         }
-        const shape = classifyPiToolUse(
-          piEvent.data.toolName,
-          piEvent.data.args,
-          context?.cwd,
-        );
+        const shape = classifyPiToolUse(piEvent.data.toolName, piEvent.data.args, context?.cwd);
         const deferredImageReadPath = resolvePiImageReadPath(
           piEvent.data.toolName,
           piEvent.data.args,
           context?.cwd,
         );
-        rememberStartedToolShape(
-          toolShapeKey(context, piEvent.data.toolCallId),
-          { shape, deferredImageReadPath },
-        );
+        rememberStartedToolShape(toolShapeKey(context, piEvent.data.toolCallId), {
+          shape,
+          deferredImageReadPath,
+        });
         if (deferredImageReadPath !== null) {
           return [];
         }
@@ -1135,9 +1051,7 @@ export function createPiDeltaTranslator(
           return unexpectedSdkEventDeltas(event, context);
         }
         const resultText = extractResultText(piEvent.data.result);
-        const aggregatedOutput = PI_COMMAND_TOOL_NAMES.has(
-          piEvent.data.toolName,
-        )
+        const aggregatedOutput = PI_COMMAND_TOOL_NAMES.has(piEvent.data.toolName)
           ? extractPiCommandExecutionOutput(piEvent.data.result)
           : undefined;
         const shapeKey = toolShapeKey(context, piEvent.data.toolCallId);
@@ -1149,8 +1063,7 @@ export function createPiDeltaTranslator(
           !piEvent.data.isError &&
           hasPiImageContent(piEvent.data.result)
             ? { type: "imageView", path: deferredImageReadPath }
-            : (started?.shape ??
-              classifyPiToolResultFallback(piEvent.data.toolName));
+            : (started?.shape ?? classifyPiToolResultFallback(piEvent.data.toolName));
         const key = {
           providerItemId: piEvent.data.toolCallId,
           ...parentRefField,
@@ -1180,16 +1093,12 @@ export function createPiDeltaTranslator(
         if (!piEvent.success) {
           return unexpectedSdkEventDeltas(event, context);
         }
-        const started = startedToolShapes.get(
-          toolShapeKey(context, piEvent.data.toolCallId),
-        );
+        const started = startedToolShapes.get(toolShapeKey(context, piEvent.data.toolCallId));
         if ((started?.deferredImageReadPath ?? null) !== null) {
           return [];
         }
         if (PI_COMMAND_TOOL_NAMES.has(piEvent.data.toolName)) {
-          const snapshot = extractPiCommandExecutionOutput(
-            piEvent.data.partialResult,
-          );
+          const snapshot = extractPiCommandExecutionOutput(piEvent.data.partialResult);
           if (snapshot === undefined) {
             return [];
           }
@@ -1253,9 +1162,7 @@ function extractAssistantText(message: PiAssistantMessage): string | undefined {
 }
 
 function extractCustomMessageText(
-  content: z.infer<
-    typeof piCustomMessageBoundaryEventSchema
-  >["message"]["content"],
+  content: z.infer<typeof piCustomMessageBoundaryEventSchema>["message"]["content"],
 ): string | undefined {
   const text = (
     typeof content === "string"
@@ -1270,9 +1177,7 @@ function extractCustomMessageText(
   return text.length > 0 ? text : undefined;
 }
 
-function isPiAssistantError(
-  message: PiAssistantMessage,
-): message is PiAssistantErrorMessage {
+function isPiAssistantError(message: PiAssistantMessage): message is PiAssistantErrorMessage {
   return (
     message.stopReason === "error" &&
     typeof message.errorMessage === "string" &&
@@ -1295,9 +1200,7 @@ function extractPiToolProgressText(event: PiToolExecutionUpdateEvent): string {
 const PI_ONE_HOUR_CACHE_TTL_MS = 60 * 60_000;
 const PI_FIVE_MINUTE_CACHE_TTL_MS = 5 * 60_000;
 
-function toPromptCacheTtlMs(
-  lastAssistant: PiAssistantMessage | undefined,
-): number | undefined {
+function toPromptCacheTtlMs(lastAssistant: PiAssistantMessage | undefined): number | undefined {
   const usage = lastAssistant?.usage;
   if (usage?.cacheWrite1h === undefined) return undefined;
   if (usage.cacheWrite1h > 0) return PI_ONE_HOUR_CACHE_TTL_MS;
@@ -1307,29 +1210,21 @@ function toPromptCacheTtlMs(
   return undefined;
 }
 
-function toAssistantUsageBreakdown(
-  lastAssistant: PiAssistantMessage | undefined,
-) {
+function toAssistantUsageBreakdown(lastAssistant: PiAssistantMessage | undefined) {
   const typedUsage = lastAssistant?.usage;
   if (!typedUsage) return undefined;
 
   const inputTokens = toNonNegativeNumber(typedUsage.input);
   const outputTokens = toNonNegativeNumber(typedUsage.output);
   const cachedInputTokens =
-    toNonNegativeNumber(typedUsage.cacheRead) +
-    toNonNegativeNumber(typedUsage.cacheWrite);
+    toNonNegativeNumber(typedUsage.cacheRead) + toNonNegativeNumber(typedUsage.cacheWrite);
   const totalTokens = toNonNegativeNumber(typedUsage.totalTokens);
 
   return {
-    totalTokens:
-      totalTokens > 0
-        ? totalTokens
-        : inputTokens + outputTokens + cachedInputTokens,
+    totalTokens: totalTokens > 0 ? totalTokens : inputTokens + outputTokens + cachedInputTokens,
     inputTokens,
     cachedInputTokens,
-    ...(typedUsage.cacheRead === undefined
-      ? {}
-      : { cacheReadInputTokens: typedUsage.cacheRead }),
+    ...(typedUsage.cacheRead === undefined ? {} : { cacheReadInputTokens: typedUsage.cacheRead }),
     ...(typedUsage.cacheWrite === undefined
       ? {}
       : { cacheWriteInputTokens: typedUsage.cacheWrite }),

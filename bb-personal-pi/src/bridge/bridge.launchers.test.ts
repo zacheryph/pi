@@ -3,15 +3,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { handleLine } from "./bridge.js";
-import {
-  piManagedCmdLauncher,
-  piManagedLauncherJs,
-} from "./pi-managed-install.test-support.js";
-import {
-  PI_BRIDGE_ARGS_ENV,
-  PI_BRIDGE_COMMAND_ENV,
-  resolvePiLaunch,
-} from "./rpc-child.js";
+import { piManagedCmdLauncher, piManagedLauncherJs } from "./pi-managed-install.test-support.js";
+import { PI_BRIDGE_ARGS_ENV, PI_BRIDGE_COMMAND_ENV, resolvePiLaunch } from "./rpc-child.js";
 import {
   FULL_PERMISSION_OPTIONS,
   type FakePiBridgeHarness,
@@ -54,16 +47,10 @@ async function startProbeThread(threadId: string): Promise<string> {
     ],
   });
   expect(started.error, JSON.stringify(started)).toBeUndefined();
-  return String(
-    (started.result as { providerThreadId?: unknown }).providerThreadId,
-  );
+  return String((started.result as { providerThreadId?: unknown }).providerThreadId);
 }
 
-function startTurn(
-  threadId: string,
-  providerThreadId: string,
-  text: string,
-): void {
+function startTurn(threadId: string, providerThreadId: string, text: string): void {
   handleLine(
     JSON.stringify({
       jsonrpc: "2.0",
@@ -87,16 +74,9 @@ async function expectToolRoundTrip(
 ): Promise<void> {
   const since = harness.deltasOf(threadId).length;
   const seen = harness.messages.length;
-  startTurn(
-    threadId,
-    providerThreadId,
-    `/tool bb_probe ${JSON.stringify({ value })}`,
-  );
+  startTurn(threadId, providerThreadId, `/tool bb_probe ${JSON.stringify({ value })}`);
   await harness.waitFor(
-    () =>
-      harness.messages
-        .slice(seen)
-        .some((message) => message.method === "item/tool/call"),
+    () => harness.messages.slice(seen).some((message) => message.method === "item/tool/call"),
     "the dynamic tool call",
   );
   const toolCall = harness.messages
@@ -115,8 +95,7 @@ async function expectToolRoundTrip(
   await harness.waitForDelta(
     threadId,
     (delta) =>
-      delta.kind === "item.textDelta" &&
-      String(delta.text).includes(`Tool said: result-${value}`),
+      delta.kind === "item.textDelta" && String(delta.text).includes(`Tool said: result-${value}`),
     since,
   );
   await harness.waitForTurnBoundary(threadId, since);
@@ -129,10 +108,7 @@ async function writeFakePiPackage(packageDirectory: string): Promise<string> {
     JSON.stringify({ bin: { pi: "cli.mjs" } }),
   );
   const cli = join(packageDirectory, "cli.mjs");
-  await writeFile(
-    cli,
-    `import ${JSON.stringify(pathToFileURL(fakePiPath).href)};`,
-  );
+  await writeFile(cli, `import ${JSON.stringify(pathToFileURL(fakePiPath).href)};`);
   return cli;
 }
 
@@ -215,14 +191,7 @@ it.skipIf(process.platform !== "win32")(
     const bin = join(agent, "bin");
     const installRoot = join(agent, "install");
     await writeFakePiPackage(
-      join(
-        installRoot,
-        "releases",
-        "1.4.0",
-        "node_modules",
-        "@earendil-works",
-        "pi-coding-agent",
-      ),
+      join(installRoot, "releases", "1.4.0", "node_modules", "@earendil-works", "pi-coding-agent"),
     );
     await mkdir(bin, { recursive: true });
     await writeFile(join(installRoot, "current-version"), "1.4.0\r\n");

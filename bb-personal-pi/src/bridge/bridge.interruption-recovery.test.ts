@@ -34,8 +34,7 @@ async function start(
   vi.stubEnv("FAKE_PI_FINAL_LEAF", "settled-leaf");
   vi.stubEnv("FAKE_PI_COMMAND_LOG", join(harness.workspaceDir, "commands.log"));
   vi.stubEnv("FAKE_PI_EVENT_LOG", join(harness.workspaceDir, "events.jsonl"));
-  if (options.aborted !== undefined)
-    vi.stubEnv("FAKE_PI_SETTLED_ABORTED", options.aborted);
+  if (options.aborted !== undefined) vi.stubEnv("FAKE_PI_SETTLED_ABORTED", options.aborted);
   if (options.duplicate) vi.stubEnv("FAKE_PI_DUPLICATE_SETTLED", "1");
   const response = await harness.startThread("thread");
   const result = response.result;
@@ -56,8 +55,7 @@ async function start(
   let turnCount = 0;
   const turn = async (text: string) => {
     const response = await send("turn/start", {
-      clientRequestId:
-        ++turnCount === 1 ? "creq_ab23456789" : "creq_ef23456789",
+      clientRequestId: ++turnCount === 1 ? "creq_ab23456789" : "creq_ef23456789",
       input: [{ type: "text", text, mentions: [] }],
       options: FULL_PERMISSION_OPTIONS,
     });
@@ -81,9 +79,7 @@ async function start(
       : [];
   };
   const commands = () =>
-    readFileSync(join(harness.workspaceDir, "commands.log"), "utf8")
-      .trim()
-      .split("\n");
+    readFileSync(join(harness.workspaceDir, "commands.log"), "utf8").trim().split("\n");
   return { harness, send, turn, run, deltas, wireEvents, commands };
 }
 
@@ -112,13 +108,8 @@ it.each([undefined, "false", "true", '"bad"', "null", "0"])(
     expect(deltas.filter((d) => d.kind === "turn.boundary")).toEqual([
       expect.objectContaining({ status: failed ? "failed" : "completed" }),
     ]);
-    expect(deltas.filter((d) => d.kind === "provider.error")).toHaveLength(
-      failed ? 1 : 0,
-    );
-    if (failed)
-      expect(JSON.stringify(deltas)).toMatch(
-        /interrupted|Invalid Pi settlement/,
-      );
+    expect(deltas.filter((d) => d.kind === "provider.error")).toHaveLength(failed ? 1 : 0);
+    if (failed) expect(JSON.stringify(deltas)).toMatch(/interrupted|Invalid Pi settlement/);
   },
 );
 
@@ -134,16 +125,10 @@ it.each(["/native-retry", "/native-overflow"])(
       }),
     ]);
     expect(
-      deltas.filter(
-        (d) =>
-          d.kind === "item.textClose" &&
-          String(d.text).includes("Response to:"),
-      ),
+      deltas.filter((d) => d.kind === "item.textClose" && String(d.text).includes("Response to:")),
     ).toHaveLength(1);
     expect(t.commands().filter((c) => c === "prompt")).toHaveLength(1);
-    expect(t.wireEvents().filter((e) => e.type === "agent_start")).toHaveLength(
-      2,
-    );
+    expect(t.wireEvents().filter((e) => e.type === "agent_start")).toHaveLength(2);
   },
 );
 
@@ -166,10 +151,7 @@ it("shows a failed run's error when queued work continues to a completed turn", 
     expect.objectContaining({ status: "completed" }),
   ]);
   expect(
-    deltas.filter(
-      (d) =>
-        d.kind === "item.textClose" && String(d.text).includes("Response to:"),
-    ),
+    deltas.filter((d) => d.kind === "item.textClose" && String(d.text).includes("Response to:")),
   ).toHaveLength(1);
   expect(deltas.filter((d) => d.kind === "turn.open")).toHaveLength(1);
 });
@@ -188,9 +170,7 @@ it.each([
   ]);
   expect(deltas.filter((d) => d.kind === "provider.error")).toHaveLength(1);
   expect(t.commands().filter((c) => c === "prompt")).toHaveLength(1);
-  expect(t.wireEvents().filter((e) => e.type === "agent_start")).toHaveLength(
-    1,
-  );
+  expect(t.wireEvents().filter((e) => e.type === "agent_start")).toHaveLength(1);
 });
 
 it.each(["/threshold-cancel", "/stop-overflow-cancel", "/stop-overflow-error"])(
@@ -202,11 +182,7 @@ it.each(["/threshold-cancel", "/stop-overflow-cancel", "/stop-overflow-error"])(
       expect.objectContaining({ status: "completed" }),
     ]);
     expect(
-      deltas.some(
-        (d) =>
-          d.kind === "item.textClose" &&
-          String(d.text).includes("Response to:"),
-      ),
+      deltas.some((d) => d.kind === "item.textClose" && String(d.text).includes("Response to:")),
     ).toBe(true);
     expect(deltas.filter((d) => d.kind === "usage")).toHaveLength(1);
   },
@@ -231,11 +207,9 @@ it("Stop interrupts intentionally and release never starts a new run", async () 
   await t.turn("/hold");
   await t.harness.waitForDelta("thread", (d) => d.kind === "turn.open");
   await t.send("thread/stop", { intent: "interrupt", activeTurnId: "turn-1" });
-  expect(
-    t
-      .deltas()
-      .some((d) => d.kind === "turn.boundary" && d.status === "completed"),
-  ).toBe(false);
+  expect(t.deltas().some((d) => d.kind === "turn.boundary" && d.status === "completed")).toBe(
+    false,
+  );
   expect(t.commands().filter((c) => c === "prompt")).toHaveLength(1);
   const count = t.deltas().length;
   await t.send("thread/stop", { intent: "release", activeTurnId: null });
@@ -263,12 +237,8 @@ it.each(["/hold", "/wait-hold"])(
       options: FULL_PERMISSION_OPTIONS,
     });
     await t.harness.waitForTurnBoundary("thread");
-    expect(JSON.stringify(t.deltas())).toContain(
-      "Steered: authorized next step",
-    );
-    expect(t.deltas().filter((d) => d.kind === "turn.boundary")).toHaveLength(
-      1,
-    );
+    expect(JSON.stringify(t.deltas())).toContain("Steered: authorized next step");
+    expect(t.deltas().filter((d) => d.kind === "turn.boundary")).toHaveLength(1);
   },
 );
 
@@ -326,16 +296,14 @@ it.each(["Approved answer", "Permission refused"])(
     );
     await t.harness.waitForTurnBoundary("thread");
     expect(JSON.stringify(t.deltas())).toContain(answer);
-    expect(t.deltas().filter((d) => d.kind === "turn.boundary")).toHaveLength(
-      1,
-    );
+    expect(t.deltas().filter((d) => d.kind === "turn.boundary")).toHaveLength(1);
     expect(t.commands().filter((c) => c === "prompt")).toHaveLength(1);
   },
 );
 
 it("child exit fails rather than completing", async () => {
   const t = await start();
-  expect(
-    (await t.run("/die")).filter((d) => d.kind === "turn.boundary"),
-  ).toEqual([expect.objectContaining({ status: "failed" })]);
+  expect((await t.run("/die")).filter((d) => d.kind === "turn.boundary")).toEqual([
+    expect.objectContaining({ status: "failed" }),
+  ]);
 });

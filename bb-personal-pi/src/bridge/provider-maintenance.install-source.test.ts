@@ -1,11 +1,4 @@
-import {
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { experimental_npmGlobalInstallCommand as npmGlobalInstallCommand } from "@get-bb/plugin-sdk/provider-bridge";
@@ -18,8 +11,7 @@ const probeState = vi.hoisted(() => ({
 }));
 
 vi.mock("@get-bb/plugin-sdk/provider-bridge", async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import("@get-bb/plugin-sdk/provider-bridge")>();
+  const original = await importOriginal<typeof import("@get-bb/plugin-sdk/provider-bridge")>();
   return {
     ...original,
     experimental_commandOutput: vi.fn(async () => null),
@@ -28,9 +20,7 @@ vi.mock("@get-bb/plugin-sdk/provider-bridge", async (importOriginal) => {
       npmBin: probeState.npmBin,
       npmGlobalPackageVersion: null,
     })),
-    experimental_resolveExecutablePath: vi.fn(
-      async () => probeState.executablePath,
-    ),
+    experimental_resolveExecutablePath: vi.fn(async () => probeState.executablePath),
   };
 });
 
@@ -68,9 +58,7 @@ afterEach(async () => {
 });
 
 async function managedInstall(layout = "releases-v1") {
-  const root = await realpath(
-    await mkdtemp(path.join(os.tmpdir(), "bb-pi-managed-")),
-  );
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "bb-pi-managed-")));
   temporaryDirectories.push(root);
   const agentBin = path.join(root, ".pi", "agent", "bin");
   const installRoot = path.join(root, ".pi", "agent", "install");
@@ -126,22 +114,16 @@ describe("Pi provider update command by install source", () => {
     expect(await offeredUpdate()).toMatchObject(selfUpdate);
   });
 
-  itOnPosix(
-    "follows the installer's PATH symlink to the managed launcher",
-    async () => {
-      const install = await managedInstall();
-      const localBin = path.join(install.root, ".local", "bin");
-      await mkdir(localBin, { recursive: true });
-      probeState.executablePath = path.join(localBin, "pi");
-      await symlink(
-        path.relative(localBin, install.launcher),
-        probeState.executablePath,
-      );
-      probeState.npmBin = localBin;
+  itOnPosix("follows the installer's PATH symlink to the managed launcher", async () => {
+    const install = await managedInstall();
+    const localBin = path.join(install.root, ".local", "bin");
+    await mkdir(localBin, { recursive: true });
+    probeState.executablePath = path.join(localBin, "pi");
+    await symlink(path.relative(localBin, install.launcher), probeState.executablePath);
+    probeState.npmBin = localBin;
 
-      expect(await offeredUpdate()).toMatchObject(selfUpdate);
-    },
-  );
+    expect(await offeredUpdate()).toMatchObject(selfUpdate);
+  });
 
   it("keeps npm for a pi in npm's bin directory without a valid managed marker", async () => {
     const install = await managedInstall("releases-v2");

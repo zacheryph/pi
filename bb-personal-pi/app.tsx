@@ -1,8 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import {
-  definePluginApp,
-  type PluginPendingInteractionProps,
-} from "@get-bb/plugin-sdk/app";
+import { definePluginApp, type PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { QuestionForm } from "@/components/ui/question-form";
 import {
@@ -20,15 +17,8 @@ function parseRequest(payload: unknown): PiExtensionUiPayloadData | null {
   return wrapped.success ? wrapped.data : null;
 }
 
-function ExtensionUiInteraction({
-  interaction,
-  submit,
-  cancel,
-}: PluginPendingInteractionProps) {
-  const request = useMemo(
-    () => parseRequest(interaction.payload),
-    [interaction.payload],
-  );
+function ExtensionUiInteraction({ interaction, submit, cancel }: PluginPendingInteractionProps) {
+  const request = useMemo(() => parseRequest(interaction.payload), [interaction.payload]);
   const [text, setText] = useState(request?.prefill ?? "");
   const [busy, setBusy] = useState(false);
 
@@ -36,12 +26,7 @@ function ExtensionUiInteraction({
     return (
       <div className="space-y-3 text-xs text-muted-foreground">
         <p>This request could not be displayed.</p>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => void cancel()}
-        >
+        <Button type="button" size="sm" variant="outline" onClick={() => void cancel()}>
           Cancel
         </Button>
       </div>
@@ -100,8 +85,7 @@ function ExtensionUiInteraction({
             ? Number(selected.slice("option-".length))
             : Number.NaN;
           const option = options[index];
-          if (option === undefined)
-            throw new Error(`Unknown option: ${selected}`);
+          if (option === undefined) throw new Error(`Unknown option: ${selected}`);
           await send(option);
         }}
       />
@@ -115,16 +99,9 @@ function ExtensionUiInteraction({
   };
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="flex flex-col gap-3 text-xs text-muted-foreground"
-    >
-      {request.fullTitle ? (
-        <p className="text-sm text-foreground">{request.fullTitle}</p>
-      ) : null}
-      {request.message ? (
-        <p className="text-sm text-foreground">{request.message}</p>
-      ) : null}
+    <form onSubmit={onSubmit} className="flex flex-col gap-3 text-xs text-muted-foreground">
+      {request.fullTitle ? <p className="text-sm text-foreground">{request.fullTitle}</p> : null}
+      {request.message ? <p className="text-sm text-foreground">{request.message}</p> : null}
       {request.method === "input" ? (
         <input
           type="text"
@@ -155,12 +132,7 @@ function ExtensionUiInteraction({
           >
             No
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy}
-            onClick={() => finish(true)}
-          >
+          <Button type="button" size="sm" disabled={busy} onClick={() => finish(true)}>
             Yes
           </Button>
         </div>
