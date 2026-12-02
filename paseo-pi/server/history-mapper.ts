@@ -269,6 +269,18 @@ class PiHistoryMapper {
   }
 }
 
+/**
+ * Map a transcript's messages one at a time, as they are appended: a tool result finds the call
+ * an earlier message made. Only timeline events come back; turns are the caller's.
+ */
+export function piMessageMapper(
+  provider: string,
+  hooks: PiHistoryMapperHooks = {},
+): (message: PiAgentMessage) => Promise<AgentStreamEvent[]> {
+  const mapper = new PiHistoryMapper(provider, [], hooks);
+  return (message) => mapper.mapMessages([message]);
+}
+
 export async function* streamPiHistory(
   provider: string,
   messages: PiAgentMessage[],
