@@ -4,19 +4,15 @@
  * and items, and each item opens in place into its detail. `model.ts` decides what each view
  * reads as; this file only draws it, with Paseo's theme.
  */
-import {
-  type PluginAgentPanelProps,
-  useAgent,
-  useSubscription,
-  useTabState,
-} from "@getpaseo/plugin/client";
+import { type PluginAgentPanelProps, useAgent, useTabState } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 
-import { viewsWatch } from "../shared/views-rpc.js";
 import { PERSONAL_PI } from "./agents.js";
+import type { LiveSubscription } from "./live.js";
+import { useLive } from "./live-hook.js";
 import {
   applyViewsEvent,
   detailArgs,
@@ -45,6 +41,7 @@ import {
   type ExplorerModel,
   type Line,
   type PanelView,
+  type PanelViewsEvent,
   type ViewRow,
 } from "./model.js";
 
@@ -57,6 +54,13 @@ export type LoadDetail = (input: {
   action: string;
   args: Record<string, unknown>;
 }) => Promise<DetailOutcome>;
+
+/** Subscribes to `views.watch` for one agent, as `client.subscribe` does. */
+export type SubscribeViews = (
+  agentId: string,
+  onEvent: (event: PanelViewsEvent) => void,
+  onClosed: (error?: Error) => void,
+) => LiveSubscription;
 
 type Theme = PluginAgentPanelProps["theme"];
 type Colors = Theme["colors"];
@@ -74,8 +78,14 @@ const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "mon
 
 const tabStateSchema = z.object({ view: z.string().nullable() });
 
-/** The panel `addAgentPanel` registers. `loadDetail`, when given, opens details that load on request. */
-export function createPiPanel(options: { loadDetail?: LoadDetail } = {}) {
+/**
+ * The panel `addAgentPanel` registers. It watches the agent's views through `subscribeViews`;
+ * `loadDetail`, when given, opens details that load on request.
+ */
+export function createPiPanel(options: {
+  subscribeViews: SubscribeViews;
+  loadDetail?: LoadDetail;
+}) {
   return function PiPanel(props: PluginAgentPanelProps) {
     const agentId = props.params.agentId;
     const provider = useAgent(agentId, (agent) => agent.provider);
@@ -88,28 +98,40 @@ export function createPiPanel(options: { loadDetail?: LoadDetail } = {}) {
             : "The Pi panel shows the views of Personal Pi agents. This agent runs on another provider."}
         </Notice>
       );
-    return <LivePanel {...props} look={look} loadDetail={options.loadDetail} />;
+    return (
+      <LivePanel
+        {...props}
+        look={look}
+        subscribeViews={options.subscribeViews}
+        loadDetail={options.loadDetail}
+      />
+    );
   };
 }
 
 function LivePanel(
-  props: PluginAgentPanelProps & { look: Look; loadDetail: LoadDetail | undefined },
+  props: PluginAgentPanelProps & {
+    look: Look;
+    subscribeViews: SubscribeViews;
+    loadDetail: LoadDetail | undefined;
+  },
 ) {
   const { look } = props;
   const agentId = props.params.agentId;
-  const [views, setViews] = useState<AgentViews>(NO_VIEWS);
-  const input = useMemo(() => ({ agentId }), [agentId]);
-  const subscription = useSubscription(viewsWatch, input, (event) =>
-    setViews((state) => applyViewsEvent(state, event)),
+  // Built again from nothing for another agent, and after Paseo closed the subscription.
+  const subscription = useLive<PanelViewsEvent, AgentViews>(
+    (onEvent, onClosed) => props.subscribeViews(agentId, onEvent, onClosed),
+    agentId,
+    NO_VIEWS,
+    applyViewsEvent,
   );
+  const views = subscription.state;
   const [tab, setTab] = useTabState(props.tab, tabStateSchema, { view: null });
   const open = tab.view === null ? undefined : views.views.find((view) => view.id === tab.view);
   const back = () => setTab({ view: null });
 
   let body: ReactNode;
-  if (subscription.status === "error")
-    body = <Message look={look} tone="error" text={subscription.error.message} />;
-  else if (open) body = <ViewPage {...props} view={open} onBack={back} />;
+  if (open) body = <ViewPage {...props} view={open} onBack={back} />;
   else
     body = (
       <ViewList
@@ -129,6 +151,12 @@ function LivePanel(
       >
         {/* No wider than Paseo's chat column, and centred like it. */}
         <View style={{ width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", gap: 16 }}>
+          {subscription.status === "stale" ? (
+            <Message
+              look={look}
+              text={`Lost the connection to Personal Pi${subscription.error ? ` (${subscription.error.message})` : ""}; reconnecting…`}
+            />
+          ) : null}
           {body}
         </View>
       </ScrollView>

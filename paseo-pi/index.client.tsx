@@ -4,6 +4,7 @@ import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import { PERSONAL_PI, trackPersonalPiAgents } from "./client/agents.js";
 import { createPiPanel } from "./client/panel.js";
 import { actionsRun } from "./shared/actions-rpc.js";
+import { viewsWatch } from "./shared/views-rpc.js";
 
 /** The Pi panel's id: `openPanel("pi", …)`. */
 const PANEL = "pi";
@@ -18,6 +19,10 @@ export default function contribute(client: PluginClientContext) {
     // provider. The panel never subscribes to forms.watch: that would take pi-ask's
     // questionnaires away from Pi's dialogs.
     Component: createPiPanel({
+      subscribeViews: (agentId, onEvent, onClosed) =>
+        client.subscribe(viewsWatch, { agentId }, onEvent, {
+          onClosed: ({ error }) => onClosed(error),
+        }),
       loadDetail: ({ agentId, action, args }) =>
         client.rpc(actionsRun, { agentId, action, args: args as JsonValue }),
     }),
