@@ -25,7 +25,10 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   [Paseo's own displays](#paseos-own-displays)): pi-todo's tasks as Paseo's
   task list (the "3/7 tasks" pill above the composer and a row per change in
   the timeline), and the bundle's counts (tasks, subagents, stash, Git) in
-  the context meter's popover, under Pi's usage. A **Pi** pill above its
+  the context meter's popover, under Pi's usage. Its subagents are Paseo
+  subsessions: the "N subagents" chip above the composer lists them, working
+  or done, and opens each one's own timeline (see [Subagents](#subagents)).
+  A **Pi** pill above its
   composer opens the [Pi panel](#the-pi-panel): the session's todos,
   subagents, stash, pull requests and worktrees, and any other explorer or
   detail view the bundle publishes, live while it is open.
@@ -88,11 +91,12 @@ plugin API leaves:
   built-in Pi adapts, and the slash menu leaves out the provider's own bridge
   commands (`/paseo_tree`, `/paseo_capture_entries`), which the built-in Pi
   lists.
+- A subagent cannot be stopped from Paseo: Paseo offers no stop for a
+  provider's subsessions. Stop it in Pi, or stop the agent.
 
 Not there yet (the next steps of the
 [roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): rewinding and importing
-Pi sessions, subagents as Paseo subsessions, and attention in Paseo's own
-displays.
+Pi sessions, and attention in Paseo's own displays.
 
 ## How it works
 
@@ -110,6 +114,8 @@ displays.
 - `server/displays.ts`: the session's pi-surface views as Paseo's own todo
   item and metrics, and Pi's commands as Paseo's slash commands; see
   [Paseo's own displays](#paseos-own-displays).
+- `server/subsessions.ts`: the session's subagents as Paseo child sessions,
+  each following its subagent's session file; see [Subagents](#subagents).
 - `server/agent.ts` and the files beside it: the forked core. `agent.ts`
   speaks Pi's RPC protocol (`cli-runtime.ts`, `jsonl-rpc-process.ts`), maps
   Pi's events and history (`tool-call-mapper.ts`, `history-mapper.ts`) and
@@ -159,7 +165,9 @@ if Pi moved to another session file.
 
 The connection offers `prompt.message`, `prompt.image`, `prompt.command`,
 `prompt.steer`, `permission`, `session.can_stop_runtime`,
-`session.configure`, `session.metrics` and `session.persistence`.
+`session.configure`, `session.metrics`, `session.persistence` and
+`session.subsession` (a session's subagents open as its children: see
+[Subagents](#subagents)).
 
 - `session.configure` switches Pi's model or thinking level, then sends
   `session.config` and, when what reopens the session changed,
@@ -226,7 +234,8 @@ sequenceDiagram
   extension → provider; see [Views](#views)), `action` and `form.answer`
   (provider → extension), each answered by `action.result`, and `forms`
   (provider → extension: whether a client answers the session's forms); see
-  [Actions and forms](#actions-and-forms).
+  [Actions and forms](#actions-and-forms). `subagents` (extension → provider)
+  lists the session's subagents; see [Subagents](#subagents).
 - **Logs:** `paseo plugin logs personal-pi` shows `Pi channel: hello` and
   `Pi channel: closed` for each session, `refused a connection` for a bad
   token, `a view has no model` for a view that failed or was too large, and
@@ -323,6 +332,53 @@ turns them into what Paseo's built-in agents send:
   apart and sends both, usage first, whenever either changes. Paseo shows a
   value on one line and cuts what does not fit. The counts go when the
   extension disconnects and come back with its views.
+
+### Subagents
+
+pi-subagent's subagents open as Paseo child sessions of the agent that started
+them, so Paseo's "N subagents" chip lists them and opens each one's own
+timeline, with an "Open parent" bar back:
+
+![Left: the chip opened above the composer, listing the "explore" subagent (done) and the "plan" one (working). Right: the explore subagent's own timeline, opened from it](../docs/images/paseo/personal-pi-subagents.png)
+
+```mermaid
+sequenceDiagram
+  participant X as pi/subagents.ts (in Pi)
+  participant P as Provider (server/subsessions.ts)
+  participant F as The subagent's session file
+  participant D as Paseo
+  X->>P: subagents [{id, agentType, title, state, toolCallId, file}]
+  P->>D: session.opened {parentSessionId, toolCallId, restoration: parent}
+  P->>D: session.turn started
+  F-->>P: each line Pi appends
+  P->>D: timeline.item (task, text, reasoning, tool calls)
+  X->>P: subagents [… state: completed]
+  P->>D: session.turn completed, session.closed
+```
+
+- **The list.** The extension (`pi/subagents.ts`) folds pi-subagent's
+  `subagent:record` entries on the session's branch into `subagents` (id,
+  type, description, state, the `subagent_start` call that spawned it, its
+  session file), at most 100 of the newest. It sends the list when it connects
+  and again, 250 ms after a subagent view or lifecycle event, when it
+  changed.
+- **A child per subagent**, with id `subagent:<agent>:<subagent>`, opens once
+  its spawning call is known (Paseo takes the call only as the child opens)
+  or once it has a session file. It follows that file as Pi appends to it and
+  maps each message as Pi's history is mapped, so text arrives a message at a
+  time, not as it streams. A run is the child's turn: completed, failed, or
+  canceled for a stopped or interrupted subagent. A subagent that is done
+  closes its child; one waiting on open work stays open; one that runs again
+  (a message to it) opens the same child again and carries on its timeline.
+- **Reopening the agent** replays its subagents with its history: the
+  provider waits up to 3 s for the extension's list, opens the children and
+  reads their files before `session.ready`. Paseo keeps what comes before
+  ready with the session's history and applies it only when it rebuilds the
+  timeline from it, so a daemon that still holds the children does not show
+  them twice. Paseo closes the children with their parent and marks a
+  running one canceled.
+- **Stopping one** is not offered: Paseo's protocol has no stop for a
+  provider's subsessions, and pi-subagent publishes no stop action.
 
 ### Actions and forms
 
@@ -546,8 +602,12 @@ client answers forms) and
 `server/provider-channel.test.ts` (a session's launch carries its channel,
 which closes with the session or a failed open, its views reach the store,
 actions and form answers reach its Pi only while it is connected, forms
-go to Paseo only while a client answers them, and its tasks, counts and
-commands reach Paseo's displays). Views
+go to Paseo only while a client answers them, its tasks, counts and
+commands reach Paseo's displays, and its subagents open as children, before
+`session.ready` on a reopen). Subagents also have `pi/subagents.test.ts` (the
+list from the branch's records, sent on connect and on change) and
+`server/subsessions.test.ts` (open with parent and call, follow a growing
+file, each ending, a waiting subagent, a replay sent once). Views
 have `pi/views.test.ts` (every view on connect, coalescing per view, unchanged
 and removed views, errors and limits) and `server/views.test.ts` (the store,
 the channel's views and the RPC). Actions have `pi/actions.test.ts` (running
