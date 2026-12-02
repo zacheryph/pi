@@ -57,6 +57,66 @@ function fakeTimers() {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("keepWatching", () => {
+  it("ignores an old ready rejection after a replacement is already live", async () => {
+    const { made, subscribe } = fakeSubscriptions();
+    const clock = fakeTimers();
+    const statuses: string[] = [];
+    const heard: number[] = [];
+    const stop = keepWatching(
+      subscribe,
+      {
+        reset: () => undefined,
+        event: (event) => heard.push(event),
+        status: (status) => statuses.push(status),
+      },
+      { timers: clock.timers },
+    );
+    made[0]!.close();
+    clock.fire();
+    made[1]!.acknowledge();
+    await tick();
+    made[0]!.refuse(new Error("old subscription failed"));
+    await tick();
+    expect(made[1]!.released).toBe(false);
+    expect(clock.pending.size).toBe(0);
+    expect(statuses.at(-1)).toBe("live");
+    made[1]!.emit(7);
+    expect(heard).toEqual([7]);
+    stop();
+    expect(made[1]!.released).toBe(true);
+  });
+
+  it("releases a subscription that closes before its handle is returned", async () => {
+    const clock = fakeTimers();
+    let released = 0;
+    const statuses: string[] = [];
+    const stop = keepWatching<number>(
+      (_event, close) => {
+        close();
+        return Object.assign(
+          () => {
+            released += 1;
+          },
+          {
+            ready: Promise.reject(new Error("closed during subscribe")),
+          },
+        );
+      },
+      {
+        reset: () => undefined,
+        event: () => undefined,
+        status: (status) => statuses.push(status),
+      },
+      { timers: clock.timers },
+    );
+    await tick();
+    expect(released).toBe(1);
+    expect(statuses).toEqual(["connecting", "stale"]);
+    expect(clock.pending.size).toBe(1);
+    stop();
+    expect(clock.pending.size).toBe(0);
+  });
+
   it("folds events, and starts over from nothing when Paseo closes the subscription", async () => {
     const { made, subscribe } = fakeSubscriptions();
     const clock = fakeTimers();

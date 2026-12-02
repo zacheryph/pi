@@ -197,6 +197,23 @@ describe("the attention rows", () => {
 describe("the selection", () => {
   const rows = (...keys: string[]) => keys.map((key) => ({ key }) as AttentionRow);
 
+  it("keeps a notification target through the initial empty and partial agent lists", () => {
+    for (const wide of [false, true]) {
+      const target = "a2/ask.questions/q1";
+      let selected = nextSelection([], [], target, wide, target);
+      expect(selected).toBe(target);
+      selected = nextSelection([], rows("other"), selected, wide, target);
+      expect(selected).toBe(target);
+      selected = nextSelection(rows("other"), rows("other", target), selected, wide, target);
+      expect(selected).toBe(target);
+      // Once found, normal selection resumes: answering it moves to the remaining row.
+      expect(nextSelection(rows("other", target), rows("other"), selected, wide)).toBe("other");
+      // Choosing a different row or Back overrides the pending notification target.
+      expect(nextSelection([], rows("other"), "other", wide)).toBe("other");
+      expect(nextSelection([], rows("other"), null, false)).toBeNull();
+    }
+  });
+
   it("keeps its row, moves to the next when it goes, and starts on the first only when asked", () => {
     const before = rows("a", "b", "c");
     expect(nextSelection(before, rows("a", "b", "c"), "b", false)).toBe("b");

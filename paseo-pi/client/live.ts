@@ -82,8 +82,9 @@ export function keepWatching<Event>(
     };
     handlers.reset();
     handlers.status("connecting");
+    let subscription: LiveSubscription;
     try {
-      current = subscribe(
+      subscription = subscribe(
         (event) => {
           if (active() && !closed) handlers.event(event);
         },
@@ -93,14 +94,19 @@ export function keepWatching<Event>(
       close(asError(error));
       return;
     }
-    current.ready.then(
+    // A host may close synchronously while subscribing, before it returns its handle.
+    if (closed || !active()) {
+      subscription();
+    } else current = subscription;
+    subscription.ready.then(
       () => {
         if (!active() || closed) return;
         failures = 0;
         handlers.status("live");
       },
       (error: unknown) => {
-        current?.();
+        if (!active() || closed) return;
+        subscription();
         close(asError(error));
       },
     );

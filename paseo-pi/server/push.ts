@@ -130,8 +130,9 @@ export function createBlockingPush(options: {
     },
     clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   };
-  /** Items pushed (or being pushed), with when. */
+  /** Items Paseo confirmed sent or deduplicated, with when. */
   const pushed = new Map<string, number>(read(file, logger));
+  const inFlight = new Set<string>();
   const retries = new Map<string, unknown>();
   let stopped = false;
   let writing: Promise<void> = Promise.resolve();
@@ -173,9 +174,20 @@ export function createBlockingPush(options: {
           blockingItems(item.agentId, views).some(({ key }) => key === item.key),
       );
 
+  const retry = (item: BlockingItem) => {
+    if (stopped || retries.has(item.key)) return;
+    retries.set(
+      item.key,
+      timers.setTimeout(() => {
+        retries.delete(item.key);
+        if (!stopped && stillOpen(item)) void push(item);
+      }, RETRY_MS),
+    );
+  };
+
   const push = async (item: BlockingItem) => {
-    pushed.set(item.key, now());
-    save();
+    if (stopped || pushed.has(item.key) || inFlight.has(item.key)) return;
+    inFlight.add(item.key);
     let result: PluginNotificationSendResult;
     try {
       result = await send({
@@ -190,22 +202,21 @@ export function createBlockingPush(options: {
         { agentId: item.agentId, questionnaireId: item.questionnaireId, err: error },
         "Personal Pi could not send a notification for an open question",
       );
+      retry(item);
       return;
+    } finally {
+      inFlight.delete(item.key);
     }
     logger?.info(
       { agentId: item.agentId, questionnaireId: item.questionnaireId, status: result.status },
       "Personal Pi sent a notification for an open question",
     );
-    if (result.status !== "rate_limited" || stopped) return;
-    // Refused for now: try again later while it is still open.
-    pushed.delete(item.key);
-    retries.set(
-      item.key,
-      timers.setTimeout(() => {
-        retries.delete(item.key);
-        if (!stopped && !pushed.has(item.key) && stillOpen(item)) void push(item);
-      }, RETRY_MS),
-    );
+    if (result.status === "rate_limited") {
+      retry(item);
+      return;
+    }
+    pushed.set(item.key, now());
+    save();
   };
 
   const off = store.watch({}, (event) => {
@@ -213,7 +224,8 @@ export function createBlockingPush(options: {
     if (!store.isConnected(event.sessionId)) return;
     const views = store.list({ sessionId: event.sessionId })[0]?.views ?? [];
     for (const item of blockingItems(event.agentId, views))
-      if (!pushed.has(item.key) && !retries.has(item.key)) void push(item);
+      if (!pushed.has(item.key) && !inFlight.has(item.key) && !retries.has(item.key))
+        void push(item);
   });
 
   return {

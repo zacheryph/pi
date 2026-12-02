@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -113,6 +113,82 @@ describe("blocking items", () => {
 });
 
 describe("the push for blocking items", () => {
+  it.each(["rate_limited", "throw"] as const)(
+    "does not persist an in-flight or %s send, and retries it after a restart",
+    async (failure) => {
+      const remembered = await file();
+      const store = createViewStore();
+      const clock = fakeTimers();
+      let resolve!: (result: PluginNotificationSendResult) => void;
+      let reject!: (error: Error) => void;
+      let calls = 0;
+      const push = createBlockingPush({
+        store,
+        file: remembered,
+        timers: clock.timers,
+        send: () => {
+          calls += 1;
+          return new Promise((yes, no) => {
+            resolve = yes;
+            reject = no;
+          });
+        },
+      });
+      store.open("s1", "a1");
+      store.replace("s1", [form(questionnaire("q1"))]);
+      // A repeated update while sending cannot send twice or persist an unconfirmed key.
+      store.set("s1", "todo.attention", task);
+      expect(calls).toBe(1);
+      await push.flush();
+      expect(await readFile(remembered, "utf8").catch(() => null)).toBeNull();
+      if (failure === "throw") reject(new Error("daemon disconnected"));
+      else resolve({ status: "rate_limited" });
+      await flush();
+      expect(clock.pending).toHaveLength(1);
+      await push.flush();
+      expect(await readFile(remembered, "utf8").catch(() => null)).toBeNull();
+      push.stop();
+
+      const after = sender();
+      const restarted = createBlockingPush({ send: after.send, store, file: remembered });
+      store.set("s1", "todo.attention", task);
+      await flush();
+      expect(after.sent.map(({ data }) => data?.key)).toEqual(["a1/ask.questions/q1"]);
+      await restarted.flush();
+      expect(JSON.parse(await readFile(remembered, "utf8")).pushed).toHaveLength(1);
+      restarted.stop();
+    },
+  );
+
+  it("retries a thrown send while its question remains open", async () => {
+    const store = createViewStore();
+    const clock = fakeTimers();
+    let attempts = 0;
+    const push = createBlockingPush({
+      store,
+      file: null,
+      timers: clock.timers,
+      send: () => {
+        attempts += 1;
+        return attempts === 1
+          ? Promise.reject(new Error("temporarily unavailable"))
+          : Promise.resolve({ status: "sent", notificationId: "n1" });
+      },
+    });
+    store.open("s1", "a1");
+    store.replace("s1", [form(questionnaire("q1"))]);
+    await flush();
+    expect(attempts).toBe(1);
+    store.set("s1", "todo.attention", task);
+    expect(attempts).toBe(1);
+    clock.pending.shift()!();
+    await flush();
+    expect(attempts).toBe(2);
+    store.set("s1", "todo.attention", task);
+    expect(attempts).toBe(2);
+    push.stop();
+  });
+
   it("sends one notification per new questionnaire, opening its agent", async () => {
     const store = createViewStore();
     const { sent, send } = sender();

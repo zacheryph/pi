@@ -343,14 +343,17 @@ export function agentPillText(list: AttentionList): string | null {
 /**
  * The row selected after the rows changed: the same one while it is there; when it went, the
  * one that took its place (the next, or the last); with none selected, the first when `auto`
- * (a wide screen shows the pane beside the list), else none.
+ * (a wide screen shows the pane beside the list), else none. A pending notification target
+ * stays selected while the subscription is still sending the agents that may hold it.
  */
 export function nextSelection(
   before: readonly AttentionRow[],
   rows: readonly AttentionRow[],
   selected: string | null,
   auto: boolean,
+  requested: string | null = null,
 ): string | null {
+  if (requested !== null) return requested;
   if (selected !== null) {
     if (rows.some((row) => row.key === selected)) return selected;
     const index = before.findIndex((row) => row.key === selected);

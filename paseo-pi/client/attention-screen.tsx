@@ -67,16 +67,25 @@ export function createAttentionScreen(store: AttentionStore, actions: AttentionA
     const look: Look = { colors: props.theme.colors, inset: compact ? 16 : 24 };
     const rows = snapshot.list.rows;
     const [selected, setSelected] = useState<string | null>(props.params.item ?? null);
+    const requested = useRef<string | null>(props.params.item ?? null);
     // A notification tapped while the screen is open names another item.
     useEffect(() => {
-      if (props.params.item) setSelected(props.params.item);
+      if (props.params.item) {
+        requested.current = props.params.item;
+        setSelected(props.params.item);
+      }
     }, [props.params.item]);
     const before = useRef<readonly AttentionRow[]>(rows);
-    const current = nextSelection(before.current, rows, selected, !compact);
+    const current = nextSelection(before.current, rows, selected, !compact, requested.current);
     useEffect(() => {
       before.current = rows;
+      if (rows.some((row) => row.key === requested.current)) requested.current = null;
       if (current !== selected) setSelected(current);
     }, [rows, current, selected]);
+    const select = (key: string | null) => {
+      requested.current = null;
+      setSelected(key);
+    };
     const row = rows.find((each) => each.key === current);
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
@@ -97,7 +106,7 @@ export function createAttentionScreen(store: AttentionStore, actions: AttentionA
         more={snapshot.list.more}
         failed={snapshot.list.failed.length}
         now={now}
-        onSelect={setSelected}
+        onSelect={select}
       />
     );
     const pane = row ? (
@@ -108,7 +117,7 @@ export function createAttentionScreen(store: AttentionStore, actions: AttentionA
         now={now}
         actions={actions}
         onOpenAgent={props.navigation ? openAgent : undefined}
-        onBack={compact ? () => setSelected(null) : undefined}
+        onBack={compact ? () => select(null) : undefined}
       />
     ) : null;
 
