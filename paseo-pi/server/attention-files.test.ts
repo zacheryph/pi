@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChannelView } from "../shared/channel-protocol.js";
 import {
@@ -213,9 +213,13 @@ describe("the attention files", () => {
     });
     const large = record(make(4, 150, 1_400));
     expect(Buffer.byteLength(JSON.stringify(large))).toBeGreaterThan(880_000);
-    const started = performance.now();
+    // Counted in serializations, not time: each item once, plus the record twice. The old trim
+    // serialized every list again for each item it dropped.
+    const stringify = vi.spyOn(JSON, "stringify");
     const trimmed = bounded(large);
-    expect(performance.now() - started).toBeLessThan(500);
+    const calls = stringify.mock.calls.length;
+    stringify.mockRestore();
+    expect(calls).toBeLessThanOrEqual(4 * 150 + 2);
     expect(Buffer.byteLength(JSON.stringify(trimmed))).toBeLessThanOrEqual(
       MAX_ATTENTION_FILE_BYTES,
     );
