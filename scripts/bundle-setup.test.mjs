@@ -35,6 +35,7 @@ void test("setup skips repeat installs, retries bb failures and reports when Pi 
   write("packages/pi-surface/src/index.ts", "export const value = 1;");
   write("bb-plugin/package.json", { name: "pi-surface-plugin" });
   write("bb-ideas/package.json", { name: "ideas-plugin" });
+  write("bb-personal-pi/package.json", { name: "personal-pi-plugin" });
 
   // npm creates the hidden lock, Pi persists the registration and bb registers a built plugin.
   const tool = `#!${process.execPath}
@@ -113,6 +114,7 @@ export const SettingsManager = { create: (_, agentDir) => ({
     "npm root",
     "npm bb-plugin",
     "npm bb-ideas",
+    "npm bb-personal-pi",
     "pi install",
     "bb install bb-plugin",
     "bb install bb-ideas",
@@ -122,7 +124,8 @@ export const SettingsManager = { create: (_, agentDir) => ({
 
   const retry = setup();
   assert.equal(retry.status, 0, retry.stderr);
-  assert.deepEqual(retry.calls, ["bb install bb-ideas"]);
+  // The first failure stopped setup, so the plugin after it installs now too.
+  assert.deepEqual(retry.calls, ["bb install bb-ideas", "bb install bb-personal-pi"]);
   assert.match(retry.stdout, /Built and installed bb-ideas/);
   assert.match(retry.stdout, /No \/reload needed/);
 
