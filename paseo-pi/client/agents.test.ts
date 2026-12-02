@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { trackPersonalPiAgents, type AgentFacts, type AgentSource } from "./agents.js";
+import {
+  AGENT_PAGE,
+  trackPersonalPiAgents,
+  type AgentFacts,
+  type AgentPage,
+  type AgentSource,
+} from "./agents.js";
 
 function fakeSource(listed: AgentFacts[]) {
   let handler: Parameters<AgentSource["agents"]["subscribe"]>[0] | undefined;
@@ -113,5 +119,57 @@ describe("trackPersonalPiAgents", () => {
     });
     await fake.list();
     expect(seen.log).toEqual(["+ok@w1"]);
+  });
+  it("never brings back an agent removed before the list arrived", async () => {
+    const fake = fakeSource([
+      { id: "a1", provider: "personal-pi", workspaceId: "w1" },
+      { id: "a2", provider: "personal-pi", workspaceId: "w1" },
+    ]);
+    const seen = recorder();
+    trackPersonalPiAgents(fake.source, (agent) => seen.add(agent));
+    fake.update({ kind: "remove", agentId: "a1" });
+    // An update newer than the list moved a2: the list's older snapshot does not undo it.
+    fake.update({
+      kind: "upsert",
+      agent: { id: "a2", provider: "personal-pi", workspaceId: "w9" },
+    });
+    await fake.list();
+    expect(seen.log).toEqual(["+a2@w9"]);
+    expect([...seen.live]).toEqual([["a2", "w9"]]);
+  });
+
+  it("reads every page of the list", async () => {
+    const pages: Record<string, AgentPage> = {
+      first: {
+        entries: [{ agent: { id: "a1", provider: "personal-pi", workspaceId: "w1" } }],
+        pageInfo: { nextCursor: "c2", hasMore: true },
+      },
+      c2: {
+        entries: [{ agent: { id: "a2", provider: "personal-pi", workspaceId: "w1" } }],
+        pageInfo: { nextCursor: "c3", hasMore: true },
+      },
+      c3: {
+        entries: [{ agent: { id: "a3", provider: "personal-pi", workspaceId: "w2" } }],
+        pageInfo: { nextCursor: null, hasMore: false },
+      },
+    };
+    const asked: unknown[] = [];
+    const source: AgentSource = {
+      agents: {
+        list: async (options) => {
+          asked.push(options);
+          return pages[options?.page?.cursor ?? "first"]!;
+        },
+        subscribe: () => () => undefined,
+      },
+    };
+    const seen = recorder();
+    trackPersonalPiAgents(source, (agent) => seen.add(agent));
+    await vi.waitFor(() => expect(seen.log).toEqual(["+a1@w1", "+a2@w1", "+a3@w2"]));
+    expect(asked).toEqual([
+      { page: { limit: AGENT_PAGE } },
+      { page: { limit: AGENT_PAGE, cursor: "c2" } },
+      { page: { limit: AGENT_PAGE, cursor: "c3" } },
+    ]);
   });
 });
