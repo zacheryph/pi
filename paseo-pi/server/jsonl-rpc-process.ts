@@ -1,7 +1,8 @@
 // Copied from getpaseo/paseo v0.18.2 (Apache-2.0),
 // packages/server/src/server/agent/providers/jsonl-rpc-process.ts. Changed: it starts and
 // stops Pi with the plugin SDK's spawnProcess and terminateProcess, in place of the daemon's
-// spawn and tree-kill utilities, so a stop signals Pi itself rather than its process tree.
+// spawn and tree-kill utilities. On POSIX Pi starts in its own process group and a stop
+// signals the group, so Pi's children (and a launch wrap's) stop with it, as tree-kill did.
 import { type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawnProcess, terminateProcess } from "@getpaseo/plugin/server";
 
@@ -73,6 +74,8 @@ function spawnJsonlRpcProcess(launch: JsonlRpcLaunch): ChildProcessWithoutNullSt
     cwd: launch.cwd,
     env: launch.env,
     stdio: ["pipe", "pipe", "pipe"],
+    // Its own process group, so a stop can signal Pi and everything it started.
+    detached: process.platform !== "win32",
   });
   assertChildWithPipes(child);
   return child;
@@ -260,19 +263,38 @@ export class JsonlRpcProcess {
         exited.then(() => true),
         new Promise<boolean>((resolve) => setTimeout(resolve, ms, false).unref()),
       ]);
-    this.child.kill("SIGTERM");
+    this.signalTree("SIGTERM");
     if (await exitWithin(GRACEFUL_SHUTDOWN_TIMEOUT_MS)) return;
     this.options.logger.warn(
       { timeoutMs: GRACEFUL_SHUTDOWN_TIMEOUT_MS },
       `${this.diagnosticName} process did not exit after SIGTERM; sending SIGKILL`,
     );
-    await terminateProcess(this.child, "SIGKILL");
+    if (process.platform === "win32") await terminateProcess(this.child, "SIGKILL");
+    else this.signalTree("SIGKILL");
     if (!(await exitWithin(FORCE_SHUTDOWN_TIMEOUT_MS))) {
       this.options.logger.warn(
         { timeoutMs: FORCE_SHUTDOWN_TIMEOUT_MS },
         `${this.diagnosticName} process did not report exit after SIGKILL`,
       );
     }
+  }
+
+  /**
+   * Signal the process and what it started. On POSIX that is its process group, which it leads
+   * when it was spawned detached; otherwise, and on Windows, the process alone (Windows' SIGKILL
+   * goes through `terminateProcess`, which ends the tree).
+   */
+  private signalTree(signal: NodeJS.Signals): void {
+    const pid = this.child.pid;
+    if (process.platform !== "win32" && pid !== undefined) {
+      try {
+        process.kill(-pid, signal);
+        return;
+      } catch {
+        // No such group: a custom spawn that did not detach. Signal the process itself.
+      }
+    }
+    this.child.kill(signal);
   }
 
   private handleStdoutChunk(chunk: Buffer | string): void {

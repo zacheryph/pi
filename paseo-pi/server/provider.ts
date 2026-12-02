@@ -107,6 +107,10 @@ function createConnection(input: {
   const listeners = new Set<(event: ProviderEvent) => void>();
   const sessions = new Map<string, OpenSession>();
   const opening = new Set<string>();
+  // Pi sessions started for a `session.open` that has not finished: `close()` stops them too.
+  const starting = new Set<PiRpcAgentSession>();
+  // Set as `close()` begins, so an open that finishes while sessions are closing closes too.
+  let closing = false;
   let closed = false;
 
   const emit = (event: ProviderEvent) => {
@@ -119,6 +123,9 @@ function createConnection(input: {
       requestId,
       error: { message: toDiagnosticErrorMessage(error) },
     });
+  const throwIfClosing = () => {
+    if (closing) throw new Error("The Personal Pi connection is closed");
+  };
 
   async function openSession(request: Extract<ProviderInput, { type: "session.open" }>) {
     const { sessionId, config } = request;
@@ -130,42 +137,58 @@ function createConnection(input: {
           launchContext(config),
         )
       : await client.createSession(sessionConfig(config), launchContext(config));
-    if (closed) {
-      await session.close();
-      return;
-    }
-    const runtime = await session.getRuntimeInfo();
-    const mapper = new SessionEventMapper(sessionId, {
-      model: runtime.model ?? undefined,
-      thinkingOption: runtime.thinkingOptionId ?? undefined,
-    });
-    // Events can come before the session is announced; hold them until it is.
-    let held: AgentStreamEvent[] | null = [];
-    const unsubscribe = session.subscribe((event) => {
-      if (held) held.push(event);
-      else forward(sessionId, event);
-    });
-    const persistence = describe(session);
-    sessions.set(sessionId, { session, mapper, unsubscribe, persistence });
-    emit({
-      type: "session.opened",
-      requestId: request.requestId,
-      sessionId,
-      capabilities,
-      restoration: "core",
-      ...(persistence ? { persistence } : {}),
-      ...(config.title ? { title: config.title } : {}),
-      cwd: config.cwd,
-    });
-    emit(mapper.configEvent());
-    if (request.history === "replay" && data) {
-      for await (const event of session.streamHistory()) {
-        for (const mapped of mapper.mapHistory(event)) emit(mapped);
+    starting.add(session);
+    let unsubscribe: (() => void) | null = null;
+    try {
+      throwIfClosing();
+      const runtime = await session.getRuntimeInfo();
+      throwIfClosing();
+      const mapper = new SessionEventMapper(sessionId, {
+        model: runtime.model ?? undefined,
+        thinkingOption: runtime.thinkingOptionId ?? undefined,
+      });
+      // Events can come before the session is announced; hold them until it is.
+      let held: AgentStreamEvent[] | null = [];
+      unsubscribe = session.subscribe((event) => {
+        if (held) held.push(event);
+        else forward(sessionId, event);
+      });
+      const persistence = describe(session);
+      sessions.set(sessionId, { session, mapper, unsubscribe, persistence });
+      emit({
+        type: "session.opened",
+        requestId: request.requestId,
+        sessionId,
+        capabilities,
+        restoration: "core",
+        ...(persistence ? { persistence } : {}),
+        ...(config.title ? { title: config.title } : {}),
+        cwd: config.cwd,
+      });
+      emit(mapper.configEvent());
+      if (request.history === "replay" && data) {
+        for await (const event of session.streamHistory()) {
+          for (const mapped of mapper.mapHistory(event)) emit(mapped);
+        }
       }
+      throwIfClosing();
+      for (const event of held) forward(sessionId, event);
+      held = null;
+      emit({ type: "session.ready", requestId: request.requestId, sessionId });
+    } catch (error) {
+      // A session that cannot finish opening stops its Pi; Paseo gets `request.failed`.
+      unsubscribe?.();
+      if (sessions.get(sessionId)?.session === session) sessions.delete(sessionId);
+      await session.close().catch((closeError: unknown) => {
+        logger.warn(
+          { err: closeError },
+          "Personal Pi could not stop a session that failed to open",
+        );
+      });
+      throw error;
+    } finally {
+      starting.delete(session);
     }
-    for (const event of held) forward(sessionId, event);
-    held = null;
-    emit({ type: "session.ready", requestId: request.requestId, sessionId });
   }
 
   function forward(sessionId: string, event: AgentStreamEvent) {
@@ -279,7 +302,7 @@ function createConnection(input: {
     version: 1,
     capabilities,
     async send(request) {
-      if (closed) throw new Error("The Personal Pi connection is closed");
+      if (closing) throw new Error("The Personal Pi connection is closed");
       requireProviderCapabilities(capabilities, request);
       if (
         request.type === "session.open" &&
@@ -297,8 +320,12 @@ function createConnection(input: {
       return () => listeners.delete(listener);
     },
     async close() {
-      if (closed) return;
-      await Promise.allSettled([...sessions.keys()].map((sessionId) => closeSession(sessionId)));
+      if (closing) return;
+      closing = true;
+      await Promise.allSettled([
+        ...[...sessions.keys()].map((sessionId) => closeSession(sessionId)),
+        ...[...starting].map((session) => session.close()),
+      ]);
       closed = true;
       listeners.clear();
     },

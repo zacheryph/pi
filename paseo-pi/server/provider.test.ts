@@ -380,3 +380,107 @@ describe("a reopened session", () => {
     expect(failed.error.message).toContain("not saved by Personal Pi");
   });
 });
+
+describe("a session that fails to open", () => {
+  test("stops Pi when its runtime state cannot be read", async () => {
+    const pi = new FakePi();
+    pi.queueSessionSetup((session) => {
+      const getState = session.getState.bind(session);
+      let calls = 0;
+      // The first read builds the session; the second is the open's own.
+      session.getState = async () => {
+        calls += 1;
+        if (calls > 1) throw new Error("Pi state unavailable");
+        return getState();
+      };
+    });
+    const { connection, until, ofType, events } = await connect(pi);
+    await connection.send({
+      type: "session.open",
+      requestId: "open-1",
+      sessionId: "session-1",
+      config: config(),
+      history: "skip",
+    });
+    const failed = await until(ofType("request.failed"));
+    expect(failed.error.message).toContain("Pi state unavailable");
+    expect(pi.latestSession().closeCalls).toBe(1);
+    expect(events.some((event) => event.type === "session.opened")).toBe(false);
+  });
+
+  test("stops Pi and forgets the session when its history cannot be read", async () => {
+    const pi = new FakePi();
+    pi.queueSessionSetup((session) => {
+      session.getHistoryError = new Error("Pi history unavailable");
+    });
+    const { connection, until, ofType, prompt } = await connect(pi);
+    await connection.send({
+      type: "session.open",
+      requestId: "open-1",
+      sessionId: "session-1",
+      config: config(),
+      history: "replay",
+      persistence: {
+        version: 1,
+        data: { sessionId: "pi-session-1", sessionFile: "/tmp/saved-session.jsonl", cwd: CWD },
+      },
+    });
+    const failed = await until(ofType("request.failed"));
+    expect(failed.error.message).toContain("Pi history unavailable");
+    expect(pi.latestSession().closeCalls).toBe(1);
+    expect((await prompt("hello")).result).toEqual({
+      type: "failed",
+      error: { message: "Unknown session: session-1" },
+    });
+  });
+});
+
+describe("closing the connection", () => {
+  test("stops a session whose open finishes while other sessions are closing", async () => {
+    const pi = new FakePi();
+    let finishFirstClose!: () => void;
+    pi.queueSessionSetup((session) => {
+      const close = session.close.bind(session);
+      session.close = async () => {
+        await new Promise<void>((resolve) => (finishFirstClose = resolve));
+        await close();
+      };
+    });
+    let startSecond!: () => void;
+    const secondStarted = new Promise<void>((resolve) => (startSecond = resolve));
+    const runtime = {
+      async startSession(input: Parameters<FakePi["startSession"]>[0]) {
+        if (pi.recordedLaunches.length > 0) await secondStarted;
+        return pi.startSession(input);
+      },
+    };
+    const provider = createPersonalPiProvider({ runtime, logger: silentLogger });
+    const connection = await provider.connect({
+      versions: [1],
+      capabilities: PROVIDER_CAPABILITIES,
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    const { open } = helpers(connection, events);
+    await open();
+    const first = pi.latestSession();
+
+    await connection.send({
+      type: "session.open",
+      requestId: "open-2",
+      sessionId: "session-2",
+      config: config(),
+      history: "skip",
+    });
+    const closed = connection.close();
+    startSecond();
+    for (let i = 0; i < 50 && pi.latestSession() === first; i += 1) await nextTick();
+    const second = pi.latestSession();
+    expect(second).not.toBe(first);
+    for (let i = 0; i < 50 && second.closeCalls === 0; i += 1) await nextTick();
+    finishFirstClose();
+    await closed;
+    expect(second.closeCalls).toBe(1);
+    expect(first.closeCalls).toBe(1);
+  });
+});
