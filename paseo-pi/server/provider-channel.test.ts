@@ -596,6 +596,30 @@ describe("stopping a session", () => {
     expect(await probe(connection, events)).toBe(true);
   });
 
+  test("holds a reopened session from what was saved only for a while, when its Pi never connects", async () => {
+    const { files } = await attentionFiles();
+    // An earlier session saved a waiting task for the agent.
+    files.save("agent-1", "session-0", [
+      { id: "todo.attention", kind: "attention", title: "Todos", model: waitingTask },
+    ]);
+    let now = 0;
+    const pi = new FakePi();
+    const { connection, events, until } = await sendOpen(pi, EXTENSION, undefined, undefined, {
+      attention: files,
+      stopGate: createStopGate({ now: () => now, timeoutMs: 1_000, savedHoldMs: 5_000 }),
+    });
+    await until("session.ready");
+    // Its Pi never connects: the first-views wait ends, the saved task still holds it...
+    now = 1_000;
+    expect(await probe(connection, events)).toBe(false);
+    now = 4_999;
+    expect(await probe(connection, events)).toBe(false);
+    // ...but only for a while after the open, and the file stays for the screen and a reopen.
+    now = 5_000;
+    expect(await probe(connection, events)).toBe(true);
+    expect(files.get("agent-1")?.views).toHaveLength(1);
+  });
+
   test("lets a session go at once that runs without the internal extension", async () => {
     const pi = new FakePi();
     const { connection, events, until } = await sendOpen(pi, null);

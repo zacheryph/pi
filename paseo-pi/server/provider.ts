@@ -219,6 +219,7 @@ function createConnection(input: {
       onClose: () => {
         if (!current()) return;
         viewsOf.ended();
+        stopGate.disconnected(sessionId);
         actions.ended(sessionId);
       },
     });
@@ -463,7 +464,8 @@ function createConnection(input: {
    * owes anything (`stop-gate.ts`), nor while Pi has a turn, a dialog or queued work.
    */
   async function canStopRuntime(sessionId: string, open: OpenSession): Promise<boolean> {
-    if (stopGate.hold(sessionId, owedNow(sessionId))) return false;
+    const source = views.isConnected(sessionId) ? "live" : "saved";
+    if (stopGate.hold(sessionId, owedNow(sessionId), source)) return false;
     return open.session.canStopRuntime();
   }
 
