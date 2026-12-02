@@ -1,0 +1,216 @@
+import { existsSync } from "node:fs";
+import { setImmediate as nextTick } from "node:timers/promises";
+import { PROVIDER_CAPABILITIES, type ProviderEvent } from "@getpaseo/plugin/server/provider";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
+
+import personalPiChannel, { type ChannelPiApi, type ChannelSessionContext } from "../pi/index.js";
+import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
+import type { Logger } from "./logger.js";
+import type { PiRuntime, PiStartSessionInput } from "./runtime.js";
+import { createPersonalPiProvider } from "./provider.js";
+import { FakePi } from "./test-utils/fake-pi.js";
+import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
+
+isolatePaseoHome();
+
+function recordingLogger() {
+  const lines: Array<{ level: string; message?: string; context: object }> = [];
+  const record =
+    (level: string) =>
+    (context: object, message?: string): void => {
+      lines.push({ level, message, context });
+    };
+  const logger: Logger = {
+    debug: record("debug"),
+    info: record("info"),
+    warn: record("warn"),
+    error: record("error"),
+  };
+  return { logger, lines };
+}
+
+/** A connection on `runtime`, and the `session.open` it was sent; nothing waits for the open. */
+async function sendOpen(runtime: PiRuntime, extensionPath: string | null) {
+  const { logger, lines } = recordingLogger();
+  const provider = createPersonalPiProvider({ runtime, logger, extensionPath });
+  const connection = await provider.connect({ versions: [1], capabilities: PROVIDER_CAPABILITIES });
+  onTestFinished(() => connection.close());
+  const events: ProviderEvent[] = [];
+  connection.onEvent((event) => events.push(event));
+  await connection.send({
+    type: "session.open",
+    requestId: "open-1",
+    sessionId: "session-1",
+    config: {
+      cwd: "/work",
+      env: { PASEO_AGENT_ID: "agent-1" },
+      mcpServers: {},
+      settings: {},
+      persist: true,
+    },
+    history: "skip",
+  });
+  const until = async (type: ProviderEvent["type"]) => {
+    for (let i = 0; i < 200 && !events.some((event) => event.type === type); i += 1) {
+      await nextTick();
+    }
+    expect(events.map((event) => event.type)).toContain(type);
+  };
+  return { connection, events, lines, until };
+}
+
+async function openSession(extensionPath: string | null) {
+  const pi = new FakePi();
+  const opened = await sendOpen(pi, extensionPath);
+  await opened.until("session.ready");
+  return { pi, ...opened, env: pi.recordedLaunches[0]?.env ?? {} };
+}
+
+/** The channel's socket in the environment Pi was started with. */
+function socketOf(env: Record<string, string> | undefined): string {
+  const address = env?.[CHANNEL_ENV];
+  if (!address) throw new Error("Pi was started without a channel");
+  return address;
+}
+
+/** The internal extension as Pi would run it for the session Paseo started, in RPC mode. */
+function runExtension(env: Record<string, string | undefined>) {
+  let start: ((event: { reason: "startup" }, ctx: ChannelSessionContext) => void) | undefined;
+  const pi = {
+    on(event: string, handler: never) {
+      if (event === "session_start") start = handler;
+    },
+  } as ChannelPiApi;
+  personalPiChannel(pi, { env: { ...env } });
+  start?.(
+    { reason: "startup" },
+    {
+      mode: "rpc",
+      sessionManager: {
+        getSessionId: () => "pi-session-1",
+        getSessionFile: () => "/tmp/pi-session",
+        getCwd: () => "/work",
+      },
+    },
+  );
+}
+
+describe("the session's channel", () => {
+  test("starts Pi with a channel that the internal extension connects to once", async () => {
+    const { connection, lines, env } = await openSession("/plugin/pi/index.ts");
+    const address = env[CHANNEL_ENV];
+    expect(address).toBeTruthy();
+    expect(env[CHANNEL_TOKEN_ENV]).toMatch(/^[0-9a-f]{64}$/);
+    expect(env.PASEO_AGENT_ID).toBe("agent-1");
+
+    runExtension(env);
+    runExtension(env);
+    await vi.waitFor(() =>
+      expect(lines.filter((line) => line.message?.startsWith("Pi channel"))).toEqual([
+        {
+          level: "info",
+          message: "Pi channel: hello",
+          context: {
+            sessionId: "session-1",
+            piSessionId: "pi-session-1",
+            reason: "startup",
+            pid: process.pid,
+          },
+        },
+        {
+          level: "warn",
+          message: "Pi channel: refused a connection",
+          context: { sessionId: "session-1", why: "its token is wrong or already used" },
+        },
+      ]),
+    );
+
+    await connection.send({ type: "session.close", requestId: "close-1", sessionId: "session-1" });
+    await vi.waitFor(() => expect(existsSync(address!)).toBe(false));
+  });
+
+  test("starts Pi without a channel when there is no internal extension", async () => {
+    const { env } = await openSession(null);
+    expect(env[CHANNEL_ENV]).toBeUndefined();
+    expect(env[CHANNEL_TOKEN_ENV]).toBeUndefined();
+  });
+
+  test("warns when the plugin directory cannot be found, and runs Pi without the extension", async () => {
+    const { logger, lines } = recordingLogger();
+    const provider = createPersonalPiProvider({ runtime: new FakePi(), logger });
+    const connection = await provider.connect({
+      versions: [1],
+      capabilities: PROVIDER_CAPABILITIES,
+    });
+    onTestFinished(() => connection.close());
+    expect(lines).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        message:
+          "Personal Pi starts Pi without its internal extension: the plugin directory is unknown",
+      }),
+    ]);
+  });
+});
+
+describe("a session that does not open", () => {
+  const EXTENSION = "/plugin/pi/index.ts";
+
+  test("closes its channel when the open fails after Pi started", async () => {
+    const pi = new FakePi();
+    pi.queueSessionSetup((session) => {
+      const getState = session.getState.bind(session);
+      let calls = 0;
+      // The first read builds the session; the second is the open's own.
+      session.getState = async () => {
+        calls += 1;
+        if (calls > 1) throw new Error("Pi state unavailable");
+        return getState();
+      };
+    });
+    const { until } = await sendOpen(pi, EXTENSION);
+    await until("request.failed");
+    const address = socketOf(pi.recordedLaunches[0]?.env);
+    expect(pi.latestSession().closeCalls).toBe(1);
+    await vi.waitFor(() => expect(existsSync(address)).toBe(false));
+  });
+
+  test("closes its channel when Pi does not start", async () => {
+    const launches: PiStartSessionInput[] = [];
+    const runtime: PiRuntime = {
+      async startSession(input) {
+        launches.push(input);
+        throw new Error("no Pi here");
+      },
+    };
+    const { until } = await sendOpen(runtime, EXTENSION);
+    await until("request.failed");
+    const address = socketOf(launches[0]?.env);
+    await vi.waitFor(() => expect(existsSync(address)).toBe(false));
+  });
+
+  test("closes the channel of a session still starting when the connection closes", async () => {
+    const pi = new FakePi();
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const launches: PiStartSessionInput[] = [];
+    const runtime: PiRuntime = {
+      async startSession(input) {
+        launches.push(input);
+        await released;
+        return pi.startSession(input);
+      },
+    };
+    const { connection } = await sendOpen(runtime, EXTENSION);
+    for (let i = 0; i < 50 && launches.length === 0; i += 1) await nextTick();
+    const address = socketOf(launches[0]?.env);
+    await vi.waitFor(() => expect(existsSync(address)).toBe(true));
+    const closed = connection.close();
+    await vi.waitFor(() => expect(existsSync(address)).toBe(false));
+    // Pi comes up after the connection closed: the open stops it.
+    release();
+    await closed;
+    await vi.waitFor(() => expect(pi.recordedLaunches).toHaveLength(1));
+    await vi.waitFor(() => expect(pi.latestSession().closeCalls).toBe(1));
+  });
+});

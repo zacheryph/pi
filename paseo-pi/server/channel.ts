@@ -1,0 +1,226 @@
+/**
+ * The provider's end of the private channel to the Pi extension it starts Pi
+ * with (`pi/index.ts`; protocol in `shared/channel-protocol.ts`). One channel
+ * per session: a local socket only this session's Pi is told about, and a
+ * single-use token in Pi's environment. bb-personal-pi's bridge channel is the
+ * model; this one keeps listening after the first connection, because a reload
+ * or a session switch inside Pi starts a new copy of the extension in the same
+ * process, which connects again with the token the provider's `hello` handed
+ * its predecessor.
+ */
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import os from "node:os";
+import path from "node:path";
+
+import {
+  CHANNEL_ENV,
+  CHANNEL_PROTOCOL_VERSION,
+  CHANNEL_TOKEN_ENV,
+  encodeMessage,
+  lineReader,
+  parseExtensionMessage,
+  type ExtensionHello,
+  type ExtensionMessage,
+  type ProviderMessage,
+  type SessionEndReason,
+} from "../shared/channel-protocol.js";
+import type { Logger } from "./logger.js";
+
+/** How long a connection may take to send its `hello`. */
+const HELLO_TIMEOUT_MS = 10_000;
+/** Unix socket paths longer than this fail to bind on macOS (104) and Linux (108). */
+const MAX_SOCKET_PATH = 100;
+
+export interface PiChannelHandlers {
+  /** An extension presented the current token: it is now the channel's connection. */
+  onHello(hello: ExtensionHello): void;
+  /** Any later message on the current connection but `close`. */
+  onMessage?(message: ExtensionMessage): void;
+  /** The current connection ended: with the extension's `close`, or `lost` without one. */
+  onClose?(reason: SessionEndReason | "lost"): void;
+  /** A connection was turned away before or at its `hello`. */
+  onRefused?(why: string): void;
+}
+
+export interface PiChannelOptions {
+  /** Directory for the socket. Default: the OS temp directory, or `/tmp` when its path is too long. */
+  directory?: string;
+  helloTimeoutMs?: number;
+  maxLineBytes?: number;
+}
+
+function listenAddress(base: string): { address: string; directory: string | null } {
+  if (process.platform === "win32") {
+    return { address: `\\\\.\\pipe\\personal-pi-${randomUUID()}`, directory: null };
+  }
+  const make = (root: string) => {
+    const directory = mkdtempSync(path.join(root, "ppi-"));
+    return { address: path.join(directory, "c.sock"), directory };
+  };
+  const first = make(base);
+  if (Buffer.byteLength(first.address) <= MAX_SOCKET_PATH || base === "/tmp") return first;
+  rmSync(first.directory, { recursive: true, force: true });
+  return make("/tmp");
+}
+
+const newToken = () => randomBytes(32).toString("hex");
+
+export class PiChannel {
+  /** What Pi starts with: the socket's address and the first single-use token. */
+  readonly env: Record<string, string>;
+  private token: Buffer;
+  private readonly server: Server;
+  private readonly directory: string | null;
+  private readonly pending = new Set<Socket>();
+  private current: Socket | null = null;
+  private closed = false;
+
+  constructor(
+    private readonly handlers: PiChannelHandlers,
+    private readonly options: PiChannelOptions = {},
+  ) {
+    const { address, directory } = listenAddress(options.directory ?? os.tmpdir());
+    this.directory = directory;
+    const token = newToken();
+    this.token = Buffer.from(token);
+    this.env = { [CHANNEL_ENV]: address, [CHANNEL_TOKEN_ENV]: token };
+    this.server = createServer((socket) => this.accept(socket));
+    // A failed listen leaves Pi without a channel; the session itself still runs.
+    this.server.on("error", (error) => {
+      if (!this.closed) handlers.onRefused?.(`the channel stopped listening: ${error.message}`);
+    });
+    this.server.listen(address);
+  }
+
+  /** Whether an extension is connected now. */
+  get connected(): boolean {
+    return this.current !== null;
+  }
+
+  /** Send to the connected extension; false when none is connected. */
+  send(message: ProviderMessage): boolean {
+    if (this.closed || !this.current) return false;
+    this.current.write(encodeMessage(message));
+    return true;
+  }
+
+  /** Stop listening, drop every connection and remove the socket. Idempotent. */
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.server.close();
+    for (const socket of this.pending) socket.destroy();
+    this.pending.clear();
+    this.current?.destroy();
+    this.current = null;
+    if (this.directory !== null) rmSync(this.directory, { recursive: true, force: true });
+  }
+
+  private accept(socket: Socket): void {
+    socket.on("error", () => undefined);
+    if (this.closed) {
+      socket.destroy();
+      return;
+    }
+    this.pending.add(socket);
+    let state: "hello" | "live" | "closing" | "done" = "hello";
+    let closeReason: SessionEndReason | undefined;
+    const refuse = (why: string) => {
+      state = "done";
+      socket.destroy();
+      this.handlers.onRefused?.(why);
+    };
+    const timer = setTimeout(
+      () => refuse("no hello in time"),
+      this.options.helloTimeoutMs ?? HELLO_TIMEOUT_MS,
+    );
+    timer.unref();
+    socket.once("close", () => {
+      clearTimeout(timer);
+      this.pending.delete(socket);
+      const wasLive = state === "live" || state === "closing";
+      state = "done";
+      if (this.current === socket) this.current = null;
+      if (wasLive && !this.closed) this.handlers.onClose?.(closeReason ?? "lost");
+    });
+    const reader = lineReader({
+      maxBytes: this.options.maxLineBytes,
+      onOverflow: () => {
+        if (state === "hello") refuse("its hello was too long");
+      },
+      onLine: (line) => {
+        if (state === "hello") {
+          clearTimeout(timer);
+          const hello = parseExtensionMessage(line);
+          if (hello?.type !== "hello") return refuse("its first line was not a hello");
+          if (hello.version !== CHANNEL_PROTOCOL_VERSION)
+            return refuse(`it speaks protocol ${hello.version}, not ${CHANNEL_PROTOCOL_VERSION}`);
+          if (!this.isToken(hello.token)) return refuse("its token is wrong or already used");
+          state = "live";
+          this.attach(socket);
+          this.handlers.onHello(hello);
+          return;
+        }
+        if (state !== "live") return;
+        const message = parseExtensionMessage(line);
+        if (!message || message.type === "hello") return;
+        if (message.type === "close") {
+          state = "closing";
+          closeReason = message.reason;
+          socket.end();
+          return;
+        }
+        // A replaced connection is a copy of the extension Pi has already ended.
+        if (this.current === socket) this.handlers.onMessage?.(message);
+      },
+    });
+    socket.on("data", (chunk: Buffer) => {
+      if (state !== "done") reader.push(chunk);
+    });
+  }
+
+  private isToken(candidate: string): boolean {
+    const bytes = Buffer.from(candidate);
+    return bytes.length === this.token.length && timingSafeEqual(bytes, this.token);
+  }
+
+  /** Spend the token, make `socket` the connection and hand it the next token. */
+  private attach(socket: Socket): void {
+    const next = newToken();
+    this.token = Buffer.from(next);
+    this.pending.delete(socket);
+    // A successor that arrives before its predecessor's close replaces it. Ending (not
+    // destroying) the predecessor still reads the close it may have sent.
+    const previous = this.current;
+    this.current = socket;
+    previous?.end();
+    socket.write(encodeMessage({ type: "hello", version: CHANNEL_PROTOCOL_VERSION, next }));
+  }
+}
+
+/** A session's channel, logging what happens on it. */
+export function openSessionChannel(
+  sessionId: string,
+  logger: Logger,
+  options?: PiChannelOptions,
+): PiChannel {
+  return new PiChannel(
+    {
+      onHello: (hello) =>
+        logger.info(
+          {
+            sessionId,
+            piSessionId: hello.session.id,
+            reason: hello.reason,
+            pid: hello.pid,
+          },
+          "Pi channel: hello",
+        ),
+      onClose: (reason) => logger.info({ sessionId, reason }, "Pi channel: closed"),
+      onRefused: (why) => logger.warn({ sessionId, why }, "Pi channel: refused a connection"),
+    },
+    options,
+  );
+}

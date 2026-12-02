@@ -17,6 +17,7 @@ extensions and real subagents, no API key or network.
 | `scenarios/review-request.test.ts`  | pi-git's `git.attention` through pi-surface to `/attention`: request, push, resume.          |
 | `scenarios/todo-reply.test.ts`      | pi-todo's `todo.attention` and `todo.unblock` through pi-work: a reply wakes the agent once. |
 | `scenarios/context-cards.test.ts`   | One `todo`, `stash`, `git` and `subagent` card each, written once after compaction.          |
+| `scenarios/paseo-channel.test.ts`   | paseo-pi's internal extension across pi-subagent: the root session connects once, no child.  |
 
 Assert on what the model was sent (`requests()`) and on tool runs
 (`toolRuns()`, or `childRuns` for a subagent's transcript), not on extension

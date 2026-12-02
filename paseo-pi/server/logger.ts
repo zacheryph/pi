@@ -15,9 +15,9 @@ const ignore = () => {};
 /** A logger that drops everything, for tests. */
 export const silentLogger: Logger = { debug: ignore, info: ignore, warn: ignore, error: ignore };
 
-/** Writes warnings and errors to the console, prefixed with `name`. */
+/** Writes information, warnings and errors to the console, prefixed with `name`. */
 export function consoleLogger(name: string): Logger {
-  const write = (level: "warn" | "error") => (context: object, message?: string) =>
+  const write = (level: "log" | "warn" | "error") => (context: object, message?: string) =>
     console[level](`[${name}] ${message ?? ""}`, context);
-  return { debug: ignore, info: ignore, warn: write("warn"), error: write("error") };
+  return { debug: ignore, info: write("log"), warn: write("warn"), error: write("error") };
 }

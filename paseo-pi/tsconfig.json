@@ -12,5 +12,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["index.server.ts", "server", "vitest.config.ts"]
+  "include": ["index.server.ts", "server", "shared", "pi", "vitest.config.ts"]
 }

@@ -29,10 +29,12 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
 - **What you do:** turn plugins on in Paseo (`pluginsEnabled: true` in its
   `config.json`), then `paseo plugin install <checkout>/paseo-pi`. Pick
   Personal Pi when you start an agent (`paseo run --provider personal-pi …`).
-- **What runs:** `pi --mode rpc` on the daemon's host, from `PATH`, or the
-  command in `agents.providers.personal-pi.command` of Paseo's `config.json`.
-  Paseo compiles the plugin itself: it has no build step and no runtime
-  dependencies beyond what Paseo supplies (`@getpaseo/plugin`, zod).
+- **What runs:** `pi --mode rpc --extension <plugin>/pi/index.ts` on the
+  daemon's host, from `PATH`, or the command in
+  `agents.providers.personal-pi.command` of Paseo's `config.json`. Paseo
+  compiles the plugin itself: it has no build step and no runtime
+  dependencies beyond what Paseo supplies (`@getpaseo/plugin`, zod). Pi loads
+  `pi/index.ts` from this checkout, so install the plugin from its directory.
 
 **A plugin reload stops every Personal Pi session.** Reinstalling, updating or
 reloading the plugin (`paseo plugin reload personal-pi`) ends its process, and
@@ -75,6 +77,10 @@ subagents and attention in Paseo's own displays.
   tree capture for history and rewind).
 - `server/agent-types.ts`: the types the core speaks, the part of Paseo's
   daemon-internal `agent-sdk-types.ts` it still uses.
+- `pi/index.ts`: Personal Pi's own Pi extension, which Pi starts with, and
+  `server/channel.ts`: the provider's end of the private channel to it.
+  `shared/channel-protocol.ts` is their protocol; see
+  [The internal extension](#the-internal-extension) below.
 
 The upstream provider imported about 2,300 lines of Paseo's daemon. What it
 still needs is copied in, each file naming where it came from
@@ -129,6 +135,59 @@ Pi's dialogs (confirm, select, input) become Paseo permission requests.
 `session.can_stop_runtime` answers no while a turn, a dialog or queued work is
 in flight.
 
+### The internal extension
+
+The provider starts every Pi with `--extension <plugin>/pi/index.ts`, so the
+extension loads only in sessions Personal Pi runs: the terminal and other hosts
+never see it. It talks to the provider over a private channel, one per session:
+
+```mermaid
+sequenceDiagram
+  participant P as Provider (session.open)
+  participant X as pi/index.ts (in Pi)
+  P->>P: listen on a local socket, mint a single-use token
+  P->>X: start Pi with PI_PASEO_CHANNEL and PI_PASEO_CHANNEL_TOKEN
+  Note over X: session_start, RPC mode: take both out of the environment
+  X->>P: hello {version, token, pid, reason, session}
+  P->>X: hello {version, next}
+  Note over X: session_shutdown
+  X->>P: close {reason}
+```
+
+- **The socket** is a Unix socket in a private temporary directory (`/tmp` when
+  the temporary directory's path is too long for one), or a named pipe on
+  Windows. It is removed when the session closes.
+- **The token** is good for one connection. A wrong or spent token is refused
+  and logged. The provider's `hello` carries the next one: a reload, `/new`,
+  `/resume` or a fork ends the extension and starts a new copy of it in the
+  same Pi process, and the old copy leaves that token in the environment for
+  the new one, which connects with it and takes it out again.
+- **Only the session Paseo started connects.** Subagent children run in the
+  same process and don't load `--extension` paths at all. Even when one loads
+  the extension (from settings), it runs in print mode, not RPC, and the token
+  is already gone from the environment. State lives in the extension's
+  closure; nothing goes on `globalThis`.
+- **The protocol** is line-delimited JSON, versioned
+  (`CHANNEL_PROTOCOL_VERSION`), one message per line of at most 8 MiB. Beside
+  `hello` and `close`, it defines the messages the next steps use: `view` and
+  `views` (pi-surface views, extension → provider), `action` and `form.answer`
+  (provider → extension) and their `action.result`, and `form`.
+- **Logs:** `paseo plugin logs personal-pi` shows `Pi channel: hello` and
+  `Pi channel: closed` for each session, and `refused a connection` for a bad
+  token.
+
+**How the provider finds `pi/index.ts`.** Paseo evaluates the compiled server
+bundle from a string, so it has no `__dirname` or `import.meta.url`, and the
+plugin API names no plugin directory. The provider reads it where the daemon
+records it: `plugins["personal-pi"].path` in `$PASEO_HOME/config.json`
+(`~/.paseo` by default). Paseo 0.18.2 installs plugins only from directories,
+and the plugin process inherits the daemon's environment and working
+directory, so this is the directory Paseo runs the plugin from
+(`server/extension-path.ts`). When it cannot be found, the provider warns in
+the plugin's log and starts Pi without the extension. Loading the extension
+from the bundle's `pi.extensions` instead would put a Paseo-only file in every
+Pi; a setting or launch variable would have to be kept in step by hand.
+
 ## Tests
 
 ```bash
@@ -140,7 +199,14 @@ npm test
 `server/provider.test.ts` runs the provider against a fake Pi
 (`server/test-utils/fake-pi.ts`): open, a scripted turn and the events it
 becomes, each input Paseo sends (catalog, configure, images, steer,
-interrupt, commands), usage and metrics, failures, persistence and replay. The other tests are Paseo's own
+interrupt, commands), usage and metrics, failures, persistence and replay. The
+channel has its own tests: `shared/channel-protocol.test.ts` (messages and line
+framing), `server/channel.test.ts` (tokens, refusals, successors, close),
+`pi/index.test.ts` (the extension: one connection, no child, hand-over on
+reload) and `server/provider-channel.test.ts` (a session's launch carries its
+channel, which closes with the session or a failed open). The bundle scenario
+`test/scenarios/paseo-channel.test.ts` runs the extension with real subagents
+and checks that only the root session connects. The other tests are Paseo's own
 tests of the core, kept with it. To see it in a real Paseo, use the
 `paseo-screenshot` skill:
 

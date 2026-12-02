@@ -1,0 +1,151 @@
+import { connect } from "node:net";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { PiChannel } from "../server/channel.js";
+import { dial, helloWith } from "../server/test-utils/channel-client.js";
+import {
+  CHANNEL_ENV,
+  CHANNEL_TOKEN_ENV,
+  type ExtensionHello,
+  type SessionEndReason,
+  type SessionStartReason,
+} from "../shared/channel-protocol.js";
+import personalPiChannel, { type ChannelPiApi, type ChannelSessionContext } from "./index.js";
+
+const channels: PiChannel[] = [];
+afterEach(() => {
+  for (const channel of channels.splice(0)) channel.close();
+});
+
+function openChannel() {
+  const hellos: ExtensionHello[] = [];
+  const closes: Array<SessionEndReason | "lost"> = [];
+  const refusals: string[] = [];
+  const channel = new PiChannel({
+    onHello: (hello) => hellos.push(hello),
+    onClose: (reason) => closes.push(reason),
+    onRefused: (why) => refusals.push(why),
+  });
+  channels.push(channel);
+  return { channel, hellos, closes, refusals };
+}
+
+type Env = Record<string, string | undefined>;
+
+/** One copy of the extension, as Pi loads it for one session, on the process environment `env`. */
+function load(env: Env) {
+  const starts: Array<(event: { reason: SessionStartReason }, ctx: ChannelSessionContext) => void> =
+    [];
+  const shutdowns: Array<(event: { reason: SessionEndReason }) => void> = [];
+  const pi = {
+    on(event: string, handler: never) {
+      if (event === "session_start") starts.push(handler);
+      if (event === "session_shutdown") shutdowns.push(handler);
+    },
+  } as ChannelPiApi;
+  let answered = 0;
+  personalPiChannel(pi, {
+    env,
+    pid: 7,
+    connect: (address) => {
+      const socket = connect(address);
+      socket.on("data", () => (answered += 1));
+      return socket;
+    },
+  });
+  return {
+    start(mode: string, id: string, reason: SessionStartReason = "startup") {
+      const ctx: ChannelSessionContext = {
+        mode,
+        sessionManager: {
+          getSessionId: () => id,
+          getSessionFile: () => `/sessions/${id}.jsonl`,
+          getCwd: () => "/work",
+        },
+      };
+      for (const handler of starts) handler({ reason }, ctx);
+    },
+    shutdown(reason: SessionEndReason) {
+      for (const handler of shutdowns) handler({ reason });
+    },
+    /** Whether the provider's hello reached this copy. */
+    answered: () => answered > 0,
+  };
+}
+
+describe("the internal extension", () => {
+  it("connects the session Paseo started once, and takes the token out of the environment", async () => {
+    const { channel, hellos } = openChannel();
+    const env: Env = { ...channel.env, PATH: "/bin" };
+    load(env).start("rpc", "root");
+    await vi.waitFor(() => expect(hellos).toHaveLength(1));
+    expect(hellos[0]).toEqual(
+      helloWith(channel.env[CHANNEL_TOKEN_ENV]!, {
+        pid: 7,
+        session: { id: "root", file: "/sessions/root.jsonl", cwd: "/work" },
+      }),
+    );
+    expect(env).toEqual({ PATH: "/bin" });
+  });
+
+  it("never connects a subagent child in the same process", async () => {
+    const { channel, hellos, refusals } = openChannel();
+    const env: Env = { ...channel.env };
+    // A child runs in print mode: it neither connects nor takes the token.
+    load(env).start("print", "early-child");
+    expect(env).toEqual(channel.env);
+    load(env).start("rpc", "root");
+    // Once the root has taken the token, even a child in RPC mode has nothing to connect with.
+    load(env).start("print", "child");
+    load(env).start("rpc", "rpc-child");
+    await vi.waitFor(() => expect(hellos).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(hellos.map((hello) => hello.session.id)).toEqual(["root"]);
+    expect(refusals).toEqual([]);
+  });
+
+  it("closes with the session's reason when the session ends", async () => {
+    const { channel, hellos, closes } = openChannel();
+    const env: Env = { ...channel.env };
+    const root = load(env);
+    root.start("rpc", "root");
+    await vi.waitFor(() => expect(root.answered()).toBe(true));
+    root.shutdown("quit");
+    await vi.waitFor(() => expect(closes).toEqual(["quit"]));
+    expect(hellos).toHaveLength(1);
+    expect(env).toEqual({});
+  });
+
+  it("hands the next token to the copy that follows a reload, which connects once with it", async () => {
+    const { channel, hellos, closes, refusals } = openChannel();
+    const first = channel.env[CHANNEL_TOKEN_ENV]!;
+    const env: Env = { ...channel.env };
+    const before = load(env);
+    before.start("rpc", "root");
+    await vi.waitFor(() => expect(before.answered()).toBe(true));
+    before.shutdown("reload");
+    expect(env[CHANNEL_ENV]).toBe(channel.env[CHANNEL_ENV]);
+    expect(env[CHANNEL_TOKEN_ENV]).toMatch(/^[0-9a-f]{64}$/);
+    expect(env[CHANNEL_TOKEN_ENV]).not.toBe(first);
+
+    load(env).start("rpc", "root", "reload");
+    await vi.waitFor(() =>
+      expect(hellos.map((hello) => hello.reason)).toEqual(["startup", "reload"]),
+    );
+    expect(closes).toEqual(["reload"]);
+    expect(env).toEqual({});
+
+    // Neither token works a second time.
+    await dial(channel.env[CHANNEL_ENV]!, helloWith(first)).closed;
+    expect(refusals).toEqual(["its token is wrong or already used"]);
+    expect(channel.connected).toBe(true);
+  });
+
+  it("stays dormant when Pi was not started with a channel", () => {
+    const env: Env = { PATH: "/bin" };
+    const copy = load(env);
+    copy.start("rpc", "root");
+    copy.shutdown("quit");
+    expect(env).toEqual({ PATH: "/bin" });
+  });
+});

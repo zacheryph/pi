@@ -23,6 +23,8 @@ import {
   PiRpcAgentClient,
   type PiRpcAgentSession,
 } from "./agent.js";
+import { openSessionChannel, type PiChannel } from "./channel.js";
+import { locatePiExtension, withExtension } from "./extension-path.js";
 import type {
   AgentPersistenceHandle,
   AgentPromptInput,
@@ -78,6 +80,11 @@ export interface PersonalPiProviderOptions {
   logger?: Logger;
   /** Starts Pi; tests pass a fake. The default runs the launch Paseo resolved. */
   runtime?: PiRuntime;
+  /**
+   * The internal Pi extension Pi starts with (`pi/index.ts`), or `null` for none. Default:
+   * found through Paseo's config (`extension-path.ts`).
+   */
+  extensionPath?: string | null;
 }
 
 export function createPersonalPiProvider(
@@ -93,11 +100,14 @@ export function createPersonalPiProvider(
       if (!request.versions.includes(1)) {
         throw new Error("Personal Pi needs provider protocol version 1");
       }
+      const logger = options.logger ?? consoleLogger(PROVIDER_ID);
       return createConnection({
         capabilities: negotiateProviderCapabilities(request.capabilities, SUPPORTED_CAPABILITIES),
         launch: request.launch,
-        logger: options.logger ?? consoleLogger(PROVIDER_ID),
+        logger,
         runtime: options.runtime,
+        extensionPath:
+          options.extensionPath === undefined ? findExtension(logger) : options.extensionPath,
       });
     },
   };
@@ -115,14 +125,19 @@ function createConnection(input: {
   launch: ProviderLaunch | undefined;
   logger: Logger;
   runtime: PiRuntime | undefined;
+  extensionPath: string | null;
 }): ProviderConnection {
-  const { capabilities, logger } = input;
+  const { capabilities, logger, extensionPath } = input;
+  const launchArgv = (launch: ProviderLaunch): [string, ...string[]] => {
+    const argv: [string, ...string[]] = [launch.command, ...launch.args];
+    return extensionPath ? withExtension(argv, extensionPath) : argv;
+  };
   const client = new PiRpcAgentClient({
     logger,
     runtime: input.runtime,
     runtimeSettings: input.launch
       ? {
-          command: { mode: "replace", argv: [input.launch.command, ...input.launch.args] },
+          command: { mode: "replace", argv: launchArgv(input.launch) },
           env: input.launch.env,
         }
       : undefined,
@@ -134,6 +149,18 @@ function createConnection(input: {
   const starting = new Set<PiRpcAgentSession>();
   // Set as `close()` begins, so an open that finishes while sessions are closing closes too.
   let closing = false;
+  // Each session's private channel to the internal extension (`channel.ts`).
+  const channels = new Map<string, PiChannel>();
+  const openChannel = (sessionId: string): Record<string, string> => {
+    if (!extensionPath) return {};
+    const channel = openSessionChannel(sessionId, logger);
+    channels.set(sessionId, channel);
+    return channel.env;
+  };
+  const closeChannel = (sessionId: string) => {
+    channels.get(sessionId)?.close();
+    channels.delete(sessionId);
+  };
   let closed = false;
 
   const emit = (event: ProviderEvent) => {
@@ -153,13 +180,14 @@ function createConnection(input: {
   async function openSession(request: Extract<ProviderInput, { type: "session.open" }>) {
     const { sessionId, config } = request;
     const data = request.persistence ? readPersistence(request.persistence) : null;
+    const channelEnv = openChannel(sessionId);
     const session = data
       ? await client.resumeSession(
           persistenceHandle(data),
           sessionConfig(config),
-          launchContext(config),
+          launchContext(config, channelEnv),
         )
-      : await client.createSession(sessionConfig(config), launchContext(config));
+      : await client.createSession(sessionConfig(config), launchContext(config, channelEnv));
     starting.add(session);
     let unsubscribe: (() => void) | null = null;
     try {
@@ -315,7 +343,11 @@ function createConnection(input: {
     if (!open) return;
     sessions.delete(sessionId);
     open.unsubscribe();
-    await open.session.close();
+    try {
+      await open.session.close();
+    } finally {
+      closeChannel(sessionId);
+    }
     emit({ type: "session.closed", sessionId });
   }
 
@@ -346,6 +378,8 @@ function createConnection(input: {
           await openSession(request);
         } finally {
           opening.delete(request.sessionId);
+          // An open that failed, before or after Pi started, leaves no channel behind.
+          if (!sessions.has(request.sessionId)) closeChannel(request.sessionId);
         }
         return;
       case "session.prompt":
@@ -414,6 +448,9 @@ function createConnection(input: {
         ...[...sessions.keys()].map((sessionId) => closeSession(sessionId)),
         ...[...starting].map((session) => session.close()),
       ]);
+      // Every channel goes too, a still-starting session's included; its open's own clean-up
+      // finds it gone.
+      for (const sessionId of [...channels.keys()]) closeChannel(sessionId);
       closed = true;
       listeners.clear();
     },
@@ -434,8 +471,19 @@ function sessionConfig(config: ProviderSessionConfig): AgentSessionConfig {
   };
 }
 
-function launchContext(config: ProviderSessionConfig) {
-  return { env: { ...config.env }, ...(config.wrap ? { wrap: config.wrap } : {}) };
+function launchContext(config: ProviderSessionConfig, channelEnv: Record<string, string> = {}) {
+  return { env: { ...config.env, ...channelEnv }, ...(config.wrap ? { wrap: config.wrap } : {}) };
+}
+
+/** The internal extension's path, or null (with a warning) when it cannot be found. */
+function findExtension(logger: Logger): string | null {
+  const found = locatePiExtension();
+  if (found.ok) return found.path;
+  logger.warn(
+    { reason: found.reason },
+    "Personal Pi starts Pi without its internal extension: the plugin directory is unknown",
+  );
+  return null;
 }
 
 function describe(session: PiRpcAgentSession): ProviderPersistence | null {

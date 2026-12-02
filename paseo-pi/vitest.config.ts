@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     silent: "passed-only",
     name: "paseo-plugin-personal-pi",
-    include: ["server/**/*.test.ts"],
+    include: ["server/**/*.test.ts", "shared/**/*.test.ts", "pi/**/*.test.ts"],
     exclude: ["node_modules/**"],
   },
 });
