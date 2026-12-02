@@ -79,6 +79,7 @@ place.
 | [**pi-bb**](extensions/pi-bb/README.md)                           | Everything above inside [bb](https://getbb.app): cards above the composer, a Pi tab, an Attention inbox. Pairs with the bb plugin.           | [`bb-plugin/`](bb-plugin/README.md), `/bb`          |
 | [**bb Ideas**](bb-ideas/README.md)                                | Capture an idea anywhere in bb with ⌘I, keep it on an Ideas page, and start a thread from it in bb's composer, edited first. Needs no Pi.    | [`bb-ideas/`](bb-ideas/README.md)                   |
 | [**Personal Pi**](bb-personal-pi/README.md)                       | bb's Pi provider as our own, beside bb's built-in Pi in the model picker, so how bb runs Pi can change here.                                 | [`bb-personal-pi/`](bb-personal-pi/README.md)       |
+| [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                          | [`paseo-pi/`](paseo-pi/README.md)                   |
 
 ### Skills
 
@@ -239,4 +240,5 @@ licenses: [pi-subagent](extensions/pi-subagent/LICENSE),
 pi-git's GitHub retry classifier (`extensions/pi-git/src/retry.ts`) is copied
 from `@gotgenes/pi-github-tools` and keeps its MIT notice in the file.
 The Personal Pi bb provider is bb's Pi provider and keeps bb's MIT license:
-[bb-personal-pi](bb-personal-pi/LICENSE).
+[bb-personal-pi](bb-personal-pi/LICENSE). The Personal Pi Paseo provider is
+Paseo's Pi provider and keeps its Apache-2.0 license: [paseo-pi](paseo-pi/LICENSE).

@@ -31,6 +31,7 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── bb-plugin/            # bb plugin for pi-bb: its own package and toolchain
 ├── bb-ideas/             # bb plugin for capturing ideas: its own package and toolchain
 ├── bb-personal-pi/       # Personal Pi, bb's Pi provider as a plugin we own: own package and toolchain
+├── paseo-pi/             # Personal Pi for Paseo, Paseo's Pi provider as a plugin we own: own package and toolchain
 ├── test/                 # bundle scenario tests (development only)
 ├── docs/                 # images, bb notes, plans and roadmaps
 ├── scripts/              # bundle, CI, changelog and check scripts
@@ -89,7 +90,7 @@ oxfmt or oxlint command to use. `.claude/settings.json` runs it as a Claude Code
 PreToolUse hook and `.pi/extensions/tool-guard.ts` loads it into Pi once the
 project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
-The root `npm run check` formats the bb plugins but neither lints nor type-checks
+The root `npm run check` formats the host plugins but neither lints nor type-checks
 them: run `npm run typecheck` and `npm test` inside each plugin's directory.
 `scripts/host-plugins.mjs` lists the host plugins, each with its host (`"bb"` or
 `"paseo"`) and the packages it may reach; precommit, `npm run deps`, the stats
