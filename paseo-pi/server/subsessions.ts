@@ -14,7 +14,9 @@
  * its timeline carries on where it stopped.
  *
  * A child's id is the subagent's own (`subagent:<agent>:<id>`), so reopening the parent lists
- * the same subagents again rather than new ones.
+ * the same subagents again rather than new ones. A reopened parent replays its subagents before
+ * it is announced (`provider.ts`), so Paseo files them with the parent's history and takes them
+ * only when it rebuilds the parent's timeline, not on top of the copy it still holds.
  */
 import { open as openFile, type FileHandle } from "node:fs/promises";
 import { watch, type FSWatcher } from "node:fs";
@@ -53,6 +55,8 @@ export interface SubsessionsOptions {
 export interface Subsessions {
   /** Take the session's subagents as the extension listed them last. */
   update(agents: readonly ChannelSubagent[]): void;
+  /** Resolves once what the lists so far had to read is sent. */
+  settled(): Promise<void>;
   /** Stop following every subagent. Paseo closes the children with their parent. */
   close(): void;
 }
@@ -245,6 +249,11 @@ export function createSubsessions(options: SubsessionsOptions): Subsessions {
         listed.add(agent.id);
         const child = childFor(agent);
         child.agent = agent;
+        // Paseo takes the spawning call only as the child opens: a new subagent that has neither
+        // it nor a session yet waits for the next list. Its session starts after its call is
+        // known, and a service's spawn, which has no call, opens with its session.
+        const unplaced = !agent.toolCallId && !agent.file;
+        if (child.runs === 0 && !child.open && isLive(agent.state) && unplaced) continue;
         // A known child that is done stays closed until its subagent runs again.
         if (child.runs === 0 || isLive(agent.state)) openChild(child);
         if (!child.open) continue;
@@ -272,6 +281,13 @@ export function createSubsessions(options: SubsessionsOptions): Subsessions {
           });
         }
         emit({ type: "session.closed", sessionId: child.sessionId });
+      }
+    },
+    async settled() {
+      for (;;) {
+        const reads = [...children.values()].flatMap((child) => child.reading ?? []);
+        if (reads.length === 0) return;
+        await Promise.all(reads);
       }
     },
     close() {

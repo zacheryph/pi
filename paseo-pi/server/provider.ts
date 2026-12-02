@@ -41,6 +41,8 @@ import { createActionRouter, type ActionRouter } from "./actions.js";
 import { createAttentionFiles, type AttentionFiles } from "./attention-files.js";
 import { owedIn } from "../shared/attention.js";
 import { createStopGate, type StopGate } from "./stop-gate.js";
+import { createSubsessions, type Subsessions } from "./subsessions.js";
+import type { ChannelSubagent } from "../shared/channel-protocol.js";
 
 export const PROVIDER_ID = "personal-pi";
 export const PROVIDER_LABEL = "Personal Pi";
@@ -57,6 +59,7 @@ export const SUPPORTED_CAPABILITIES = [
   "session.configure",
   "session.metrics",
   "session.persistence",
+  "session.subsession",
 ] as const;
 
 /**
@@ -100,6 +103,11 @@ export interface PersonalPiProviderOptions {
   attention?: AttentionFiles;
   /** What may stop a session's runtime beside Pi itself (`stop-gate.ts`); tests pass their own. */
   stopGate?: StopGate;
+  /**
+   * How long a reopened session waits for its extension to list its subagents, so they replay
+   * with its history. Default: 3 seconds.
+   */
+  subagentListWaitMs?: number;
 }
 
 export function createPersonalPiProvider(
@@ -130,6 +138,7 @@ export function createPersonalPiProvider(
         stopGate: options.stopGate ?? createStopGate({ logger }),
         extensionPath:
           options.extensionPath === undefined ? findExtension(logger) : options.extensionPath,
+        subagentListWaitMs: options.subagentListWaitMs ?? 3000,
       });
     },
   };
@@ -142,6 +151,11 @@ interface OpenSession {
   persistence: ProviderPersistence | null;
   /** Stops following the session's views into Paseo's displays (`displays.ts`). */
   stopDisplays: () => void;
+  /**
+   * The session's subagents as Paseo child sessions (`subsessions.ts`), once it is announced, or
+   * while it replays its history when it reopens.
+   */
+  subsessions: Subsessions | null;
 }
 
 function createConnection(input: {
@@ -154,6 +168,7 @@ function createConnection(input: {
   attention: AttentionFiles;
   stopGate: StopGate;
   extensionPath: string | null;
+  subagentListWaitMs: number;
 }): ProviderConnection {
   const { capabilities, logger, extensionPath, views, actions, attention, stopGate } = input;
   // Paseo's agent id for each session, when it gave one.
@@ -181,6 +196,10 @@ function createConnection(input: {
   let closing = false;
   // Each session's private channel to the internal extension (`channel.ts`).
   const channels = new Map<string, PiChannel>();
+  // The subagents each session's extension listed last, kept until the session is announced.
+  const subagentLists = new Map<string, readonly ChannelSubagent[]>();
+  // A reopening session waits for its first list (`listedSubagents`).
+  const subagentWaiters = new Map<string, () => void>();
   /**
    * Close the session's channel, or only `which` when given and still the session's, and forget
    * the session's views with it.
@@ -194,6 +213,8 @@ function createConnection(input: {
     views.close(sessionId);
     actions.close(sessionId);
     stopGate.close(sessionId);
+    subagentWaiters.get(sessionId)?.();
+    subagentLists.delete(sessionId);
     agentOf.delete(sessionId);
   };
   const openChannel = (sessionId: string, agentId: string | null): Record<string, string> => {
@@ -211,6 +232,12 @@ function createConnection(input: {
         if (!current()) return;
         viewsOf.message(message);
         actions.message(sessionId, message);
+        if (message.type === "subagents") {
+          subagentLists.set(sessionId, message.agents);
+          subagentWaiters.get(sessionId)?.();
+          sessions.get(sessionId)?.subsessions?.update(message.agents);
+          return;
+        }
         if (message.type !== "views" && message.type !== "view") return;
         if (message.type === "views") stopGate.views(sessionId);
         // What the agent owes outlasts the session: save it as it changes.
@@ -288,6 +315,7 @@ function createConnection(input: {
         unsubscribe,
         persistence,
         stopDisplays: () => undefined,
+        subsessions: null,
       };
       sessions.set(sessionId, open);
       emit({
@@ -306,12 +334,14 @@ function createConnection(input: {
         for await (const event of session.streamHistory()) {
           for (const mapped of mapper.mapHistory(event)) emit(mapped);
         }
+        await replaySubsessions(sessionId, open, config.cwd);
       }
       throwIfClosing();
       for (const event of held) forward(sessionId, event);
       held = null;
       emit({ type: "session.ready", requestId: request.requestId, sessionId });
       showDisplays(sessionId, open);
+      showSubsessions(sessionId, open, config.cwd);
     } catch (error) {
       // A session that cannot finish opening stops its Pi; Paseo gets `request.failed`.
       unsubscribe?.();
@@ -360,6 +390,53 @@ function createConnection(input: {
       connected: listCommands,
     });
     listCommands();
+  }
+
+  /**
+   * Open the session's subagents as Paseo child sessions, now with the list its extension sent
+   * while it opened, then as the extension lists them again. Paseo shows them in the "N subagents"
+   * chip and opens each one's timeline from there.
+   */
+  function showSubsessions(sessionId: string, open: OpenSession, cwd: string) {
+    if (!capabilities.includes("session.subsession") || open.subsessions) return;
+    open.subsessions = createSubsessions({
+      parentSessionId: sessionId,
+      scope: agentOf.get(sessionId) ?? sessionId,
+      cwd,
+      provider: PROVIDER_ID,
+      emit: (event) => sessions.get(sessionId) === open && emit(event),
+      logger,
+    });
+    const listed = subagentLists.get(sessionId);
+    if (listed) open.subsessions.update(listed);
+  }
+
+  /**
+   * A reopened session's subagents are part of its history. Paseo keeps children that open
+   * before the session is announced with that history, and takes them only when it rebuilds the
+   * session's timeline from it, so a daemon that still holds them does not get them twice. So
+   * wait (briefly) for the extension's list, open them and replay their files, then announce.
+   */
+  async function replaySubsessions(sessionId: string, open: OpenSession, cwd: string) {
+    if (!capabilities.includes("session.subsession") || !channels.has(sessionId)) return;
+    await listedSubagents(sessionId);
+    if (sessions.get(sessionId) !== open) return;
+    showSubsessions(sessionId, open, cwd);
+    await open.subsessions?.settled();
+  }
+
+  /** Resolves once the session's extension has listed its subagents, or after a short wait. */
+  function listedSubagents(sessionId: string): Promise<void> {
+    return new Promise((resolve) => {
+      if (subagentLists.has(sessionId) || !channels.has(sessionId)) return resolve();
+      const done = () => {
+        clearTimeout(timer);
+        if (subagentWaiters.get(sessionId) === done) subagentWaiters.delete(sessionId);
+        resolve();
+      };
+      const timer = setTimeout(done, input.subagentListWaitMs);
+      subagentWaiters.set(sessionId, done);
+    });
   }
 
   /** Send `session.persistence` when what reopens the session changed. */
@@ -444,6 +521,8 @@ function createConnection(input: {
     if (!open) return;
     sessions.delete(sessionId);
     open.stopDisplays();
+    // Paseo closes the children with their parent: only stop following their files.
+    open.subsessions?.close();
     // The channel this session had: an open for the same id may start while Pi stops.
     const channel = channels.get(sessionId);
     const agentId = agentOf.get(sessionId);

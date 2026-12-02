@@ -227,8 +227,8 @@ describe("subsessions", () => {
     subsessions.update([agent("completed")]);
     // The extension sends the list again after a reload: nothing is opened twice.
     subsessions.update([agent("completed")]);
-    await vi.waitFor(() => expect(summary().at(-1)).toBe("session.closed"));
-    await settled();
+    // The provider waits for the replay before it announces the parent.
+    await subsessions.settled();
     expect(summary()).toEqual([
       "opened subagent:agent-7:a1 < parent @spawn-1",
       "turn started",
@@ -239,12 +239,16 @@ describe("subsessions", () => {
     ]);
   });
 
-  it("opens a queued subagent at once and follows its file once it has one", async () => {
+  it("opens a new subagent once its spawning call is known, and follows its file once it has one", async () => {
     const memory = memoryFiles();
     const { subsessions, summary } = start(memory.files);
+    // Paseo takes the call only as the child opens: wait for it.
     subsessions.update([agent("queued", { file: undefined, toolCallId: undefined })]);
     await settled();
-    expect(summary()).toEqual(["opened subagent:agent-7:a1 < parent @undefined", "turn started"]);
+    expect(summary()).toEqual([]);
+    subsessions.update([agent("queued", { file: undefined })]);
+    await settled();
+    expect(summary()).toEqual(["opened subagent:agent-7:a1 < parent @spawn-1", "turn started"]);
     memory.append("/s/a1.jsonl", line(header) + line(task));
     subsessions.update([agent("running")]);
     await vi.waitFor(() => expect(summary().at(-1)).toBe("user_message Find every retry"));
