@@ -301,6 +301,40 @@ export function detailArgs(action: ActionRef, id: string): Record<string, unknow
   return { ...(isRecord(action.args) ? action.args : {}), id };
 }
 
+/** What `actions.run` answers (`shared/actions-rpc.ts`), as far as the panel reads it. */
+export type DetailOutcome =
+  | { ok: true; result?: unknown }
+  | { ok: false; code: string; error: string };
+
+/** A loaded detail as the panel shows it: its blocks, or what went wrong and whether to retry. */
+export type LoadedDetail =
+  | { kind: "blocks"; blocks: readonly Block[] }
+  | { kind: "error"; text: string; retry: boolean };
+
+/**
+ * An `actions.run` answer for a `loadDetail` action as the panel shows it. The action resolves
+ * to the item's detail content; a failure reads as what the user can do about it.
+ */
+export function loadedDetail(outcome: DetailOutcome): LoadedDetail {
+  if (outcome.ok) return { kind: "blocks", blocks: detailBlocks(outcome.result) };
+  switch (outcome.code) {
+    case "not-running":
+      return {
+        kind: "error",
+        text: "Pi isn't running for this agent. Send it a message or open it again to load details.",
+        retry: false,
+      };
+    case "unavailable":
+      return { kind: "error", text: "Pi isn't connected yet. Try again in a moment.", retry: true };
+    case "timeout":
+      return { kind: "error", text: "Pi didn't answer in time.", retry: true };
+    case "lost":
+      return { kind: "error", text: "Pi stopped before it answered.", retry: true };
+    default:
+      return { kind: "error", text: `Pi couldn't load the details: ${outcome.error}`, retry: true };
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Detail content
 // ---------------------------------------------------------------------------------------------

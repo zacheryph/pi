@@ -11,7 +11,7 @@ import {
   useTabState,
 } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 
@@ -21,6 +21,7 @@ import {
   applyViewsEvent,
   detailArgs,
   detailBlocks,
+  loadedDetail,
   emptyText,
   explorerStatus,
   explorerTabs,
@@ -38,19 +39,24 @@ import {
   type ActionRef,
   type AgentViews,
   type Block,
+  type DetailOutcome,
   type ExplorerItem,
+  type LoadedDetail as Loaded,
   type ExplorerModel,
   type Line,
   type PanelView,
   type ViewRow,
 } from "./model.js";
 
-/** Runs an explorer's `loadDetail` action for one item and resolves to its detail content. */
+/**
+ * Runs an explorer's `loadDetail` action for one item, as `actions.run` does: it resolves to
+ * the item's detail content (`{ ok: true, result }`) or why not.
+ */
 export type LoadDetail = (input: {
   agentId: string;
   action: string;
   args: Record<string, unknown>;
-}) => Promise<unknown>;
+}) => Promise<DetailOutcome>;
 
 type Theme = PluginAgentPanelProps["theme"];
 type Colors = Theme["colors"];
@@ -411,31 +417,59 @@ function LoadedDetail(props: {
   id: string;
   loadDetail: LoadDetail;
 }) {
-  const { look, agentId, action, id, loadDetail } = props;
-  const [state, setState] = useState<
-    { kind: "loading" } | { kind: "error"; error: string } | { kind: "ready"; blocks: Block[] }
-  >({ kind: "loading" });
-  const load = useCallback(
-    () => loadDetail({ agentId, action: action.action, args: detailArgs(action, id) }),
-    [loadDetail, agentId, action, id],
-  );
+  const { look, agentId, id, loadDetail } = props;
+  // The view sends a new model on every change: load again only when the request itself changes.
+  const request = JSON.stringify([props.action.action, detailArgs(props.action, id)]);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{ kind: "loading" } | Loaded>({ kind: "loading" });
   useEffect(() => {
     let current = true;
-    load().then(
-      (content) => current && setState({ kind: "ready", blocks: [...detailBlocks(content)] }),
+    const [action, args] = JSON.parse(request) as [string, Record<string, unknown>];
+    setState({ kind: "loading" });
+    loadDetail({ agentId, action, args }).then(
+      (outcome) => current && setState(loadedDetail(outcome)),
       (error: unknown) =>
         current &&
-        setState({ kind: "error", error: error instanceof Error ? error.message : String(error) }),
+        setState(
+          loadedDetail({
+            ok: false,
+            code: "failed",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        ),
     );
     return () => {
       current = false;
     };
-  }, [load]);
+  }, [loadDetail, agentId, request, attempt]);
   if (state.kind === "loading")
     return <Text style={{ color: look.colors.foregroundMuted, fontSize: 13 }}>Loading…</Text>;
-  if (state.kind === "error")
-    return <Text style={{ color: look.colors.statusDanger, fontSize: 13 }}>{state.error}</Text>;
-  return <Blocks look={look} blocks={state.blocks} />;
+  if (state.kind === "blocks") return <Blocks look={look} blocks={state.blocks} />;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <Text
+        testID={`personal-pi-detail-error-${id}`}
+        style={{ color: look.colors.statusDanger, fontSize: 13, flexShrink: 1 }}
+      >
+        {state.text}
+      </Text>
+      {state.retry ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setAttempt((n) => n + 1)}
+          style={{
+            paddingHorizontal: 10,
+            paddingVertical: 2,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: look.colors.border,
+          }}
+        >
+          <Text style={{ color: look.colors.foreground, fontSize: 12 }}>Retry</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 // ---------------------------------------------------------------------------------------------

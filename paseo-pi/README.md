@@ -74,9 +74,7 @@ plugin API leaves:
 Not there yet (the next steps of the
 [roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): Pi's own commands in the
 slash menu, rewinding and importing Pi sessions, the bundle's todos,
-subagents and attention in Paseo's own displays, and the item details Pi loads
-on request (todos, stash entries), which the Pi panel opens once actions run
-from Paseo.
+subagents and attention in Paseo's own displays.
 
 ## How it works
 
@@ -368,10 +366,15 @@ detail views:
   agent (`{ agentId }`), which sends the views the session has now, then each
   change, so a todo that moves shows at once. No `views.list` call and no
   channel round trip is needed: pi-surface's `readView` takes no parameters,
-  so the provider's stored model is what a read would return. Items whose
-  details the view loads through an action (`loadDetail`: todos, stash
-  entries) say so; they open once actions run from Paseo, through the
-  panel's `loadDetail` option (`client/panel.tsx`).
+  so the provider's stored model is what a read would return.
+- **Details on request:** a view that loads its items' details through an
+  action (`loadDetail`: `todo.inspect`, `stash.inspect`) has them loaded when
+  an item opens, with `actions.run` (the action's own arguments plus the
+  item's `{ id }`), and again only when the request changes. A failure shows
+  in place of the details, as what to do about it: Pi not running, not
+  connected yet, too slow, gone before it answered, or the action's own error,
+  with **Retry** where one may help. The panel never subscribes to
+  `forms.watch`, so it leaves pi-ask's questionnaires with Pi's dialogs.
 - **Where it opens:** Paseo lists agent panels in no menu, so the client puts a
   **Pi** pill above the composer of every Personal Pi agent (it follows the
   host's agents with `paseo.agents.list` and `subscribe`, `client/agents.ts`),
@@ -417,7 +420,8 @@ producer's; a dismissal and a reply to a waiting task sent through the
 channel change the session; and a pi-ask questionnaire goes to Pi's dialogs
 with no client answering forms, to Paseo with one, and back to the dialogs
 when that client leaves. The client has `client/model.test.ts` (which views
-the panel lists and how, tabs, counts, details and live events) and
+the panel lists and how, tabs, counts, details, loaded details and their
+failures, and live events) and
 `client/agents.test.ts` (which agents get the pill); `npm run typecheck`
 checks the client with its own `tsconfig.client.json`, against React Native's
 types. The other tests are Paseo's own

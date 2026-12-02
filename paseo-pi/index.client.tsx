@@ -1,7 +1,9 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import type { JsonValue } from "@getpaseo/protocol/agent-types";
 
 import { PERSONAL_PI, trackPersonalPiAgents } from "./client/agents.js";
 import { createPiPanel } from "./client/panel.js";
+import { actionsRun } from "./shared/actions-rpc.js";
 
 /** The Pi panel's id: `openPanel("pi", …)`. */
 const PANEL = "pi";
@@ -12,7 +14,13 @@ export default function contribute(client: PluginClientContext) {
     id: PANEL,
     title: "Pi",
     icon: "PanelsTopLeft",
-    Component: createPiPanel(),
+    // Details that a view loads on request (todo.inspect, stash.inspect) run in Pi through the
+    // provider. The panel never subscribes to forms.watch: that would take pi-ask's
+    // questionnaires away from Pi's dialogs.
+    Component: createPiPanel({
+      loadDetail: ({ agentId, action, args }) =>
+        client.rpc(actionsRun, { agentId, action, args: args as JsonValue }),
+    }),
   });
   // A "Pi" pill in the composer of every Personal Pi agent, and nowhere else.
   const stopTracking = trackPersonalPiAgents(client.paseo, (agent) =>

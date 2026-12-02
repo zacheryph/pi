@@ -11,6 +11,7 @@ import {
   initialTab,
   itemDetail,
   lineText,
+  loadedDetail,
   NO_VIEWS,
   tabItems,
   titleText,
@@ -168,6 +169,33 @@ describe("text", () => {
         ["default", "accent", "muted", "dim", "success", "warning", "error", undefined] as const
       ).map((tone) => toneColor(tone, colors)),
     ).toEqual(["fg", "accent", "muted", "muted", "ok", "warn", "bad", "fg"]);
+  });
+});
+
+describe("loadedDetail", () => {
+  it("shows what the action resolved to as blocks", () => {
+    expect(loadedDetail({ ok: true, result: [{ heading: "Task" }, { text: "Body" }] })).toEqual({
+      kind: "blocks",
+      blocks: [{ heading: "Task" }, { text: "Body" }],
+    });
+    expect(loadedDetail({ ok: true, result: "Plain" })).toEqual({
+      kind: "blocks",
+      blocks: [{ text: "Plain" }],
+    });
+    expect(loadedDetail({ ok: true })).toEqual({ kind: "blocks", blocks: [] });
+  });
+
+  it("says what went wrong, and offers a retry only when one may help", () => {
+    const read = (code: string) => loadedDetail({ ok: false, code, error: "No stash entry x." });
+    expect(read("not-running")).toMatchObject({ kind: "error", retry: false });
+    expect(read("not-running")).toHaveProperty("text", expect.stringMatching(/isn't running/));
+    for (const code of ["unavailable", "timeout", "lost", "failed"])
+      expect(read(code)).toMatchObject({ kind: "error", retry: true });
+    expect(read("failed")).toEqual({
+      kind: "error",
+      text: "Pi couldn't load the details: No stash entry x.",
+      retry: true,
+    });
   });
 });
 
