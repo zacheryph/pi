@@ -156,6 +156,9 @@ export function createSubsessions(options: SubsessionsOptions): Subsessions {
   const settle = (child: Child) => {
     const { state, error } = child.agent;
     if (isLive(state) || !child.open) return;
+    // A waiting run already completed its work, but stopping it cancels the assignment it
+    // kept open. Record that separately so Paseo keeps cancellation without rewriting work.
+    if (!child.turn && (state === "stopped" || state === "interrupted")) startTurn(child);
     if (child.turn) {
       const ending = ENDINGS[state];
       const turnId = child.turn;

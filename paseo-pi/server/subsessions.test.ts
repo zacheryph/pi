@@ -220,6 +220,38 @@ describe("subsessions", () => {
     ]);
   });
 
+  it.each(["stopped", "interrupted"] as const)(
+    "records cancellation when a waiting assignment is %s without rewriting its completed work",
+    async (state) => {
+      const { subsessions, summary, events } = start(memoryFiles().files);
+      subsessions.update([agent("running")]);
+      subsessions.update([agent("waiting")]);
+      await subsessions.settled();
+      const completed = events.find(
+        (event) => event.type === "session.turn" && event.state === "completed",
+      );
+      expect(completed).toBeDefined();
+      subsessions.update([agent(state)]);
+      await subsessions.settled();
+      expect(summary().slice(2)).toEqual([
+        "turn completed",
+        "turn started",
+        `turn canceled (The subagent was ${state})`,
+        "session.closed",
+      ]);
+      const canceled = events.find(
+        (event) => event.type === "session.turn" && event.state === "canceled",
+      );
+      expect(canceled).toBeDefined();
+      if (completed?.type === "session.turn" && canceled?.type === "session.turn")
+        expect(canceled.turnId).not.toBe(completed.turnId);
+      const before = events.length;
+      subsessions.update([agent(state)]);
+      await subsessions.settled();
+      expect(events).toHaveLength(before);
+    },
+  );
+
   it("replays a subagent that was done before the parent opened, once", async () => {
     const memory = memoryFiles();
     memory.append("/s/a1.jsonl", line(header) + line(task) + line(reply));

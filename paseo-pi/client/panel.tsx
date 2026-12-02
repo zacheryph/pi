@@ -11,7 +11,7 @@ import {
   useTabState,
 } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 
@@ -32,9 +32,7 @@ import {
   itemDetail,
   NO_VIEWS,
   spans,
-  STOP_SUBAGENT,
   stoppable,
-  stopResult,
   tabItems,
   titleText,
   toneColor,
@@ -48,9 +46,9 @@ import {
   type ExplorerModel,
   type Line,
   type PanelView,
-  type StopResult,
   type ViewRow,
 } from "./model.js";
+import { createStopControl } from "./stop.js";
 
 /**
  * Runs an explorer's `loadDetail` action for one item, as `actions.run` does: it resolves to
@@ -455,22 +453,10 @@ function ItemRow(props: {
 
 /** A subagent's Stop: runs `subagent.stop` once at a time, and keeps how it ended. */
 function useStop(agentId: string, id: string, runAction: RunAction | undefined) {
-  const [state, setState] = useState<{ stopping: boolean; result: StopResult | null }>({
-    stopping: false,
-    result: null,
-  });
-  const press = () => {
-    if (!runAction || state.stopping) return;
-    setState({ stopping: true, result: null });
-    runAction({ agentId, action: STOP_SUBAGENT, args: { id } })
-      .catch((error: unknown): DetailOutcome => ({
-        ok: false,
-        code: "failed",
-        error: error instanceof Error ? error.message : String(error),
-      }))
-      .then((outcome) => setState({ stopping: false, result: stopResult(outcome) }));
-  };
-  return { ...state, press };
+  const [control] = useState(() => createStopControl({ agentId, id, runAction }));
+  useEffect(() => control.setTarget({ agentId, id, runAction }), [control, agentId, id, runAction]);
+  const state = useSyncExternalStore(control.subscribe, control.getSnapshot);
+  return { ...state, press: control.press };
 }
 
 /**
