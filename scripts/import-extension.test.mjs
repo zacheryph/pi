@@ -213,3 +213,69 @@ void test("refuses an unreviewed license and staged changes without writing anyt
   assert.match(staged.stderr, /something is staged/);
   assert.equal(existsSync(join(repo, "extensions/pi-fixture")), false);
 });
+
+void test("imports a bb plugin to the repository root and lists it in bb-plugins.mjs", async (t) => {
+  const base = fixture(t);
+  const upstream = join(base, "upstream");
+  mkdirSync(upstream);
+  git(upstream, ["init", "-q"]);
+  write(upstream, {
+    LICENSE: "MIT License\n",
+    "plugins/fixture/package.json": JSON.stringify({
+      name: "bb-plugin-fixture",
+      version: "0.1.0",
+      private: true,
+      scripts: { test: "vitest run" },
+      bb: { name: "Fixture", server: "./server.ts" },
+      dependencies: { "@get-bb/plugin-sdk": "workspace:*" },
+    }),
+    "plugins/fixture/server.ts": "export default {};\n",
+    "plugins/fixture/tsconfig.json": "{}\n",
+    "plugins/fixture/vitest.config.ts": "export default {};\n",
+    "plugins/fixture/pnpm-lock.yaml": "lockfileVersion: 9\n",
+  });
+  git(upstream, ["add", "-A"]);
+  git(upstream, ["commit", "-q", "-m", "upstream"]);
+
+  const repo = targetRepo(base);
+  mkdirSync(join(repo, "scripts"));
+  cpSync(join(root, "scripts/bb-plugins.mjs"), join(repo, "scripts/bb-plugins.mjs"));
+  git(repo, ["add", "-A"]);
+  git(repo, ["commit", "-q", "-m", "plugins"]);
+  const result = spawnSync(
+    process.execPath,
+    [
+      ".agents/skills/import-extension/scripts/import.mjs",
+      "bb-fixture",
+      "--source",
+      upstream,
+      "--subdir",
+      "plugins/fixture",
+      "--allow-license",
+    ],
+    { cwd: repo, env, encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr);
+
+  assert.equal(
+    git(repo, ["rev-parse", "HEAD:bb-fixture"]),
+    git(upstream, ["rev-parse", "HEAD:plugins/fixture"]),
+  );
+  assert.match(git(repo, ["log", "-1", "--format=%s"]), /^chore\(bb-fixture\): import /);
+
+  // Its own toolchain stays; foreign lockfiles go; nothing joins the root workspaces.
+  const dir = join(repo, "bb-fixture");
+  assert.ok(existsSync(join(dir, "tsconfig.json")));
+  assert.ok(existsSync(join(dir, "vitest.config.ts")));
+  assert.equal(existsSync(join(dir, "pnpm-lock.yaml")), false);
+  assert.equal(readFileSync(join(dir, "LICENSE"), "utf8"), "MIT License\n");
+  const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  assert.deepEqual(pkg.scripts, { test: "vitest run" });
+  assert.match(readFileSync(join(dir, "CHANGELOG.md"), "utf8"), /bb installs it as a plugin/);
+  const manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
+  assert.deepEqual(manifest.workspaces, []);
+  assert.deepEqual(manifest.pi.extensions, ["./extensions/pi-first/src/index.ts"]);
+  const { BB_PLUGINS } = await import(join(repo, "scripts/bb-plugins.mjs"));
+  assert.deepEqual(BB_PLUGINS.at(-1), { dir: "bb-fixture", reaches: [] });
+  assert.match(result.stdout, /Workspace dependencies|workspace: versions/);
+});

@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// Import a third-party Pi extension into extensions/<name>/.
+// Import a third-party Pi extension into extensions/<pi-name>/, or a bb plugin
+// into <bb-name>/ at the repository root.
 //
 // 1. Commits upstream's tree exactly as it is at one commit, and refuses to
 //    commit unless the imported directory's Git tree hash equals upstream's.
 // 2. Applies the mechanical part of the integration commit and leaves it
 //    uncommitted for review: removes upstream CI and lockfiles, marks the
-//    package private, writes import provenance into CHANGELOG.md, and registers the
-//    extension in the root package.json.
+//    package private, writes import provenance into CHANGELOG.md, and registers
+//    the extension in the root package.json, or the bb plugin in
+//    scripts/bb-plugins.mjs.
 //
-//   node .agents/skills/import-extension/scripts/import.mjs <pi-name> \
+//   node .agents/skills/import-extension/scripts/import.mjs <pi-name | bb-name> \
 //     --source <git url or local repository> [--ref <commit, tag or branch>] \
 //     [--subdir <package directory>] [--after <pi-name>] [--allow-license] \
 //     [--trailer "<Key: value>"]... [--no-install]
@@ -37,7 +39,8 @@ const root = resolve(skillDir, "../../..");
 
 /** Licenses that allow copying and modifying without further review. */
 const PERMISSIVE = new Set(["MIT", "ISC", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "0BSD"]);
-/** Top-level upstream files the integration removes. */
+/** Top-level upstream files the integration removes. A bb plugin keeps its own toolchain. */
+const TOOLCHAIN = ["tsconfig.json", "vitest.config.ts"];
 const REMOVED = [
   "UPSTREAM.md",
   "UPSTREAM-ISSUES.md",
@@ -84,9 +87,13 @@ const { values, positionals } = parseArgs({
 });
 
 const [name] = positionals;
-if (!name || positionals.length > 1) fail("give exactly one extension name, e.g. pi-notes");
-if (!/^pi-[a-z0-9]+(-[a-z0-9]+)*$/.test(name))
-  fail(`"${name}" must look like pi-<topic> (lowercase, hyphenated)`);
+if (!name || positionals.length > 1)
+  fail("give exactly one name, e.g. pi-notes for an extension or bb-notes for a bb plugin");
+if (!/^(pi|bb)-[a-z0-9]+(-[a-z0-9]+)*$/.test(name))
+  fail(`"${name}" must look like pi-<topic> or bb-<topic> (lowercase, hyphenated)`);
+/** A bb plugin: its own package and toolchain at the repository root, not a workspace. */
+const bbPlugin = name.startsWith("bb-");
+if (bbPlugin && values.after) fail("--after orders pi.extensions; a bb plugin is not in it");
 const source = values.source?.trim();
 if (!source) fail("--source is required (a git URL or a local repository path)");
 const subdir = values.subdir?.replace(/^\/+|\/+$/g, "") || undefined;
@@ -101,10 +108,14 @@ const gitBytes = (args, cwd) =>
 
 // ---- Checks on this repository ----
 
-const dir = `extensions/${name}`;
+const dir = bbPlugin ? name : `extensions/${name}`;
 if (existsSync(join(root, dir))) fail(`${dir} already exists`);
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 if (manifest.workspaces.includes(dir)) fail(`${dir} is already a workspace`);
+const pluginList = join(root, "scripts/bb-plugins.mjs");
+if (bbPlugin && !existsSync(pluginList)) fail("scripts/bb-plugins.mjs is missing");
+if (bbPlugin && readFileSync(pluginList, "utf8").includes(`dir: "${dir}"`))
+  fail(`${dir} is already in scripts/bb-plugins.mjs`);
 if (
   values.after &&
   !manifest.pi.extensions.some((entry) => entry.startsWith(`./extensions/${values.after}/`))
@@ -162,8 +173,11 @@ const top = (path) => files.find((file) => file.path === path);
 const packageFile = top("package.json");
 if (!packageFile) fail(`no package.json at ${subdir ?? "the repository root"}`);
 const pkg = JSON.parse(gitBytes(["cat-file", "blob", packageFile.oid], upstream).toString("utf8"));
-const entries = pkg.pi?.extensions;
-if (!Array.isArray(entries) || entries.length === 0)
+const entries = bbPlugin ? [] : pkg.pi?.extensions;
+if (bbPlugin) {
+  if (typeof pkg.bb !== "object" || pkg.bb === null)
+    fail("upstream package.json has no bb manifest, so this is not a bb plugin package");
+} else if (!Array.isArray(entries) || entries.length === 0)
   fail("upstream package.json has no pi.extensions, so this is not a Pi extension package");
 
 // The package's own license file, or the repository's when a monorepo package has none.
@@ -231,7 +245,9 @@ const importCommit = git(["rev-parse", "--short", "HEAD"]);
 // ---- 2. Mechanical integration changes (left uncommitted) ----
 
 const changes = [];
-const removed = REMOVED.filter((path) => existsSync(join(root, dir, path)));
+const removed = REMOVED.filter(
+  (path) => !(bbPlugin && TOOLCHAIN.includes(path)) && existsSync(join(root, dir, path)),
+);
 for (const path of removed) rmSync(join(root, dir, path), { recursive: true, force: true });
 if (removed.length) changes.push(`Removed upstream ${removed.map((p) => `\`${p}\``).join(", ")}.`);
 
@@ -247,21 +263,28 @@ const pkgPath = join(root, dir, "package.json");
 const local = JSON.parse(readFileSync(pkgPath, "utf8"));
 local.private = true;
 delete local.publishConfig;
-delete local.scripts;
+// A bb plugin keeps its scripts: precommit runs its own typecheck and test.
+if (!bbPlugin) delete local.scripts;
 if (Array.isArray(local.files)) {
   local.files = local.files.filter((path) => !REMOVED.includes(path));
   if (!local.files.includes("CHANGELOG.md")) local.files.push("CHANGELOG.md");
 }
 writeFileSync(pkgPath, `${JSON.stringify(local, null, 2)}\n`);
 changes.push(
-  "`package.json`: private, no development scripts or `publishConfig`, `CHANGELOG.md` in `files`.",
+  bbPlugin
+    ? "`package.json`: private, no `publishConfig`, `CHANGELOG.md` in `files`."
+    : "`package.json`: private, no development scripts or `publishConfig`, `CHANGELOG.md` in `files`.",
 );
 
 const today = new Date().toISOString().slice(0, 10);
 const hadChangelog = Boolean(top("CHANGELOG.md"));
 const sourceChangelog =
   hadChangelog && web ? `${web}/blob/${sha}/${subdir ? `${subdir}/` : ""}CHANGELOG.md` : undefined;
-const loads = entries.map((entry) => `\`${entry}\``).join(", ");
+const loads = bbPlugin
+  ? `Plain source, not a submodule. bb installs it as a plugin from \`${dir}/\`; do not
+install the upstream \`${pkg.name ?? name}\` plugin as well.`
+  : `Plain source, not a submodule. The bundle loads ${entries.map((entry) => `\`${entry}\``).join(", ")}; do not install the
+published \`${pkg.name ?? name}\` package as well.`;
 
 writeFileSync(
   join(root, dir, "CHANGELOG.md"),
@@ -283,8 +306,7 @@ Imported from [\`${label}\`](${web ?? source})${pkg.description ? `: ${pkg.descr
 | License | ${license ?? "see LICENSE"}; original notice retained in \`${(ownLicense ?? rootLicense).path}\` |
 | Imported | ${today}, commit \`${importCommit}\` |
 
-Plain source, not a submodule. The bundle loads ${loads}; do not install the
-published \`${pkg.name ?? name}\` package as well.
+${loads}
 ${
   hadChangelog
     ? sourceChangelog
@@ -295,17 +317,29 @@ ${
 `,
 );
 
-manifest.workspaces.push(dir);
 const rootEntries = entries.map((entry) => `./${dir}/${entry.replace(/^\.\//, "")}`);
-const at = values.after
-  ? manifest.pi.extensions.findLastIndex((entry) =>
-      entry.startsWith(`./extensions/${values.after}/`),
-    ) + 1
-  : manifest.pi.extensions.length;
-manifest.pi.extensions.splice(at, 0, ...rootEntries);
-writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+if (bbPlugin) {
+  const list = readFileSync(pluginList, "utf8");
+  const end = list.lastIndexOf("]);");
+  if (end < 0) fail("could not find the end of BB_PLUGINS in scripts/bb-plugins.mjs");
+  writeFileSync(
+    pluginList,
+    `${list.slice(0, end)}  { dir: "${dir}", reaches: [] },\n${list.slice(end)}`,
+  );
+} else {
+  manifest.workspaces.push(dir);
+  const at = values.after
+    ? manifest.pi.extensions.findLastIndex((entry) =>
+        entry.startsWith(`./extensions/${values.after}/`),
+      ) + 1
+    : manifest.pi.extensions.length;
+  manifest.pi.extensions.splice(at, 0, ...rootEntries);
+  writeFileSync(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+}
 
-if (!values["no-install"]) {
+// A bb plugin installs its own dependencies, once the integration has replaced
+// any monorepo versions npm cannot resolve.
+if (!bbPlugin && !values["no-install"]) {
   execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund"], {
     cwd: root,
     stdio: "inherit",
@@ -313,7 +347,13 @@ if (!values["no-install"]) {
 }
 execFileSync(
   process.execPath,
-  [formatter, "--write", "package.json", `${dir}/package.json`, `${dir}/CHANGELOG.md`],
+  [
+    formatter,
+    "--write",
+    bbPlugin ? "scripts/bb-plugins.mjs" : "package.json",
+    `${dir}/package.json`,
+    `${dir}/CHANGELOG.md`,
+  ],
   { cwd: root, stdio: "ignore" },
 );
 
@@ -323,7 +363,9 @@ const notes = [];
 const review = REVIEW.filter((path) => existsSync(join(root, dir, path)));
 if (review.length) notes.push(`Review upstream ${review.join(", ")}: keep or remove each.`);
 notes.push(
-  "Review removed upstream scripts/configs in the import commit; migrate necessary test setup to the shared root tooling.",
+  bbPlugin
+    ? "Make its own toolchain work standalone like bb-plugin/: `npm run typecheck` and `npm test`, which precommit runs, and a `build` script (`bb plugin build .`)."
+    : "Review removed upstream scripts/configs in the import commit; migrate necessary test setup to the shared root tooling.",
 );
 const monorepo = Object.entries({
   ...local.dependencies,
@@ -333,14 +375,20 @@ const monorepo = Object.entries({
   .filter(([, version]) => /^(catalog|workspace):/.test(String(version)))
   .map(([dep]) => dep);
 if (monorepo.length) notes.push(`Replace catalog:/workspace: versions for ${monorepo.join(", ")}.`);
-if (local.devDependencies)
+if (bbPlugin)
   notes.push(
-    "Drop devDependencies the root already provides (oxfmt, oxlint, typescript, Pi packages).",
+    `Install its dependencies (npm install --ignore-scripts in ${dir}/) and commit its package-lock.json; set the reaches list in scripts/bb-plugins.mjs if it imports repository packages.`,
   );
-if (local.dependencies)
-  notes.push(
-    `Move the dependencies it needs at runtime (${Object.keys(local.dependencies).join(", ")}) to the root package.json; drop build-only ones.`,
-  );
+else {
+  if (local.devDependencies)
+    notes.push(
+      "Drop devDependencies the root already provides (oxfmt, oxlint, typescript, Pi packages).",
+    );
+  if (local.dependencies)
+    notes.push(
+      `Move the dependencies it needs at runtime (${Object.keys(local.dependencies).join(", ")}) to the root package.json; drop build-only ones.`,
+    );
+}
 const built = entries.filter((entry) => !/\.[cm]?ts$/.test(entry));
 if (built.length)
   notes.push(
@@ -351,16 +399,24 @@ console.log(`
 Committed ${importCommit}: ${dir}/ is upstream ${short} verbatim (tree ${tree}).
 
 Integration changes, not committed:
-${[...changes, `Wrote initial import provenance in ${dir}/CHANGELOG.md.`, `Registered ${rootEntries.join(", ")} in package.json${values["no-install"] ? "" : " and updated package-lock.json"}.`].map((line) => `  - ${line}`).join("\n")}
+${[...changes, `Wrote initial import provenance in ${dir}/CHANGELOG.md.`, bbPlugin ? `Registered ${dir} in scripts/bb-plugins.mjs.` : `Registered ${rootEntries.join(", ")} in package.json${values["no-install"] ? "" : " and updated package-lock.json"}.`].map((line) => `  - ${line}`).join("\n")}
 
 Still to do before committing the integration:
 ${[
   ...notes,
-  "Use the root TypeScript project and Vitest projects; fix type errors and adapt tests to the shared conventions.",
-  "Assert its tools and commands in scripts/verify-bundle.mjs.",
-  "Add a row to the root README's extension table and a line under License; give its README an At a glance section (AGENTS.md#readmes) and drop upstream install, badge and release sections.",
-  "Describe integration changes in the PR; the weekly workflow records subsequent commits in CHANGELOG.md.",
-  `Run: npm run check && npm run test:workspace -- ${dir} && npm run verify:bundle`,
+  ...(bbPlugin
+    ? [
+        "Add a row to the root README and a line under License; give its README an At a glance section (AGENTS.md#readmes) and drop upstream install, badge and release sections.",
+        "Describe integration changes in the PR.",
+        "Run: npm run precommit",
+      ]
+    : [
+        "Use the root TypeScript project and Vitest projects; fix type errors and adapt tests to the shared conventions.",
+        "Assert its tools and commands in scripts/verify-bundle.mjs.",
+        "Add a row to the root README's extension table and a line under License; give its README an At a glance section (AGENTS.md#readmes) and drop upstream install, badge and release sections.",
+        "Describe integration changes in the PR; the weekly workflow records subsequent commits in CHANGELOG.md.",
+        `Run: npm run check && npm run test:workspace -- ${dir} && npm run verify:bundle`,
+      ]),
 ]
   .map((line) => `  - ${line}`)
   .join("\n")}
