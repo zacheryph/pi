@@ -16,6 +16,8 @@ import {
 export const PROTOCOL_VERSION = 3;
 export const ENV_URL = "PI_BB_SURFACE_URL";
 export const ENV_TOKEN = "PI_BB_SURFACE_TOKEN";
+/** The bb providers that run Pi: bb's built-in one and `bb-personal-pi`'s. */
+export const PI_PROVIDERS = ["pi", "personal-pi"] as const;
 /** WebSocket route; bb mounts it at `/api/v1/plugins/<id>/http/session`. */
 export const SESSION_PATH = "/session";
 
