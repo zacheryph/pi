@@ -45,7 +45,12 @@ function openChannel() {
 type Env = Record<string, string | undefined>;
 
 /** One copy of the extension, as Pi loads it for one session, on the process environment `env`. */
-function load(env: Env, warnings: string[] = [], bus: ActionBus = testBus()) {
+function load(
+  env: Env,
+  warnings: string[] = [],
+  bus: ActionBus = testBus(),
+  branch: unknown[] = [],
+) {
   const starts: Array<(event: { reason: SessionStartReason }, ctx: ChannelSessionContext) => void> =
     [];
   const shutdowns: Array<(event: { reason: SessionEndReason }) => void> = [];
@@ -76,6 +81,7 @@ function load(env: Env, warnings: string[] = [], bus: ActionBus = testBus()) {
           getSessionId: () => id,
           getSessionFile: () => `/sessions/${id}.jsonl`,
           getCwd: () => "/work",
+          getBranch: () => branch,
         },
       };
       for (const handler of starts) handler({ reason }, ctx);
@@ -175,8 +181,39 @@ describe("the internal extension", () => {
     expect(hellos).toHaveLength(1);
   });
 
-  it("sends every view once the provider answers, then each changed view on its own", async () => {
+  it("sends the session's subagents once the provider answers, then as they change", async () => {
     const { channel, messages } = openChannel();
+    const env: Env = { ...channel.env };
+    const bus = testBus();
+    const branch: unknown[] = [];
+    const root = load(env, [], bus, branch);
+    root.start("rpc", "root");
+    const lists = () => messages.filter((message) => message.type === "subagents");
+    await vi.waitFor(() => expect(lists()).toEqual([{ type: "subagents", agents: [] }]));
+    branch.push({
+      type: "custom",
+      customType: "subagent:record",
+      data: { version: 2, id: "a", type: "Explore", description: "Survey", status: "running" },
+    });
+    bus.emit("subagent:session:created", {
+      sessionId: "child",
+      parentSessionId: "root",
+      agentId: "a",
+      toolCallId: "call-a",
+    });
+    await vi.waitFor(() => expect(lists()).toHaveLength(2));
+    expect(lists()[1]).toEqual({
+      type: "subagents",
+      agents: [
+        { id: "a", agentType: "Explore", title: "Survey", state: "running", toolCallId: "call-a" },
+      ],
+    });
+  });
+
+  it("sends every view once the provider answers, then each changed view on its own", async () => {
+    const { channel, messages: all } = openChannel();
+    // This test follows the views alone.
+    const sent = () => all.filter((message) => message.type !== "subagents");
     const env: Env = { ...channel.env };
     const bus = testBus();
     const views = viewRegistry(bus);
@@ -186,8 +223,8 @@ describe("the internal extension", () => {
     views.define({ id: "stash.widget", kind: "widget", title: "Stash", model: () => undefined });
     const root = load(env, [], bus);
     root.start("rpc", "root");
-    await vi.waitFor(() => expect(messages).toHaveLength(1));
-    expect(messages[0]).toEqual({
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toEqual({
       type: "views",
       views: [
         { id: "stash.widget", kind: "widget", title: "Stash", model: null },
@@ -199,9 +236,9 @@ describe("the internal extension", () => {
     views.changed("todo.widget");
     views.changed("todo.widget");
     views.changed("stash.widget");
-    await vi.waitFor(() => expect(messages).toHaveLength(2));
+    await vi.waitFor(() => expect(sent()).toHaveLength(2));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(messages.slice(1)).toEqual([
+    expect(sent().slice(1)).toEqual([
       {
         type: "view",
         id: "todo.widget",
@@ -214,7 +251,7 @@ describe("the internal extension", () => {
     rows = [];
     views.changed("todo.widget");
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(messages).toHaveLength(2);
+    expect(sent()).toHaveLength(2);
   });
 
   it("sends no views before the provider has answered", async () => {
