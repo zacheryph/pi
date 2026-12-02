@@ -279,3 +279,170 @@ void test("imports a bb plugin to the repository root and lists it in host-plugi
   assert.deepEqual(HOST_PLUGINS.at(-1), { dir: "bb-fixture", host: "bb", reaches: [] });
   assert.match(result.stdout, /Workspace dependencies|workspace: versions/);
 });
+
+/**
+ * An upstream monorepo whose package `packages/server` holds a Paseo plugin's
+ * source in a subtree with no package.json or license of its own.
+ */
+function paseoUpstream(base) {
+  const repo = join(base, "upstream");
+  mkdirSync(repo);
+  git(repo, ["init", "-q"]);
+  write(repo, {
+    LICENSE: "Root license\n",
+    "package.json": JSON.stringify({ name: "monorepo", version: "9.9.9", license: "MIT" }),
+    "packages/server/LICENSE": "Server license\n",
+    "packages/server/package.json": JSON.stringify({
+      name: "@upstream/server",
+      version: "0.18.2",
+      description: "The whole server.",
+      license: "Apache-2.0",
+    }),
+    "packages/server/src/other.ts": "export const other = 1;\n",
+    "packages/server/src/providers/pi/agent.ts": 'import { other } from "../../other.js";\n',
+    "packages/server/src/providers/pi/extensions/host.ts": "export {};\n",
+    "packages/server/src/providers/pi/fixtures/session.jsonl": "{}\n",
+  });
+  git(repo, ["add", "-A"]);
+  git(repo, ["commit", "-q", "-m", "upstream"]);
+  git(repo, ["tag", "-a", "v0.18.2", "-m", "release"]);
+  return repo;
+}
+
+/** A target repository that also has the host plugin registry. */
+function hostTargetRepo(base) {
+  const repo = targetRepo(base);
+  mkdirSync(join(repo, "scripts"));
+  cpSync(join(root, "scripts/host-plugins.mjs"), join(repo, "scripts/host-plugins.mjs"));
+  git(repo, ["add", "-A"]);
+  git(repo, ["commit", "-q", "-m", "plugins"]);
+  return repo;
+}
+
+const PASEO_DIR = "packages/server/src/providers/pi";
+
+function runPaseoImport(repo, upstream, args = []) {
+  return spawnSync(
+    process.execPath,
+    [
+      ".agents/skills/import-extension/scripts/import.mjs",
+      "paseo-pi",
+      "--source",
+      upstream,
+      "--ref",
+      "v0.18.2",
+      "--subdir",
+      PASEO_DIR,
+      ...args,
+    ],
+    { cwd: repo, env, encoding: "utf8" },
+  );
+}
+
+void test("imports a Paseo plugin from a source subtree inside a monorepo package", async (t) => {
+  const base = fixture(t);
+  const upstream = paseoUpstream(base);
+  const repo = hostTargetRepo(base);
+  const result = runPaseoImport(repo, upstream);
+  assert.equal(result.status, 0, result.stderr);
+
+  // The import commit holds exactly the subtree: no license, no package.json.
+  assert.equal(
+    git(repo, ["rev-parse", "HEAD:paseo-pi"]),
+    git(upstream, ["rev-parse", `v0.18.2:${PASEO_DIR}`]),
+  );
+  assert.deepEqual(git(repo, ["show", "--name-only", "--format=", "HEAD"]).split("\n").sort(), [
+    "paseo-pi/agent.ts",
+    "paseo-pi/extensions/host.ts",
+    "paseo-pi/fixtures/session.jsonl",
+  ]);
+  const message = git(repo, ["log", "-1", "--format=%B"]);
+  assert.match(message, /^chore\(paseo-pi\): import .+@[0-9a-f]{7} verbatim/);
+  assert.match(message, /part of @upstream\/server 0\.18\.2, Apache-2\.0/);
+
+  // The nearest license above the subtree arrives with the integration, recorded as copied.
+  const dir = join(repo, "paseo-pi");
+  assert.equal(readFileSync(join(dir, "LICENSE"), "utf8"), "Server license\n");
+  assert.equal(existsSync(join(dir, "package.json")), false);
+  const status = git(repo, ["status", "--porcelain"]);
+  assert.match(status, /\?\? paseo-pi\/LICENSE/);
+  assert.match(status, /\?\? paseo-pi\/CHANGELOG\.md/);
+  const changelog = readFileSync(join(dir, "CHANGELOG.md"), "utf8");
+  assert.ok(changelog.includes(git(upstream, ["rev-parse", "v0.18.2^{commit}"])));
+  assert.ok(changelog.includes(git(upstream, ["rev-parse", `v0.18.2:${PASEO_DIR}`])));
+  assert.match(changelog, /tag `v0\.18\.2`/);
+  assert.match(changelog, /copied from upstream `packages\/server\/LICENSE`/);
+  assert.match(changelog, /`@upstream\/server` 0\.18\.2, the package enclosing the directory/);
+  assert.match(changelog, /Paseo installs it as a plugin from `paseo-pi\/`/);
+  assert.doesNotMatch(changelog, /The whole server/);
+
+  // Registered for Paseo, not as a workspace or a Pi extension.
+  const manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
+  assert.deepEqual(manifest.workspaces, []);
+  assert.deepEqual(manifest.pi.extensions, ["./extensions/pi-first/src/index.ts"]);
+  const { HOST_PLUGINS } = await import(join(repo, "scripts/host-plugins.mjs"));
+  assert.deepEqual(HOST_PLUGINS.at(-1), { dir: "paseo-pi", host: "paseo", reaches: [] });
+  assert.match(result.stdout, /Give it a package\.json/);
+  assert.match(result.stdout, /outside `packages\/server\/src\/providers\/pi\/`/);
+});
+
+void test("a dry run checks the tree hash and leaves nothing behind", (t) => {
+  const base = fixture(t);
+  const upstream = paseoUpstream(base);
+  const repo = hostTargetRepo(base);
+  const head = git(repo, ["rev-parse", "HEAD"]);
+  const result = runPaseoImport(repo, upstream, ["--dry-run"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes(git(upstream, ["rev-parse", `v0.18.2:${PASEO_DIR}`])));
+  assert.match(result.stdout, /equals upstream's \(3 files, Apache-2\.0\)/);
+  assert.match(result.stdout, /copy LICENSE from upstream packages\/server\/LICENSE/);
+  assert.match(result.stdout, /register \{ dir: "paseo-pi", host: "paseo", reaches: \[\] \}/);
+  assert.equal(git(repo, ["rev-parse", "HEAD"]), head);
+  assert.equal(git(repo, ["status", "--porcelain"]), "");
+  assert.equal(existsSync(join(repo, "paseo-pi")), false);
+});
+
+void test("a dry run fails when this repository would change the tree, and leaves nothing behind", (t) => {
+  const base = fixture(t);
+  const upstream = paseoUpstream(base);
+  write(upstream, { [`${PASEO_DIR}/crlf.ts`]: "export {};\r\n" });
+  git(upstream, ["add", "-A"]);
+  git(upstream, ["commit", "-q", "-m", "crlf"]);
+  git(upstream, ["tag", "-f", "-a", "v0.18.2", "-m", "release"]);
+  const repo = hostTargetRepo(base);
+  write(repo, { ".gitattributes": "* text=auto\n" });
+  git(repo, ["add", "-A"]);
+  git(repo, ["commit", "-q", "-m", "attributes"]);
+  const result = runPaseoImport(repo, upstream, ["--dry-run"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /differs from upstream's/);
+  assert.equal(git(repo, ["status", "--porcelain"]), "");
+  assert.equal(existsSync(join(repo, "paseo-pi")), false);
+});
+
+void test("keeps requiring a package for extensions and a bb manifest for bb plugins", (t) => {
+  const base = fixture(t);
+  const upstream = paseoUpstream(base);
+  const repo = hostTargetRepo(base);
+  const extension = runImport(repo, ["--source", upstream, "--subdir", PASEO_DIR]);
+  assert.notEqual(extension.status, 0);
+  assert.match(extension.stderr, /no package\.json at packages\/server\/src\/providers\/pi/);
+  const bb = spawnSync(
+    process.execPath,
+    [
+      ".agents/skills/import-extension/scripts/import.mjs",
+      "bb-fixture",
+      "--source",
+      upstream,
+      "--subdir",
+      "packages/server",
+    ],
+    { cwd: repo, env, encoding: "utf8" },
+  );
+  assert.notEqual(bb.status, 0);
+  assert.match(bb.stderr, /no bb manifest/);
+  const after = runPaseoImport(repo, upstream, ["--after", "pi-first"]);
+  assert.notEqual(after.status, 0);
+  assert.match(after.stderr, /a paseo plugin is not in it/);
+  assert.equal(git(repo, ["status", "--porcelain"]), "");
+});
