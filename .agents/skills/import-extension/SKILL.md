@@ -1,13 +1,16 @@
 ---
 name: import-extension
-description: Import a third-party Pi extension into extensions/ as editable source we own. A script makes the first commit a verbatim copy of one upstream commit, verified by Git tree hash, then prepares the integration changes for review. Use when bringing an extension from GitHub, npm's source repository or a local clone into this repository.
+description: Import a third-party Pi extension into extensions/, or a bb plugin to the repository root, as editable source we own. A script makes the first commit a verbatim copy of one upstream commit, verified by Git tree hash, then prepares the integration changes for review. Use when bringing an extension or bb plugin from GitHub, npm's source repository or a local clone into this repository.
 ---
 
 # Import an extension
 
 An imported extension lives in `extensions/<name>/` as plain source we own from
 then on: no submodule, no nested `.git`, no npm runtime dependency. Upstream is
-recorded only as provenance (see `AGENTS.md`).
+recorded only as provenance (see `AGENTS.md`). A bb plugin is imported the same
+way under a `bb-<topic>` name: it lands in `<name>/` at the repository root
+beside `bb-plugin/`, with its own package and toolchain (see
+[bb plugins](#bb-plugins)).
 
 The point is a clean history:
 
@@ -27,15 +30,15 @@ node .agents/skills/import-extension/scripts/import.mjs pi-<topic> \
   --source https://github.com/<owner>/<repo> --ref <full sha>
 ```
 
-| Option            | Effect                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `--source`        | Git URL or local repository. Required.                                                         |
-| `--ref`           | Commit, tag or branch to import; recorded as a full SHA. Default: the default branch's `HEAD`. |
-| `--subdir`        | The package's directory in a monorepo. Its tree is what gets compared.                         |
-| `--after`         | Register after that extension in `pi.extensions` (load order). Default: last.                  |
-| `--allow-license` | Accept a license other than MIT, ISC, Apache-2.0, BSD or 0BSD, after you read it.              |
-| `--trailer`       | Repeatable `"Key: value"` line appended to the import commit, such as a `Co-Authored-By` line. |
-| `--no-install`    | Skip `npm install --ignore-scripts`; the lockfile is then stale until you run it.              |
+| Option            | Effect                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `--source`        | Git URL or local repository. Required.                                                            |
+| `--ref`           | Commit, tag or branch to import; recorded as a full SHA. Default: the default branch's `HEAD`.    |
+| `--subdir`        | The package's directory in a monorepo. Its tree is what gets compared.                            |
+| `--after`         | Register after that extension in `pi.extensions` (load order). Default: last. Not for bb plugins. |
+| `--allow-license` | Accept a license other than MIT, ISC, Apache-2.0, BSD or 0BSD, after you read it.                 |
+| `--trailer`       | Repeatable `"Key: value"` line appended to the import commit, such as a `Co-Authored-By` line.    |
+| `--no-install`    | Skip `npm install --ignore-scripts`; the lockfile is then stale until you run it.                 |
 
 It checks everything before writing: name format, an existing directory or
 workspace, staged changes, a license file and an accepted license, submodules,
@@ -86,6 +89,22 @@ Then run `npm run precommit` (check, the new workspace's tests and
 `verify:bundle`), and commit with `git -c commit.gpgsign=false
 commit`. If you can't run the imported code, say so and rely on CI; never call it
 verified without seeing it pass.
+
+## bb plugins
+
+Name it `bb-<topic>`; upstream's `package.json` must carry a `bb` manifest. The
+import commit is the same verbatim, tree-checked copy. The integration differs:
+
+- It keeps the plugin's `tsconfig.json`, `vitest.config.ts` and `scripts`:
+  precommit runs its own `npm run typecheck` and `npm test`, as for
+  `bb-plugin/`. It still removes upstream CI and foreign lockfiles.
+- It registers the directory in `scripts/bb-plugins.mjs` with `reaches: []`,
+  not in the root workspaces or `pi.extensions`, and installs nothing.
+- Replace `workspace:` and `catalog:` versions with published ones, copy any
+  unpublished monorepo source the plugin imports into it, then run
+  `npm install --ignore-scripts` in its directory and commit the lockfile.
+- No `verify-bundle.mjs` assertions; check it loads in real bb with the
+  `bb-screenshot` harness or `bb plugin install`.
 
 ## The initial entry
 

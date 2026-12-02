@@ -220,7 +220,7 @@ Skills for working on this repository, in `.agents/skills/`:
 | Skill              | Use it to                                                                 |
 | ------------------ | ------------------------------------------------------------------------- |
 | `new-extension`    | Scaffold and register a first-party extension, or add a shared package    |
-| `import-extension` | Bring in a third-party extension as a verbatim, verifiable first commit   |
+| `import-extension` | Bring in a third-party extension or bb plugin as a verbatim first commit  |
 | `surface-view`     | Publish an extension's state or actions so the dashboard and bb show them |
 | `tui-screenshot`   | Screenshot the TUI on a scripted model; regenerate the README images      |
 | `bb-screenshot`    | Run a private bb with the plugin, screenshot it and check its insets      |
