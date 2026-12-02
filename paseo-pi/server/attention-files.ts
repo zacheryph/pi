@@ -100,14 +100,28 @@ export function bounded(record: SavedAttention, limit = MAX_ATTENTION_FILE_BYTES
     return { ...view, model: { ...model, items } };
   });
   const trimmed = { ...record, views };
-  while (bytes(trimmed) > limit) {
-    let longest: JsonValue[] | undefined;
-    for (const view of views) {
-      const items = (view.model as JsonObject).items as JsonValue[];
-      if (items.length && (!longest || bytes(items) > bytes(longest))) longest = items;
-    }
+  // Each item is measured once; the sizes then move by arithmetic, so trimming is linear in the
+  // items, not quadratic. An array of n items is `[` + items + (n - 1) commas + `]`.
+  let size = bytes(trimmed);
+  if (size <= limit) return trimmed;
+  const lists = views.map((view) => {
+    const items = (view.model as JsonObject).items as JsonValue[];
+    const sizes = items.map(bytes);
+    return {
+      items,
+      sizes,
+      total: 2 + sizes.reduce((sum, each) => sum + each, 0) + items.length - 1,
+    };
+  });
+  while (size > limit) {
+    let longest: (typeof lists)[number] | undefined;
+    for (const list of lists)
+      if (list.items.length && (!longest || list.total > longest.total)) longest = list;
     if (!longest) break;
-    longest.pop();
+    longest.items.pop();
+    const dropped = (longest.sizes.pop() ?? 0) + (longest.items.length ? 1 : 0);
+    longest.total -= dropped;
+    size -= dropped;
   }
   return trimmed;
 }

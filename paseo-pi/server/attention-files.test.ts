@@ -176,4 +176,51 @@ describe("the attention files", () => {
     expect((record.views[0]?.model as { items: unknown[] }).items).toHaveLength(50);
     expect(MAX_ATTENTION_FILE_BYTES).toBe(512 * 1024);
   });
+
+  it("trim in linear time, keeping exactly as many items as fit", () => {
+    // The old trim re-measured every list per dropped item: 890 KB took seconds.
+    const reason = "r".repeat(3_000);
+    const make = (lists: number, length: number, base: number) =>
+      Array.from({ length: lists }, (_, v) =>
+        attention(
+          `v${v}.attention`,
+          Array.from({ length }, (_, i) =>
+            item(`t${i}`, { reason: reason.slice(0, base + v * 37 + ((i * 7) % 50)) }),
+          ),
+        ),
+      );
+    const record = (views: ChannelView[]): SavedAttention => ({
+      version: 1,
+      agentId: "a",
+      sessionId: "s",
+      savedAt: 1,
+      views,
+    });
+    const large = record(make(4, 150, 1_400));
+    expect(Buffer.byteLength(JSON.stringify(large))).toBeGreaterThan(880_000);
+    const started = performance.now();
+    const trimmed = bounded(large);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(Buffer.byteLength(JSON.stringify(trimmed))).toBeLessThanOrEqual(
+      MAX_ATTENTION_FILE_BYTES,
+    );
+
+    // The same items as measuring the whole record after every drop, as the old trim did.
+    const naive = (from: SavedAttention, limit: number) => {
+      const copy = structuredClone(from);
+      const lists = copy.views.map((view) => (view.model as { items: unknown[] }).items);
+      const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+      while (size(copy) > limit) {
+        let longest: unknown[] | undefined;
+        for (const list of lists)
+          if (list.length && (!longest || size(list) > size(longest))) longest = list;
+        if (!longest) break;
+        longest.pop();
+      }
+      return copy;
+    };
+    const small = record(make(3, 40, 200));
+    for (const limit of [4_000, 9_999, 20_000, 30_000])
+      expect(bounded(small, limit)).toEqual(naive(small, limit));
+  });
 });
