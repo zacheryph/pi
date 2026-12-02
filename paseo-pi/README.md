@@ -91,8 +91,6 @@ plugin API leaves:
   built-in Pi adapts, and the slash menu leaves out the provider's own bridge
   commands (`/paseo_tree`, `/paseo_capture_entries`), which the built-in Pi
   lists.
-- A subagent cannot be stopped from Paseo: Paseo offers no stop for a
-  provider's subsessions. Stop it in Pi, or stop the agent.
 
 Not there yet (the next steps of the
 [roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): rewinding and importing
@@ -377,8 +375,10 @@ sequenceDiagram
   timeline from it, so a daemon that still holds the children does not show
   them twice. Paseo closes the children with their parent and marks a
   running one canceled.
-- **Stopping one** is not offered: Paseo's protocol has no stop for a
-  provider's subsessions, and pi-subagent publishes no stop action.
+- **Stopping one** goes through the [Pi panel](#the-pi-panel): Paseo's
+  protocol has no stop for a provider's subsessions, so the chip and the
+  child's tab offer none. The panel's Stop runs pi-subagent's `subagent.stop`;
+  the subagent's run then ends, and its child closes, as canceled.
 
 ### Actions and forms
 
@@ -484,6 +484,12 @@ detail views:
   connected yet, too slow, gone before it answered, or the action's own error,
   with **Retry** where one may help. The panel never subscribes to
   `forms.watch`, so it leaves pi-ask's questionnaires with Pi's dialogs.
+- **Stop:** in the Subagents explorer, a subagent that is running, queued or
+  waiting on work in this Pi (its badge is process-bound, pi-surface's
+  `live`) has a **Stop** pill beside its badge. It runs `subagent.stop` with
+  the item's `{ id }` through `actions.run` and reads "Stopping…" until the
+  explorer shows the subagent stopped. A failure shows under the row, worded
+  as for details on request; a subagent that had already finished says so.
 - **Where it opens:** Paseo lists agent panels in no menu, so the client puts a
   **Pi** pill above the composer of every Personal Pi agent (it follows the
   host's agents with `paseo.agents.list` and `subscribe`, `client/agents.ts`),
@@ -632,7 +638,8 @@ with no client answering forms, to Paseo with one, and back to the dialogs
 when that client leaves; and a waiting task is owed and saved, kept past the
 session's end, and removed once a reply answers it. The client has
 `client/model.test.ts` (which views the panel lists and how, tabs, counts,
-details, loaded details and their failures, and live events) and
+details, loaded details and their failures, live events, and which subagents
+offer Stop and how a stop's answer reads) and
 `client/agents.test.ts` (which agents get the pill); `npm run typecheck`
 checks the client with its own `tsconfig.client.json`, against React Native's
 types. The other tests are Paseo's own

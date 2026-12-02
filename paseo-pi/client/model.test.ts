@@ -13,10 +13,14 @@ import {
   lineText,
   loadedDetail,
   NO_VIEWS,
+  stoppable,
+  stopResult,
+  SUBAGENT_EXPLORER,
   tabItems,
   titleText,
   toneColor,
   viewRows,
+  type ExplorerItem,
   type ExplorerModel,
   type PanelView,
 } from "./model.js";
@@ -228,5 +232,43 @@ describe("detailBlocks", () => {
     expect(firstLineNumber({ numbered: 12 })).toBe(12);
     expect(firstLineNumber({ numbered: false })).toBeNull();
     expect(firstLineNumber({})).toBeNull();
+  });
+});
+
+describe("stopping a subagent", () => {
+  const item = (badge?: ExplorerItem["badge"]): ExplorerItem => ({
+    id: "a1",
+    label: "Explore",
+    ...(badge ? { badge } : {}),
+  });
+
+  it("offers Stop on pi-subagent's items that run in this Pi, and nowhere else", () => {
+    const live = item({ text: "running", tone: "accent", live: { text: "stopped" } });
+    expect(stoppable(SUBAGENT_EXPLORER, live)).toBe(true);
+    expect(stoppable(SUBAGENT_EXPLORER, item({ text: "done", tone: "success" }))).toBe(false);
+    expect(stoppable(SUBAGENT_EXPLORER, item())).toBe(false);
+    expect(stoppable("todo.explorer", live)).toBe(false);
+  });
+
+  it("reads what subagent.stop answered, and says what went wrong as other actions do", () => {
+    expect(stopResult({ ok: true, result: { id: "a1", stopped: true } })).toEqual({
+      kind: "stopped",
+    });
+    expect(stopResult({ ok: true, result: { id: "a1", stopped: false } })).toEqual({
+      kind: "done",
+      text: "It had already finished.",
+    });
+    expect(stopResult({ ok: false, code: "failed", error: "No subagent a1." })).toEqual({
+      kind: "error",
+      text: "Pi couldn't stop the subagent: No subagent a1.",
+    });
+    expect(stopResult({ ok: false, code: "not-running", error: "" })).toEqual({
+      kind: "error",
+      text: "Pi isn't running for this agent. Send it a message or open it again to stop it.",
+    });
+    expect(stopResult({ ok: false, code: "timeout", error: "" })).toEqual({
+      kind: "error",
+      text: "Pi didn't answer in time.",
+    });
   });
 });

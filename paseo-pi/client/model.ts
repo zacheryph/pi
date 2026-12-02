@@ -26,7 +26,8 @@ export type PanelViewsEvent =
 export type Tone = "default" | "accent" | "muted" | "dim" | "success" | "warning" | "error";
 export type Span = string | { text: string; tone?: Tone; bold?: boolean; icon?: string };
 export type Line = Span | readonly Span[];
-export type Badge = { text: string; tone?: Tone };
+/** `live`: the badge shows state that lasts only while Pi runs (a running subagent). */
+export type Badge = { text: string; tone?: Tone; live?: unknown };
 export type Title = string | { label: string; icon?: string; detail?: string };
 export type Block =
   | { heading: string }
@@ -317,22 +318,63 @@ export type LoadedDetail =
  */
 export function loadedDetail(outcome: DetailOutcome): LoadedDetail {
   if (outcome.ok) return { kind: "blocks", blocks: detailBlocks(outcome.result) };
+  return { kind: "error", ...actionError(outcome, "load details", "load the details") };
+}
+
+/**
+ * A failed `actions.run` as what the user can do about it, and whether trying again may help.
+ * `toDo` finishes "open it again to …"; `failed` finishes "Pi couldn't …".
+ */
+function actionError(
+  outcome: Extract<DetailOutcome, { ok: false }>,
+  toDo: string,
+  failed: string,
+): { text: string; retry: boolean } {
   switch (outcome.code) {
     case "not-running":
       return {
-        kind: "error",
-        text: "Pi isn't running for this agent. Send it a message or open it again to load details.",
+        text: `Pi isn't running for this agent. Send it a message or open it again to ${toDo}.`,
         retry: false,
       };
     case "unavailable":
-      return { kind: "error", text: "Pi isn't connected yet. Try again in a moment.", retry: true };
+      return { text: "Pi isn't connected yet. Try again in a moment.", retry: true };
     case "timeout":
-      return { kind: "error", text: "Pi didn't answer in time.", retry: true };
+      return { text: "Pi didn't answer in time.", retry: true };
     case "lost":
-      return { kind: "error", text: "Pi stopped before it answered.", retry: true };
+      return { text: "Pi stopped before it answered.", retry: true };
     default:
-      return { kind: "error", text: `Pi couldn't load the details: ${outcome.error}`, retry: true };
+      return { text: `Pi couldn't ${failed}: ${outcome.error}`, retry: true };
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stopping a subagent
+// ---------------------------------------------------------------------------------------------
+
+/** pi-subagent's explorer, whose items are the session's subagents by id. */
+export const SUBAGENT_EXPLORER = "subagent.explorer";
+/** pi-subagent's action that stops one: `{ id }`, answering `{ id, stopped }`. */
+export const STOP_SUBAGENT = "subagent.stop";
+
+/**
+ * Whether an item of a view is a subagent the panel offers to stop: one of pi-subagent's
+ * explorer whose badge is live, that is running, queued or waiting on work in this Pi.
+ */
+export function stoppable(viewId: string, item: ExplorerItem): boolean {
+  return viewId === SUBAGENT_EXPLORER && item.badge?.live !== undefined;
+}
+
+/** How a Stop ended, as the panel shows it until the explorer catches up. */
+export type StopResult =
+  | { kind: "stopped" }
+  | { kind: "done"; text: string }
+  | { kind: "error"; text: string };
+
+export function stopResult(outcome: DetailOutcome): StopResult {
+  if (!outcome.ok)
+    return { kind: "error", text: actionError(outcome, "stop it", "stop the subagent").text };
+  const stopped = isRecord(outcome.result) && outcome.result.stopped === true;
+  return stopped ? { kind: "stopped" } : { kind: "done", text: "It had already finished." };
 }
 
 // ---------------------------------------------------------------------------------------------

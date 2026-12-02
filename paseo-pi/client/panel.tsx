@@ -32,6 +32,9 @@ import {
   itemDetail,
   NO_VIEWS,
   spans,
+  STOP_SUBAGENT,
+  stoppable,
+  stopResult,
   tabItems,
   titleText,
   toneColor,
@@ -45,6 +48,7 @@ import {
   type ExplorerModel,
   type Line,
   type PanelView,
+  type StopResult,
   type ViewRow,
 } from "./model.js";
 
@@ -57,6 +61,9 @@ export type LoadDetail = (input: {
   action: string;
   args: Record<string, unknown>;
 }) => Promise<DetailOutcome>;
+
+/** Runs an action in the agent's Pi, as `actions.run` does; the panel's Stop runs `subagent.stop`. */
+export type RunAction = LoadDetail;
 
 type Theme = PluginAgentPanelProps["theme"];
 type Colors = Theme["colors"];
@@ -74,8 +81,11 @@ const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "mon
 
 const tabStateSchema = z.object({ view: z.string().nullable() });
 
-/** The panel `addAgentPanel` registers. `loadDetail`, when given, opens details that load on request. */
-export function createPiPanel(options: { loadDetail?: LoadDetail } = {}) {
+/**
+ * The panel `addAgentPanel` registers. `loadDetail`, when given, opens details that load on
+ * request; `runAction`, when given, offers Stop on a running subagent.
+ */
+export function createPiPanel(options: { loadDetail?: LoadDetail; runAction?: RunAction } = {}) {
   return function PiPanel(props: PluginAgentPanelProps) {
     const agentId = props.params.agentId;
     const provider = useAgent(agentId, (agent) => agent.provider);
@@ -88,12 +98,23 @@ export function createPiPanel(options: { loadDetail?: LoadDetail } = {}) {
             : "The Pi panel shows the views of Personal Pi agents. This agent runs on another provider."}
         </Notice>
       );
-    return <LivePanel {...props} look={look} loadDetail={options.loadDetail} />;
+    return (
+      <LivePanel
+        {...props}
+        look={look}
+        loadDetail={options.loadDetail}
+        runAction={options.runAction}
+      />
+    );
   };
 }
 
 function LivePanel(
-  props: PluginAgentPanelProps & { look: Look; loadDetail: LoadDetail | undefined },
+  props: PluginAgentPanelProps & {
+    look: Look;
+    loadDetail: LoadDetail | undefined;
+    runAction: RunAction | undefined;
+  },
 ) {
   const { look } = props;
   const agentId = props.params.agentId;
@@ -207,6 +228,7 @@ function ViewPage(
     view: PanelView;
     onBack(): void;
     loadDetail: LoadDetail | undefined;
+    runAction: RunAction | undefined;
   },
 ) {
   const { look, view } = props;
@@ -218,9 +240,11 @@ function ViewPage(
       <Explorer
         key={view.id}
         look={look}
+        viewId={view.id}
         model={view.model}
         agentId={props.params.agentId}
         loadDetail={props.loadDetail}
+        runAction={props.runAction}
       />
     );
   else if (view.kind === "detail" && isDetailModel(view.model))
@@ -253,9 +277,11 @@ function ViewPage(
 
 function Explorer(props: {
   look: Look;
+  viewId: string;
   model: ExplorerModel;
   agentId: string;
   loadDetail: LoadDetail | undefined;
+  runAction: RunAction | undefined;
 }) {
   const { look, model } = props;
   const [tab, setTab] = useState(() => initialTab(model));
@@ -321,6 +347,7 @@ function Explorer(props: {
               onToggle={() => toggle(item.id)}
               agentId={props.agentId}
               loadDetail={props.loadDetail}
+              runAction={stoppable(props.viewId, item) ? props.runAction : undefined}
             />
           ))}
         </Rows>
@@ -339,10 +366,13 @@ function ItemRow(props: {
   onToggle(): void;
   agentId: string;
   loadDetail: LoadDetail | undefined;
+  /** Given for a subagent the panel offers to stop. */
+  runAction: RunAction | undefined;
 }) {
   const { look, item } = props;
   const detail = itemDetail(props.model, item, !!props.loadDetail);
   const opens = detail.kind !== "none";
+  const stop = useStop(props.agentId, item.id, props.runAction);
   const header = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {props.model.marker && item.marked ? (
@@ -366,6 +396,7 @@ function ItemRow(props: {
           {item.badge.text}
         </Text>
       ) : null}
+      {props.runAction ? <StopButton look={look} id={item.id} stop={stop} /> : null}
       {opens ? (
         <Icon
           name={props.open ? "ChevronDown" : "ChevronRight"}
@@ -389,6 +420,18 @@ function ItemRow(props: {
       ) : (
         header
       )}
+      {stop.result && stop.result.kind !== "stopped" ? (
+        <Text
+          testID={`personal-pi-stop-result-${item.id}`}
+          style={{
+            color:
+              stop.result.kind === "error" ? look.colors.statusDanger : look.colors.foregroundMuted,
+            fontSize: 13,
+          }}
+        >
+          {stop.result.text}
+        </Text>
+      ) : null}
       {props.open && detail.kind === "blocks" ? (
         <Blocks look={look} blocks={detail.blocks} />
       ) : null}
@@ -407,6 +450,62 @@ function ItemRow(props: {
         />
       ) : null}
     </View>
+  );
+}
+
+/** A subagent's Stop: runs `subagent.stop` once at a time, and keeps how it ended. */
+function useStop(agentId: string, id: string, runAction: RunAction | undefined) {
+  const [state, setState] = useState<{ stopping: boolean; result: StopResult | null }>({
+    stopping: false,
+    result: null,
+  });
+  const press = () => {
+    if (!runAction || state.stopping) return;
+    setState({ stopping: true, result: null });
+    runAction({ agentId, action: STOP_SUBAGENT, args: { id } })
+      .catch((error: unknown): DetailOutcome => ({
+        ok: false,
+        code: "failed",
+        error: error instanceof Error ? error.message : String(error),
+      }))
+      .then((outcome) => setState({ stopping: false, result: stopResult(outcome) }));
+  };
+  return { ...state, press };
+}
+
+/**
+ * Stop, beside a running subagent's badge. Once Pi has stopped it, the explorer's next model
+ * shows it stopped and the row loses the button; until then it reads "Stopping…".
+ */
+function StopButton(props: { look: Look; id: string; stop: ReturnType<typeof useStop> }) {
+  const { look, stop } = props;
+  const busy = stop.stopping || stop.result?.kind === "stopped";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Stop this subagent"
+      accessibilityState={{ disabled: busy }}
+      disabled={busy}
+      testID={`personal-pi-stop-${props.id}`}
+      onPress={stop.press}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: look.colors.border,
+        backgroundColor: pressed ? look.colors.surface2 : "transparent",
+        opacity: busy ? 0.6 : 1,
+      })}
+    >
+      <Icon name="Square" size={10} color={look.colors.statusDanger} />
+      <Text style={{ color: look.colors.foreground, fontSize: 12 }}>
+        {busy ? "Stopping…" : "Stop"}
+      </Text>
+    </Pressable>
   );
 }
 
