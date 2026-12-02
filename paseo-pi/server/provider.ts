@@ -18,7 +18,11 @@ import {
   type ProviderRegistration,
   type ProviderSessionConfig,
 } from "@getpaseo/plugin/server/provider";
-import { PiRpcAgentClient, type PiRpcAgentSession } from "./agent.js";
+import {
+  PI_HANDLED_BUILTIN_SLASH_COMMANDS,
+  PiRpcAgentClient,
+  type PiRpcAgentSession,
+} from "./agent.js";
 import type {
   AgentPersistenceHandle,
   AgentPromptInput,
@@ -26,7 +30,7 @@ import type {
   AgentStreamEvent,
 } from "./agent-types.js";
 import { toDiagnosticErrorMessage } from "./diagnostics.js";
-import { SessionEventMapper, toJson } from "./events.js";
+import { SessionEventMapper, toJson, toProviderModel } from "./events.js";
 import { consoleLogger, type Logger } from "./logger.js";
 import type { PiRuntime } from "./runtime.js";
 
@@ -37,10 +41,29 @@ const PERSISTENCE_VERSION = 1;
 /** What a Personal Pi session offers Paseo, of what Paseo offers. */
 export const SUPPORTED_CAPABILITIES = [
   "prompt.message",
+  "prompt.image",
+  "prompt.command",
+  "prompt.steer",
   "permission",
   "session.can_stop_runtime",
+  "session.configure",
+  "session.metrics",
   "session.persistence",
 ] as const;
+
+/**
+ * The slash commands Paseo sends as commands: the ones the provider runs itself, outside Pi's
+ * prompt, as Paseo's built-in Pi does. Any other `/name` reaches Pi as a message, which Pi runs
+ * as its own command.
+ */
+export const PROVIDER_COMMANDS = PI_HANDLED_BUILTIN_SLASH_COMMANDS.map(
+  ({ name, description, argumentHint, kind }) => ({
+    name,
+    description,
+    ...(argumentHint ? { argumentHint } : {}),
+    ...(kind ? { kind } : {}),
+  }),
+);
 
 /** Pi's session in a session's persistence data. */
 interface PiPersistenceData {
@@ -147,6 +170,14 @@ function createConnection(input: {
         model: runtime.model ?? undefined,
         thinkingOption: runtime.thinkingOptionId ?? undefined,
       });
+      // Only `session.config` lists them; Paseo's model picker reads the catalog.
+      mapper.setModels(
+        await session.listModels().catch((error: unknown) => {
+          logger.warn({ err: error }, "Personal Pi could not list the session's models");
+          return [];
+        }),
+      );
+      throwIfClosing();
       // Events can come before the session is announced; hold them until it is.
       let held: AgentStreamEvent[] | null = [];
       unsubscribe = session.subscribe((event) => {
@@ -166,6 +197,7 @@ function createConnection(input: {
         cwd: config.cwd,
       });
       emit(mapper.configEvent());
+      emit({ type: "session.commands", sessionId, commands: PROVIDER_COMMANDS });
       if (request.history === "replay" && data) {
         for await (const event of session.streamHistory()) {
           for (const mapped of mapper.mapHistory(event)) emit(mapped);
@@ -197,11 +229,16 @@ function createConnection(input: {
     for (const mapped of open.mapper.map(event)) emit(mapped);
     // Pi can move to another session file (a fork, `/new`), so report it after each turn.
     if (event.type === "turn_completed" || event.type === "turn_failed") {
-      const persistence = describe(open.session);
-      if (persistence && JSON.stringify(persistence) !== JSON.stringify(open.persistence)) {
-        open.persistence = persistence;
-        emit({ type: "session.persistence", sessionId, persistence });
-      }
+      reportPersistence(sessionId, open);
+    }
+  }
+
+  /** Send `session.persistence` when what reopens the session changed. */
+  function reportPersistence(sessionId: string, open: OpenSession) {
+    const persistence = describe(open.session);
+    if (persistence && JSON.stringify(persistence) !== JSON.stringify(open.persistence)) {
+      open.persistence = persistence;
+      emit({ type: "session.persistence", sessionId, persistence });
     }
   }
 
@@ -215,15 +252,62 @@ function createConnection(input: {
         result: outcome,
       });
     try {
-      if (prompt.input.type !== "message") throw new Error("Personal Pi takes messages only");
-      const { turnId } = await requireSession(sessionId).session.startTurn(
-        prompt.input.content as AgentPromptInput,
-        { clientMessageId: prompt.clientMessageId },
-      );
+      const { session } = requireSession(sessionId);
+      const { input, clientMessageId } = prompt;
+      if (input.type === "command") {
+        const text = `/${input.name}${input.arguments ? ` ${input.arguments}` : ""}`;
+        // `/compact` and `/autocompact` run outside Pi's prompt, as on Paseo's built-in Pi: they
+        // report into the timeline and the prompt completes without a turn. Unlike the built-in
+        // Pi, Paseo has interrupted any running turn first: plugins have no out-of-band path.
+        const outOfBand = session.tryHandleOutOfBand(text);
+        if (outOfBand) {
+          await outOfBand.run({ emit: (event) => forward(sessionId, event) });
+          result({ type: "completed" });
+          return;
+        }
+        const { turnId } = await session.startTurn(text, { clientMessageId });
+        result({ type: "turn", turnId });
+        return;
+      }
+      const content = input.content as AgentPromptInput;
+      if (prompt.delivery === "steer") {
+        // Pi takes the message into the running turn, or Paseo interrupts it and sends anew.
+        const turnId = session.currentTurnId;
+        const steered = turnId
+          ? await session.steerActiveTurn(content, {
+              expectedTurnId: turnId,
+              clientMessageId,
+              ...(prompt.clearPendingPermissions ? { clearPendingPermissions: true } : {}),
+            })
+          : ({ status: "unavailable" } as const);
+        if (turnId && steered.status === "accepted") result({ type: "steer", turnId });
+        else result({ type: "failed", error: { message: "Pi cannot steer this message" } });
+        return;
+      }
+      const { turnId } = await session.startTurn(content, { clientMessageId });
       result({ type: "turn", turnId });
     } catch (error) {
       result({ type: "failed", error: { message: toDiagnosticErrorMessage(error) } });
     }
+  }
+
+  /** Switch the session's model or thinking option, then report its config and persistence. */
+  async function configure(request: Extract<ProviderInput, { type: "session.configure" }>) {
+    const open = requireSession(request.sessionId);
+    const { model, mode, thinkingOption, providerOptions, settings } = request.changes;
+    if (mode) throw new Error("Pi has no modes");
+    if (Object.keys({ ...providerOptions, ...settings }).length > 0) {
+      throw new Error("Personal Pi has no provider options");
+    }
+    if (model !== undefined) await open.session.setModel(model);
+    if (thinkingOption !== undefined) await open.session.setThinkingOption(thinkingOption);
+    const runtime = await open.session.getRuntimeInfo();
+    open.mapper.setConfig({
+      model: runtime.model ?? undefined,
+      thinkingOption: runtime.thinkingOptionId ?? undefined,
+    });
+    emit(open.mapper.configEvent());
+    reportPersistence(request.sessionId, open);
   }
 
   async function closeSession(sessionId: string) {
@@ -269,6 +353,10 @@ function createConnection(input: {
         return;
       case "session.interrupt":
         await requireSession(request.sessionId).session.interrupt();
+        emit({ type: "request.completed", requestId: request.requestId });
+        return;
+      case "session.configure":
+        await configure(request);
         emit({ type: "request.completed", requestId: request.requestId });
         return;
       case "session.permission":
@@ -400,7 +488,7 @@ function toCatalog(
 ): ProviderCatalog {
   const defaultModel = catalog.models.find((model) => model.isDefault)?.id;
   return {
-    models: catalog.models.map(({ provider: _provider, ...model }) => toJson(model)),
+    models: catalog.models.map(toProviderModel),
     modes: catalog.modes,
     ...(defaultModel ? { defaultModel } : {}),
   };

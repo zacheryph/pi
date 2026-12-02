@@ -9,6 +9,7 @@ import {
 import { describe, expect, onTestFinished, test } from "vitest";
 
 import { silentLogger } from "./logger.js";
+import type { PiAgentMessage, PiModel } from "./rpc-types.js";
 import { createPersonalPiProvider, PROVIDER_ID, SUPPORTED_CAPABILITIES } from "./provider.js";
 import { FakePi } from "./test-utils/fake-pi.js";
 import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
@@ -29,6 +30,11 @@ function config(overrides: Partial<ProviderSessionConfig> = {}): ProviderSession
   };
 }
 
+/** Let pending work run: a turn of the event loop, then real time for file writes (about 1 s). */
+function settle(attempt: number) {
+  return attempt < 200 ? nextTick() : new Promise((resolve) => setTimeout(resolve, 5));
+}
+
 /** A connection to the provider over a fake Pi, and every event it sent. */
 async function connect(pi = new FakePi()) {
   const provider = createPersonalPiProvider({ runtime: pi, logger: silentLogger });
@@ -46,10 +52,10 @@ function helpers(connection: ProviderConnection, events: ProviderEvent[]) {
   async function until<T extends ProviderEvent>(
     match: (event: ProviderEvent) => event is T,
   ): Promise<T> {
-    for (let i = 0; i < 200; i += 1) {
+    for (let i = 0; i < 400; i += 1) {
       const found = events.find(match);
       if (found) return found;
-      await nextTick();
+      await settle(i);
     }
     throw new Error(`No matching event in ${JSON.stringify(events.map((e) => e.type))}`);
   }
@@ -141,6 +147,7 @@ describe("a new session", () => {
     expect(events.map((event) => event.type)).toEqual([
       "session.opened",
       "session.config",
+      "session.commands",
       "session.ready",
     ]);
     expect(events[0]).toMatchObject({
@@ -346,8 +353,10 @@ describe("a reopened session", () => {
     expect(types).toEqual([
       "session.opened",
       "session.config",
+      "session.commands",
       "timeline:user_message",
       "timeline:assistant_message",
+      "session.metrics",
       "session.ready",
     ]);
     expect(events[0]).toMatchObject({
@@ -482,5 +491,399 @@ describe("closing the connection", () => {
     await closed;
     expect(second.closeCalls).toBe(1);
     expect(first.closeCalls).toBe(1);
+  });
+});
+
+const REASONING_MODEL = {
+  provider: "pi-scripted",
+  id: "scripted-model",
+  name: "Scripted",
+  reasoning: true,
+  input: ["text", "image"],
+};
+const TEXT_MODEL = { provider: "other", id: "model-b", name: "Model B" };
+
+/** A FakePi whose sessions know two models and run on `model`. */
+function piWithModels(model: PiModel = REASONING_MODEL) {
+  const pi = new FakePi();
+  for (let i = 0; i < 4; i += 1) {
+    pi.queueSessionSetup((session) => {
+      session.models = [REASONING_MODEL, TEXT_MODEL];
+      session.state = { ...session.state, model };
+    });
+  }
+  return pi;
+}
+
+type Harness = Awaited<ReturnType<typeof connect>>;
+
+/** Start a turn on session-1 and wait until Pi is running it. */
+async function startTurn(harness: Harness) {
+  const result = await harness.prompt("hello");
+  const turnId = (result.result as { turnId: string }).turnId;
+  const fake = harness.pi.latestSession();
+  fake.emit({ type: "turn_start" });
+  await harness.until(
+    harness.ofType("session.turn", (event) => (event as { state: string }).state === "started"),
+  );
+  return { turnId, fake };
+}
+
+async function sendPrompt(
+  harness: Harness,
+  prompt: Omit<Extract<ProviderInput, { type: "session.prompt" }>["prompt"], "clientMessageId">,
+  clientMessageId = "client-2",
+) {
+  await harness.connection.send({
+    type: "session.prompt",
+    sessionId: "session-1",
+    prompt: { clientMessageId, ...prompt },
+  });
+  return harness.until(
+    harness.ofType(
+      "session.prompt_result",
+      (event) => (event as { clientMessageId: string }).clientMessageId === clientMessageId,
+    ),
+  );
+}
+
+async function eventually(check: () => boolean) {
+  for (let i = 0; i < 400 && !check(); i += 1) await settle(i);
+  expect(check()).toBe(true);
+}
+
+const PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+describe("models and thinking", () => {
+  test("the catalog lists each model's thinking options", async () => {
+    const { connection, until, ofType } = await connect(piWithModels());
+    await connection.send({ type: "catalog", requestId: "catalog-1" });
+    const { catalog } = await until(ofType("catalog"));
+    const [reasoning, text] = catalog.models;
+    expect(reasoning?.thinkingOptions?.map((option) => option.id)).toEqual([
+      "off",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+    ]);
+    expect(reasoning?.defaultThinkingOptionId).toBe("medium");
+    expect(text?.thinkingOptions).toBeUndefined();
+  });
+
+  test("an opened session reports its model, Pi's models and the model's thinking options", async () => {
+    const { open, until, ofType } = await connect(piWithModels());
+    await open();
+    const { config } = await until(ofType("session.config"));
+    expect(config.model).toBe("pi-scripted/scripted-model");
+    expect(config.thinkingOption).toBe("medium");
+    expect(config.models.map((model) => model.id)).toEqual([
+      "pi-scripted/scripted-model",
+      "other/model-b",
+    ]);
+    expect(config.thinkingOptions.map((option) => option.id)).toContain("high");
+    expect(config.modes).toEqual([]);
+  });
+
+  test("switches the model, then reports the config and the persistence that reopens on it", async () => {
+    const { pi, connection, open, until, ofType, events } = await connect(piWithModels());
+    await open();
+    const fake = pi.latestSession();
+    fake.setModelResult = TEXT_MODEL;
+    events.length = 0;
+    await connection.send({
+      type: "session.configure",
+      requestId: "configure-1",
+      sessionId: "session-1",
+      changes: { model: "other/model-b" },
+    });
+    await until(ofType("request.completed"));
+    expect(fake.setModelRequests).toEqual([{ provider: "other", modelId: "model-b" }]);
+    expect(events.map((event) => event.type)).toEqual([
+      "session.config",
+      "session.persistence",
+      "request.completed",
+    ]);
+    expect(events[0]).toMatchObject({
+      config: { model: "other/model-b", thinkingOptions: [] },
+    });
+    expect(events[1]).toMatchObject({ persistence: { data: { model: "other/model-b" } } });
+  });
+
+  test("switches the thinking option and reports the level Pi took", async () => {
+    const { pi, connection, open, until, ofType, events } = await connect(piWithModels());
+    await open();
+    const fake = pi.latestSession();
+    fake.setThinkingLevel = async (level) => {
+      fake.setThinkingLevelRequests.push(level);
+      fake.state = { ...fake.state, thinkingLevel: level as typeof fake.state.thinkingLevel };
+    };
+    events.length = 0;
+    await connection.send({
+      type: "session.configure",
+      requestId: "configure-1",
+      sessionId: "session-1",
+      changes: { thinkingOption: "high" },
+    });
+    await until(ofType("request.completed"));
+    expect(fake.setThinkingLevelRequests).toEqual(["high"]);
+    expect(events[0]).toMatchObject({ type: "session.config", config: { thinkingOption: "high" } });
+    expect(events[1]).toMatchObject({
+      type: "session.persistence",
+      persistence: { data: { thinkingOptionId: "high" } },
+    });
+  });
+
+  test("refuses a mode, which Pi does not have", async () => {
+    const { connection, open, until, ofType } = await connect(piWithModels());
+    await open();
+    await connection.send({
+      type: "session.configure",
+      requestId: "configure-1",
+      sessionId: "session-1",
+      changes: { mode: "plan" },
+    });
+    expect((await until(ofType("request.failed"))).error.message).toBe("Pi has no modes");
+  });
+});
+
+describe("prompts", () => {
+  test("an image goes to Pi as an image when the model takes images", async () => {
+    const harness = await connect(piWithModels(REASONING_MODEL));
+    await harness.open();
+    const result = await sendPrompt(harness, {
+      delivery: "auto",
+      input: {
+        type: "message",
+        content: [
+          { type: "text", text: "What is this?" },
+          { type: "image", data: PIXEL, mimeType: "image/png" },
+        ],
+      },
+    });
+    expect(result.result.type).toBe("turn");
+    const fake = harness.pi.latestSession();
+    await eventually(() => fake.prompts.length > 0);
+    expect(fake.prompts[0]).toEqual({ message: "What is this?", imageCount: 1 });
+  });
+
+  test("an image becomes a file path for a model without image input", async () => {
+    const harness = await connect(piWithModels(TEXT_MODEL));
+    await harness.open();
+    await sendPrompt(harness, {
+      delivery: "auto",
+      input: { type: "message", content: [{ type: "image", data: PIXEL, mimeType: "image/png" }] },
+    });
+    const fake = harness.pi.latestSession();
+    await eventually(() => fake.prompts.length > 0);
+    expect(fake.prompts[0]?.imageCount).toBe(0);
+    expect(fake.prompts[0]?.message).toMatch(/^\[Image available at: .+\.png\]$/);
+  });
+
+  test("a steered message joins the running turn", async () => {
+    const harness = await connect(piWithModels());
+    await harness.open();
+    const { turnId, fake } = await startTurn(harness);
+    const result = await sendPrompt(harness, {
+      delivery: "steer",
+      input: { type: "message", content: [{ type: "text", text: "Also check the tests" }] },
+    });
+    expect(result.result).toEqual({ type: "steer", turnId });
+    expect(fake.steerCalls).toEqual([{ message: "Also check the tests", imageCount: 0 }]);
+  });
+
+  test("a steer with no turn running fails, so Paseo sends it as a prompt", async () => {
+    const harness = await connect(piWithModels());
+    await harness.open();
+    const result = await sendPrompt(harness, {
+      delivery: "steer",
+      input: { type: "message", content: [{ type: "text", text: "Also check the tests" }] },
+    });
+    expect(result.result.type).toBe("failed");
+    expect(harness.pi.latestSession().steerCalls).toEqual([]);
+  });
+
+  test("interrupt cancels the running turn", async () => {
+    const harness = await connect(piWithModels());
+    await harness.open();
+    const { turnId, fake } = await startTurn(harness);
+    await harness.connection.send({
+      type: "session.interrupt",
+      requestId: "interrupt-1",
+      sessionId: "session-1",
+    });
+    await harness.until(harness.ofType("request.completed"));
+    expect(fake.controlRequests).toEqual(["clear_queue", "abort"]);
+    expect(
+      await harness.until(
+        harness.ofType("session.turn", (event) => (event as { state: string }).state !== "started"),
+      ),
+    ).toMatchObject({ turnId, state: "canceled", error: { message: "interrupted" } });
+  });
+});
+
+describe("commands", () => {
+  test("an opened session offers the commands the provider runs itself", async () => {
+    const { open, until, ofType } = await connect(piWithModels());
+    await open();
+    const { commands } = await until(ofType("session.commands"));
+    expect(commands.map((command) => command.name)).toEqual(["compact", "autocompact"]);
+  });
+
+  test("/compact compacts outside a turn and shows one compaction item", async () => {
+    const harness = await connect(piWithModels());
+    await harness.open();
+    const result = await sendPrompt(harness, {
+      delivery: "auto",
+      input: { type: "command", name: "compact", arguments: "keep the plan" },
+    });
+    expect(result.result).toEqual({ type: "completed" });
+    expect(harness.pi.latestSession().compactRequests).toEqual([
+      { customInstructions: "keep the plan" },
+    ]);
+    const items = harness.timeline().filter((item) => item.type === "compaction");
+    expect(items).toMatchObject([
+      { status: "loading", trigger: "manual" },
+      { status: "completed", trigger: "manual" },
+    ]);
+    expect(items[0]?.id).toBe(items[1]?.id);
+    expect(harness.events.some((event) => event.type === "session.turn")).toBe(false);
+  });
+
+  test("a failed /compact says so in the timeline", async () => {
+    const harness = await connect(piWithModels());
+    await harness.open();
+    harness.pi.latestSession().compactError = new Error("nothing to compact");
+    const result = await sendPrompt(harness, {
+      delivery: "auto",
+      input: { type: "command", name: "compact", arguments: "" },
+    });
+    expect(result.result).toEqual({ type: "completed" });
+    expect(harness.timeline().at(-1)).toMatchObject({
+      type: "assistant_message",
+      text: "[Error] Failed to compact context: nothing to compact",
+    });
+  });
+
+  test("/autocompact turns Pi's automatic compaction off", async () => {
+    const harness = await connect(piWithModels());
+    await harness.open();
+    await sendPrompt(harness, {
+      delivery: "auto",
+      input: { type: "command", name: "autocompact", arguments: "off" },
+    });
+    expect(harness.pi.latestSession().setAutoCompactionRequests).toEqual([false]);
+    expect(harness.timeline().at(-1)).toMatchObject({
+      type: "assistant_message",
+      text: "Auto-compaction disabled.",
+    });
+  });
+});
+
+describe("usage and metrics", () => {
+  test("a finished turn completes with its metrics, then reports its usage and the session's metrics", async () => {
+    const harness = await connect(piWithModels());
+    await harness.open();
+    const { turnId, fake } = await startTurn(harness);
+    fake.stats = {
+      tokens: { input: 3_000, output: 1_800, cacheRead: 9_000, cacheWrite: 0 },
+      cost: 0.036,
+      toolCalls: 2,
+      contextUsage: { contextWindow: 200_000, tokens: 12_000 },
+    };
+    const answer = {
+      role: "assistant",
+      content: [{ type: "text", text: "done" }],
+      stopReason: "stop",
+      usage: { input: 1_000, output: 600, cacheRead: 3_000, cacheWrite: 0, cost: { total: 0.012 } },
+      durationMs: 1_500,
+    } as PiAgentMessage;
+    fake.emit({ type: "message_start", message: { ...answer, content: [] } });
+    fake.emit({ type: "message_end", message: answer });
+    fake.finishTurn(answer);
+    const completed = await harness.until(
+      harness.ofType("session.turn", (event) => (event as { state: string }).state === "completed"),
+    );
+    expect(completed.turnId).toBe(turnId);
+    // As on Paseo's built-in Pi, the turn's final usage follows its completion.
+    const usage = await harness.until(harness.ofType("session.usage"));
+    expect(usage).toMatchObject({
+      turnId,
+      usage: {
+        inputTokens: 3_000,
+        outputTokens: 1_800,
+        cachedInputTokens: 9_000,
+        totalCostUsd: 0.036,
+        contextWindowMaxTokens: 200_000,
+        contextWindowUsedTokens: 12_000,
+      },
+    });
+    expect(completed.metrics).toContainEqual({ label: "Tokens", value: "1.0K ↑ · 600 ↓" });
+    const metrics = await harness.until(harness.ofType("session.metrics"));
+    expect(metrics.metrics).toContainEqual({ label: "Tool calls", value: "2" });
+  });
+
+  test("a reopened session replays each turn's metrics and the session's metrics", async () => {
+    const pi = new FakePi();
+    pi.queueSessionSetup((session) => {
+      session.messages = [
+        { role: "user", content: "first", timestamp: 9_000 } as PiAgentMessage,
+        {
+          role: "assistant",
+          content: [{ type: "text", text: "done" }],
+          stopReason: "stop",
+          timestamp: 10_000,
+          durationMs: 1_000,
+        } as PiAgentMessage,
+      ];
+      session.stats = { tokens: { input: 10, output: 5 }, toolCalls: 1 };
+    });
+    const { open, events } = await connect(pi);
+    await open({
+      persistence: {
+        version: 1,
+        data: { sessionId: "pi-session-1", sessionFile: "/tmp/saved-session.jsonl", cwd: CWD },
+      },
+      history: "replay",
+    });
+    const types = events.map((event) =>
+      event.type === "timeline.item" ? `timeline:${event.item.type}` : event.type,
+    );
+    expect(types.slice(types.indexOf("timeline:user_message"))).toEqual([
+      "timeline:user_message",
+      "timeline:assistant_message",
+      "session.turn",
+      "session.metrics",
+      "session.ready",
+    ]);
+    const turn = events.find((event) => event.type === "session.turn");
+    expect(turn).toMatchObject({ state: "completed", turnId: expect.stringMatching(/^history:/) });
+    expect((turn as { metrics?: unknown[] }).metrics?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("messages Pi shows by itself", () => {
+  test("a message an extension shows outside a turn closes a turn of its own", async () => {
+    const harness = await connect(piWithModels());
+    await harness.open();
+    harness.pi.latestSession().emit({
+      type: "message_end",
+      message: {
+        role: "custom",
+        customType: "agent:notice",
+        content: [{ type: "text", text: "Agent dig · defaults applied" }],
+      } as PiAgentMessage,
+    });
+    expect(harness.timeline().at(-1)).toMatchObject({
+      type: "tool_call",
+      name: "agent:notice",
+      status: "completed",
+    });
+    const turn = await harness.until(harness.ofType("session.turn"));
+    expect(turn).toMatchObject({
+      state: "completed",
+      turnId: expect.stringMatching(/^autonomous-/),
+    });
   });
 });

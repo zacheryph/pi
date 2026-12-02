@@ -104,7 +104,8 @@ export const PiProviderOptionsSchema = z
   })
   .strict();
 
-const PI_HANDLED_BUILTIN_SLASH_COMMANDS: AgentSlashCommand[] = [
+/** The slash commands the provider runs itself, outside Pi's prompt (`tryHandleOutOfBand`). */
+export const PI_HANDLED_BUILTIN_SLASH_COMMANDS: AgentSlashCommand[] = [
   {
     name: "compact",
     description: "Manually compact the session context",
@@ -1758,6 +1759,17 @@ export class PiRpcAgentSession {
       if (this.pendingOutput === pending) this.pendingOutput = null;
       return undefined;
     });
+  }
+
+  /** The turn running now, Paseo's or one Pi started by itself: the turn a steer joins. */
+  get currentTurnId(): string | undefined {
+    return this.currentTurnIdForEvent();
+  }
+
+  /** Pi's models for this session, as the catalog lists them. */
+  async listModels(): Promise<AgentModelDefinition[]> {
+    const models = await this.runtimeSession.getAvailableModels();
+    return models.map((model) => mapPiModel(model, this.provider));
   }
 
   private currentTurnIdForEvent(): string | undefined {

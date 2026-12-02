@@ -9,12 +9,13 @@
  */
 import { randomUUID } from "node:crypto";
 import type {
+  ProviderCatalog,
   ProviderEvent,
   ProviderPermissionRequest,
   ProviderTimelineItem,
 } from "@getpaseo/plugin/server/provider";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
-import type { AgentStreamEvent, AgentTimelineItem } from "./agent-types.js";
+import type { AgentModelDefinition, AgentStreamEvent, AgentTimelineItem } from "./agent-types.js";
 
 /** A JSON copy of `value`: what survives `JSON.stringify`, with `undefined` as `null`. */
 export function toJson<T = unknown>(value: unknown): T {
@@ -28,12 +29,20 @@ export interface SessionConfigState {
   thinkingOption?: string;
 }
 
+type ProviderModel = ProviderCatalog["models"][number];
+
+/** A core model definition as the plugin protocol lists it: without its provider. */
+export function toProviderModel({ provider: _provider, ...model }: AgentModelDefinition) {
+  return toJson<ProviderModel>(model);
+}
+
 export class SessionEventMapper {
   private readonly assistantText = new Map<string, string>();
   private reasoning: { id: string; text: string } | null = null;
   private compactionId: string | null = null;
   private currentTurnId: string | null = null;
   private readonly config: SessionConfigState;
+  private models: ProviderModel[] = [];
 
   constructor(
     private readonly sessionId: string,
@@ -42,17 +51,32 @@ export class SessionEventMapper {
     this.config = { ...config };
   }
 
-  /** The `session.config` event for the session's current model and thinking option. */
+  /** Pi's models for the session, which `session.config` lists. */
+  setModels(models: readonly AgentModelDefinition[]): void {
+    this.models = models.map(toProviderModel);
+  }
+
+  /** Take the session's model and thinking option as Pi reports them now. */
+  setConfig(config: SessionConfigState): void {
+    this.config.model = config.model;
+    this.config.thinkingOption = config.thinkingOption;
+  }
+
+  /**
+   * The `session.config` event for the session's model and thinking option, with Pi's models
+   * and the thinking options of the current one. Pi has no modes.
+   */
   configEvent(): ProviderEvent {
+    const current = this.models.find((model) => model.id === this.config.model);
     return {
       type: "session.config",
       sessionId: this.sessionId,
       config: {
         ...(this.config.model ? { model: this.config.model } : {}),
         ...(this.config.thinkingOption ? { thinkingOption: this.config.thinkingOption } : {}),
-        models: [],
+        models: this.models,
         modes: [],
-        thinkingOptions: [],
+        thinkingOptions: current?.thinkingOptions ?? [],
       },
     };
   }
@@ -67,8 +91,10 @@ export class SessionEventMapper {
         return [{ type: "session.turn", sessionId, turnId, state: "started" }];
       }
       case "turn_completed": {
-        const turnId = this.endTurn(event.turnId);
-        if (!turnId) return [];
+        // Pi completes a run with no turn open when an extension shows a message by itself.
+        // Paseo's built-in Pi passes that on without an id and Paseo closes a display turn
+        // there; a provider event needs an id, so it gets one of its own.
+        const turnId = this.endTurn(event.turnId) ?? `autonomous-${randomUUID()}`;
         return [
           ...(event.usage
             ? [{ type: "session.usage" as const, sessionId, turnId, usage: event.usage }]
@@ -145,18 +171,40 @@ export class SessionEventMapper {
       case "thinking_option_changed":
         this.config.thinkingOption = event.thinkingOptionId ?? undefined;
         return [this.configEvent()];
-      // Pi's own session start, and session metrics (which need `session.metrics`, part of
-      // reaching parity), have no provider event yet.
-      case "thread_started":
       case "session_metrics_updated":
+        return [{ type: "session.metrics", sessionId, metrics: event.metrics }];
+      // Pi's own session start has no provider event.
+      case "thread_started":
         return [];
     }
   }
 
-  /** The provider events that replay one history event: its timeline rows only. */
+  /**
+   * The provider events that replay one history event: its timeline rows, each finished turn's
+   * metrics and the session's metrics, which Paseo puts on the rows it already wrote and on the
+   * agent, as it does for its built-in Pi.
+   */
   mapHistory(event: AgentStreamEvent): ProviderEvent[] {
-    if (event.type !== "timeline") return [];
-    return this.map(event);
+    switch (event.type) {
+      case "timeline":
+      case "session_metrics_updated":
+        return this.map(event);
+      case "turn_completed":
+        // A replayed turn has no id of its own: its metrics need one to travel as a turn.
+        return event.metrics?.length
+          ? [
+              {
+                type: "session.turn",
+                sessionId: this.sessionId,
+                turnId: `history:${randomUUID()}`,
+                state: "completed",
+                metrics: event.metrics,
+              },
+            ]
+          : [];
+      default:
+        return [];
+    }
   }
 
   private endTurn(turnId: string | undefined): string | null {

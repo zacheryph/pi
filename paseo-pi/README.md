@@ -17,8 +17,15 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
 - **What you see:** a Personal Pi provider with an outlined Pi icon in Paseo's
   provider list and agent tabs. An agent on it shows Pi's turns as Paseo's
   own timeline: your messages, assistant text, reasoning, tool calls and
-  errors. Close it, or let Paseo stop it when idle, and opening it again
-  resumes the same Pi session and replays its history.
+  errors, compactions, each turn's stats and the context meter. Its model and
+  thinking pickers list Pi's models and switch the running session. Close
+  it, or let Paseo stop it when idle, and opening it again resumes the same
+  Pi session and replays its history, turn stats included.
+- **What you type:** messages with images (sent to Pi as images when the
+  model takes them, as file paths when it does not), a message while a turn
+  runs (Pi takes it into the turn), Stop, and `/compact [instructions]` and
+  `/autocompact [on|off|toggle]`. Any other `/command` goes to Pi as you
+  typed it.
 - **What you do:** turn plugins on in Paseo (`pluginsEnabled: true` in its
   `config.json`), then `paseo plugin install <checkout>/paseo-pi`. Pick
   Personal Pi when you start an agent (`paseo run --provider personal-pi …`).
@@ -33,12 +40,13 @@ every agent on it shows as closed until someone opens it. Opening one resumes
 its Pi session from its saved session file, so nothing is lost but the running
 turn.
 
-Not there yet (the next steps of the
-[roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): switching model or thinking
-level on a running agent, image prompts, `/compact` and other slash commands as
-Paseo commands, session metrics, and the bundle's todos, subagents and
-attention in Paseo's own displays. Interrupt, the model catalog and usage
-already pass through, untested against Paseo's built-in Pi.
+All of that behaves as on Paseo's built-in Pi, with two differences the
+plugin API leaves: `/compact` runs as a command turn of its own rather than
+beside the running one (Paseo interrupts a running turn first), and Paseo
+reports MCP support for every plugin session. Not there yet (the next steps
+of the [roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): Pi's own commands
+in the slash menu, rewinding and importing Pi sessions, and the bundle's
+todos, subagents and attention in Paseo's own displays.
 
 ## How it works
 
@@ -47,8 +55,8 @@ already pass through, untested against Paseo's built-in Pi.
 - `server/provider.ts`: the `ProviderRegistration` and its connection. A
   connection drives one `PiRpcAgentClient`; `session.open` starts Pi, or
   resumes it from the session's persistence, and `session.prompt`,
-  `session.interrupt`, `session.permission`, `session.can_stop_runtime` and
-  `session.close` go to that Pi session.
+  `session.interrupt`, `session.configure`, `session.permission`,
+  `session.can_stop_runtime` and `session.close` go to that Pi session.
 - `server/events.ts`: `SessionEventMapper` turns the core's stream events into
   provider events. Paseo reads an assistant message or reasoning block as a
   growing snapshot under one timeline id, so it sends the whole text so far;
@@ -94,10 +102,25 @@ if Pi moved to another session file.
 
 ### Capabilities
 
-The connection offers `prompt.message`, `permission`,
-`session.can_stop_runtime` and `session.persistence`. Pi's dialogs (confirm,
-select, input) become Paseo permission requests. `session.can_stop_runtime`
-answers no while a turn, a dialog or queued work is in flight.
+The connection offers `prompt.message`, `prompt.image`, `prompt.command`,
+`prompt.steer`, `permission`, `session.can_stop_runtime`,
+`session.configure`, `session.metrics` and `session.persistence`.
+
+- `session.configure` switches Pi's model or thinking level, then sends
+  `session.config` and, when what reopens the session changed,
+  `session.persistence`. Pi has no modes or provider options.
+- `session.commands` lists `/compact` and `/autocompact`, the commands the
+  provider runs itself outside Pi's prompt; a `prompt.command` for them
+  completes without a turn and reports into the timeline.
+- A `steer` prompt joins the running turn through Pi's `steer`; when Pi cannot
+  take it the prompt fails and Paseo interrupts and sends it anew.
+- Usage follows each turn (`session.usage`), turn stats ride on the completed
+  turn, and `session.metrics` carries the session's totals, live and on
+  replay.
+
+Pi's dialogs (confirm, select, input) become Paseo permission requests.
+`session.can_stop_runtime` answers no while a turn, a dialog or queued work is
+in flight.
 
 ## Tests
 
@@ -109,7 +132,8 @@ npm test
 
 `server/provider.test.ts` runs the provider against a fake Pi
 (`server/test-utils/fake-pi.ts`): open, a scripted turn and the events it
-becomes, failures, persistence and replay. The other tests are Paseo's own
+becomes, each input Paseo sends (catalog, configure, images, steer,
+interrupt, commands), usage and metrics, failures, persistence and replay. The other tests are Paseo's own
 tests of the core, kept with it. To see it in a real Paseo, use the
 `paseo-screenshot` skill:
 
