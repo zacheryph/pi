@@ -49,11 +49,17 @@ in [CHANGELOG.md](CHANGELOG.md#initial-import).
   `actions.run` runs an action in a session's Pi, such as dismissing or
   replying to an attention item; a client that subscribes to `forms.watch`
   gets pi-ask's questionnaires sent to Paseo instead of Pi's dialogs, and
-  answers them with `forms.answer`. See [Views](#views) and
-  [Actions and forms](#actions-and-forms) below. The views live in the plugin's
+  answers them with `forms.answer`; `attention.list` and `attention.watch` give
+  what every agent owes you, live while it runs and saved once it stopped. See
+  [Views](#views), [Actions and forms](#actions-and-forms) and
+  [What is owed](#what-is-owed) below. The views live in the plugin's
   process, so a plugin reload ends every `views.watch` subscription with it:
   a client subscribes again once the plugin is back. The
   [Pi panel](#the-pi-panel) is one such client.
+- **What stays running:** an agent that owes you something (a task waiting
+  on you, a review request, an open question) is not stopped when idle. Once
+  it has stopped for another reason, what it owed still shows, and acting on
+  an item reopens the agent first.
 
 **A plugin reload stops every Personal Pi session.** Reinstalling, updating or
 reloading the plugin (`paseo plugin reload personal-pi`) ends its process, and
@@ -154,7 +160,8 @@ The connection offers `prompt.message`, `prompt.image`, `prompt.command`,
 
 Pi's dialogs (confirm, select, input) become Paseo permission requests.
 `session.can_stop_runtime` answers no while a turn, a dialog or queued work is
-in flight.
+in flight, and also until the session's Pi has sent its views and while it owes
+anything: see [What is owed](#what-is-owed).
 
 ### The internal extension
 
@@ -385,6 +392,91 @@ detail views:
   on desktop, and no wider than Paseo's chat column (820). On a phone the
   panel takes the screen like any tab.
 
+### What is owed
+
+Paseo stops an agent's runtime once it has been idle for its idle period (60
+minutes), unless the provider answers `session.can_stop_runtime` with no; it
+asks about once a minute, and each no starts the idle clock again. Personal
+Pi answers no:
+
+- **until the session's Pi has sent its views.** Opening an agent (a reopen
+  included) starts Pi, which rebuilds what the session owes from its session
+  file on `session_start`; the extension sends every view once it connects.
+  Until that first `views` message, nothing is known, so nothing stops. A Pi
+  that never connects (the extension cannot be found or does not load) is let
+  go 60 s after the open (`FIRST_VIEWS_TIMEOUT_MS`), and the plugin logs
+  `heard no views from the session's Pi in time`;
+- **while the session owes anything:** a blocking row (an open
+  questionnaire, or a dialog) or an owed item in any attention view, counted
+  as pi-surface's `attentionRows` counts them (`shared/attention.ts`): an
+  attention view's `max(total, items.length)`, each questionnaire in a form
+  view, and a session view waiting on a dialog. While the session's Pi is
+  connected the count comes from its views; between two connections (a reload
+  in Pi) from what was saved for its agent;
+- and, as before, while Pi has a turn, a dialog or queued work.
+
+The plugin's log says each change once: `keeps the session until its Pi sends
+its views`, `keeps the session: something is owed` and `lets the session stop:
+nothing is owed` (`server/stop-gate.ts`).
+
+**What each agent owes is saved** (`server/attention-files.ts`), one file per
+agent, written each time its session's attention views change and flushed
+before the session's close is reported:
+
+```text
+$PASEO_HOME/plugin-data/personal-pi/attention/<agentId>.json
+{ "version": 1, "agentId": "…", "sessionId": "…", "savedAt": 1764660000000,
+  "views": [{ "id": "todo.attention", "kind": "attention", "title": "…",
+              "model": { "items": [ … ], "total": 1 } }] }
+```
+
+The plugin API names no data directory, so the plugin keeps its own under
+Paseo's home, where `extension-path.ts` already reads Paseo's config. Only
+`attention` views are saved, without the items marked `live` (they end with
+the process) and without views left owing nothing; questionnaires and dialogs
+end with the process too. A view that arrives with an error keeps the copy
+saved before it. Each write replaces the file whole (a temporary file, then a
+rename), held to 512 KiB: past it, items lose their `detail`, then the longest
+view loses items from its end, its `total` still counting them. The file is
+removed when the agent owes nothing. A later plugin process reads every file
+back on first use. Not done yet: the files of agents that were deleted
+or archived are never cleaned up; each stays until its agent owes nothing.
+
+**Clients read every agent's attention** through `attention.list` and
+`attention.watch` (contracts in `shared/attention-rpc.ts`), both taking an
+optional `{ agentId? }`. An agent is listed while a Personal Pi session runs
+for it or it has a saved file:
+
+```json
+{ "agentId": "…", "state": "live", "running": true, "sessionId": "…",
+  "views": [ { "id": "todo.attention", "kind": "attention", … },
+             { "id": "system.session", "kind": "session", … } ] }
+```
+
+- `state: "live"`: its running session's `attention`, `form` and `session`
+  views, as its Pi sends them;
+- `state: "saved"`: the saved `attention` views and `savedAt`, while the agent
+  is stopped (`running: false`) or its session has not connected yet
+  (`running: true`, starting or reloading).
+
+`attention.watch` sends an `{ type: "agent", … }` event for each agent first,
+another each time what an agent shows changes (other views' changes are not
+sent), and `{ type: "removed", agentId }` once an agent neither runs nor owes
+anything. pi-surface's `attentionRows({ views })` makes the rows. A client
+that only wants the counts can use `owedIn(views)` from `shared/attention.ts`.
+
+**Acting on a stopped agent reopens it.** `actions.run` and `forms.answer` that
+name an agent with no running session (by `agentId` alone) ask the daemon to
+load it, through the RPC handler's `paseo` API: the agent must exist, run on
+Personal Pi and not be archived (`agents.ref(id).refresh()`), and reading one
+page of its timeline (`timeline.refetch({ limit: 1 })`) makes the daemon open
+it as a client opening it would, with `session.open`, its persistence and no
+prompt (`server/reopen.ts`). The request then waits for the reopened Pi's
+views, at most 60 s, and is sent once more. It answers `not-running` with the
+reason when the agent cannot be reopened, and `unavailable` when its Pi did
+not connect in time. A questionnaire does not survive the process, so a form
+answer for a stopped agent finds it no longer open.
+
 ## Tests
 
 ```bash
@@ -412,16 +504,25 @@ the channel's views and the RPC). Actions have `pi/actions.test.ts` (running
 actions, answering and declining questionnaires, refusals, oversized results)
 and
 `server/actions.test.ts` (correlation, each failure code, timeouts, who
-answers forms, `forms.watch` and the RPC). The bundle scenarios `test/scenarios/paseo-channel.test.ts`,
-`paseo-views.test.ts` and `paseo-actions.test.ts` run the extension with the
-real bundle: only the root session connects; changing one todo, then one
+answers forms, `forms.watch`, the RPC, and a stopped agent reopened before a
+request runs). What is owed has `shared/attention.test.ts` (the count, checked
+against pi-surface's `attentionRows`), `server/stop-gate.test.ts` (the wait
+for views and its bound, holding while owed), `server/attention-files.test.ts`
+(saving, removing, `live` items, failed views, reading back, the size bound),
+`server/attention.test.ts` (live and saved entries, `attention.watch`) and
+`server/provider-channel.test.ts` (stop probes before and after views, while a
+task waits and once answered, and from the saved file after a close and a
+reopen). The bundle scenarios `test/scenarios/paseo-channel.test.ts`,
+`paseo-views.test.ts`, `paseo-actions.test.ts` and `paseo-attention.test.ts`
+run the extension with the real bundle: only the root session connects; changing one todo, then one
 stash entry, sends one message per view that changed and none for the other
 producer's; a dismissal and a reply to a waiting task sent through the
 channel change the session; and a pi-ask questionnaire goes to Pi's dialogs
 with no client answering forms, to Paseo with one, and back to the dialogs
-when that client leaves. The client has `client/model.test.ts` (which views
-the panel lists and how, tabs, counts, details, loaded details and their
-failures, and live events) and
+when that client leaves; and a waiting task is owed and saved, kept past the
+session's end, and removed once a reply answers it. The client has
+`client/model.test.ts` (which views the panel lists and how, tabs, counts,
+details, loaded details and their failures, and live events) and
 `client/agents.test.ts` (which agents get the pill); `npm run typecheck`
 checks the client with its own `tsconfig.client.json`, against React Native's
 types. The other tests are Paseo's own

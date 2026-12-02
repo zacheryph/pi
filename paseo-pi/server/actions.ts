@@ -36,10 +36,13 @@ import type {
   ProviderMessage,
 } from "../shared/channel-protocol.js";
 import type { Logger } from "./logger.js";
-import type { ViewFilter, ViewStore } from "./views.js";
+import type { Reopen } from "./reopen.js";
+import { whenConnected, type ViewFilter, type ViewStore } from "./views.js";
 
 /** How long a request waits for Pi's answer by default. */
 export const ACTION_TIMEOUT_MS = 30_000;
+/** How long a request for a stopped agent waits, once Paseo reopened it, for its Pi to connect. */
+export const REOPEN_TIMEOUT_MS = 60_000;
 
 /** Which session a request is for. */
 export interface ActionTarget {
@@ -312,23 +315,64 @@ export function formsOf(views: readonly ChannelView[]): {
 /**
  * Serve `actions.run`, `forms.answer` and `forms.watch` through the router. `forms.watch` reads
  * the sessions' questionnaires from the view store and makes its subscriber their answerer.
+ *
+ * With `reopen`, a request that names a stopped agent (by `agentId` alone: a session id names
+ * one open, which cannot come back) reopens it, waits for its Pi to connect, at most
+ * `reopenTimeoutMs`, and is then sent once more.
  */
 export function serveActions(
   server: ActionsRpcServer,
   router: ActionRouter,
   store: ViewStore,
   logger?: Logger,
+  options: { reopen?: Reopen; reopenTimeoutMs?: number } = {},
 ): void {
-  server.handle(actionsRun, ({ agentId, sessionId, action, args }) =>
-    router.run({ agentId, sessionId }, action, args as JsonValue | undefined),
-  );
-  server.handle(formsAnswer, (input) =>
-    router.answer(
-      { agentId: input.agentId, sessionId: input.sessionId },
-      input.questionnaireId,
-      "answer" in input ? (input.answer as unknown as JsonValue) : null,
+  const { reopen } = options;
+  const reopenTimeoutMs = options.reopenTimeoutMs ?? REOPEN_TIMEOUT_MS;
+  const send = async (
+    target: ActionTarget,
+    paseo: Parameters<Reopen>[1],
+    request: () => Promise<ActionOutcome>,
+  ): Promise<ActionOutcome> => {
+    const first = await request();
+    const { agentId } = target;
+    if (
+      first.ok ||
+      first.code !== "not-running" ||
+      !reopen ||
+      agentId === undefined ||
+      target.sessionId !== undefined
+    )
+      return first;
+    logger?.info({ agentId }, "Personal Pi reopens a stopped agent to run a request");
+    const reopened = await reopen(agentId, paseo).catch((error: unknown) => ({
+      ok: false as const,
+      error: error instanceof Error ? error.message : String(error),
+    }));
+    if (!reopened.ok)
+      return failure("not-running", `${first.error} It could not be reopened: ${reopened.error}`);
+    if (!(await whenConnected(store, agentId, reopenTimeoutMs)))
+      return failure(
+        "unavailable",
+        `Agent ${agentId} was reopened, but its Pi did not connect within ${Math.round(reopenTimeoutMs / 1000)} s; try again.`,
+      );
+    return request();
+  };
+  server.handle(actionsRun, ({ agentId, sessionId, action, args }, { paseo }) =>
+    send({ agentId, sessionId }, paseo, () =>
+      router.run({ agentId, sessionId }, action, args as JsonValue | undefined),
     ),
   );
+  server.handle(formsAnswer, (input, { paseo }) => {
+    const target = { agentId: input.agentId, sessionId: input.sessionId };
+    return send(target, paseo, () =>
+      router.answer(
+        target,
+        input.questionnaireId,
+        "answer" in input ? (input.answer as unknown as JsonValue) : null,
+      ),
+    );
+  });
   server.handle(formsWatch, (input, { push, signal }) => {
     if (signal.aborted) return;
     const filter: ViewFilter = {

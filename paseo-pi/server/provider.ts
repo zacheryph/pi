@@ -37,6 +37,9 @@ import { consoleLogger, type Logger } from "./logger.js";
 import type { PiRuntime } from "./runtime.js";
 import { channelViews, createViewStore, type ViewStore } from "./views.js";
 import { createActionRouter, type ActionRouter } from "./actions.js";
+import { createAttentionFiles, type AttentionFiles } from "./attention-files.js";
+import { owedIn } from "../shared/attention.js";
+import { createStopGate, type StopGate } from "./stop-gate.js";
 
 export const PROVIDER_ID = "personal-pi";
 export const PROVIDER_LABEL = "Personal Pi";
@@ -97,6 +100,13 @@ export interface PersonalPiProviderOptions {
    * channel. Default: a router of this provider's own.
    */
   actions?: ActionRouter;
+  /**
+   * Where each agent's attention is saved, as its sessions report it, so it outlasts them.
+   * Default: files under `$PASEO_HOME` (`attention-files.ts`).
+   */
+  attention?: AttentionFiles;
+  /** What may stop a session's runtime beside Pi itself (`stop-gate.ts`); tests pass their own. */
+  stopGate?: StopGate;
 }
 
 export function createPersonalPiProvider(
@@ -104,6 +114,7 @@ export function createPersonalPiProvider(
 ): ProviderRegistration {
   const views = options.views ?? createViewStore();
   const actions = options.actions ?? createActionRouter();
+  const attention = options.attention ?? createAttentionFiles({ logger: options.logger });
   return {
     id: PROVIDER_ID,
     label: PROVIDER_LABEL,
@@ -122,6 +133,8 @@ export function createPersonalPiProvider(
         runtime: options.runtime,
         views,
         actions,
+        attention,
+        stopGate: options.stopGate ?? createStopGate({ logger }),
         extensionPath:
           options.extensionPath === undefined ? findExtension(logger) : options.extensionPath,
       });
@@ -143,9 +156,13 @@ function createConnection(input: {
   runtime: PiRuntime | undefined;
   views: ViewStore;
   actions: ActionRouter;
+  attention: AttentionFiles;
+  stopGate: StopGate;
   extensionPath: string | null;
 }): ProviderConnection {
-  const { capabilities, logger, extensionPath, views, actions } = input;
+  const { capabilities, logger, extensionPath, views, actions, attention, stopGate } = input;
+  // Paseo's agent id for each session, when it gave one.
+  const agentOf = new Map<string, string>();
   const launchArgv = (launch: ProviderLaunch): [string, ...string[]] => {
     const argv: [string, ...string[]] = [launch.command, ...launch.args];
     return extensionPath ? withExtension(argv, extensionPath) : argv;
@@ -181,6 +198,8 @@ function createConnection(input: {
     channels.delete(sessionId);
     views.close(sessionId);
     actions.close(sessionId);
+    stopGate.close(sessionId);
+    agentOf.delete(sessionId);
   };
   const openChannel = (sessionId: string, agentId: string | null): Record<string, string> => {
     if (!extensionPath) return {};
@@ -197,6 +216,10 @@ function createConnection(input: {
         if (!current()) return;
         viewsOf.message(message);
         actions.message(sessionId, message);
+        if (message.type !== "views" && message.type !== "view") return;
+        if (message.type === "views") stopGate.views(sessionId);
+        // What the agent owes outlasts the session: save it as it changes.
+        if (agentId) attention.save(agentId, sessionId, views.list({ sessionId })[0]?.views ?? []);
       },
       onClose: () => {
         if (!current()) return;
@@ -205,6 +228,8 @@ function createConnection(input: {
       },
     });
     channels.set(sessionId, channel);
+    stopGate.open(sessionId, true);
+    if (agentId) agentOf.set(sessionId, agentId);
     views.open(sessionId, agentId);
     actions.open(sessionId, agentId, (message) => current() && channel.send(message));
     return channel.env;
@@ -392,13 +417,32 @@ function createConnection(input: {
     sessions.delete(sessionId);
     // The channel this session had: an open for the same id may start while Pi stops.
     const channel = channels.get(sessionId);
+    const agentId = agentOf.get(sessionId);
     open.unsubscribe();
     try {
       await open.session.close();
     } finally {
       if (channel) closeChannel(sessionId, channel);
     }
+    // What the agent owes is on disk before Paseo hears the session closed.
+    if (agentId) await attention.flush(agentId);
     emit({ type: "session.closed", sessionId });
+  }
+
+  /**
+   * Whether Paseo may stop the session now: not before its Pi has sent its views, nor while it
+   * owes anything (`stop-gate.ts`), nor while Pi has a turn, a dialog or queued work.
+   */
+  async function canStopRuntime(sessionId: string, open: OpenSession): Promise<boolean> {
+    if (stopGate.hold(sessionId, owedNow(sessionId))) return false;
+    return open.session.canStopRuntime();
+  }
+
+  /** What the session owes: from its views while connected, else what its agent has saved. */
+  function owedNow(sessionId: string) {
+    if (views.isConnected(sessionId)) return owedIn(views.list({ sessionId })[0]?.views ?? []);
+    const agentId = agentOf.get(sessionId);
+    return owedIn((agentId ? attention.get(agentId)?.views : undefined) ?? []);
   }
 
   function requireSession(sessionId: string): OpenSession {
@@ -455,7 +499,7 @@ function createConnection(input: {
           type: "session.can_stop_runtime",
           requestId: request.requestId,
           sessionId: request.sessionId,
-          canStop: open ? await open.session.canStopRuntime() : true,
+          canStop: open ? await canStopRuntime(request.sessionId, open) : true,
         });
         return;
       }

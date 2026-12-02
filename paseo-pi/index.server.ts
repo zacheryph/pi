@@ -1,7 +1,10 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { createActionRouter, serveActions } from "./server/actions.js";
+import { serveAttention } from "./server/attention.js";
+import { createAttentionFiles } from "./server/attention-files.js";
 import { consoleLogger } from "./server/logger.js";
 import { createPersonalPiProvider } from "./server/provider.js";
+import { reopenAgent } from "./server/reopen.js";
 import { createViewStore, serveViews } from "./server/views.js";
 
 export default function contribute(server: PluginServerContext) {
@@ -10,8 +13,11 @@ export default function contribute(server: PluginServerContext) {
   const views = createViewStore();
   // One router too: the RPC sends actions and form answers through the sessions' channels.
   const actions = createActionRouter({ logger });
-  server.registerProvider(createPersonalPiProvider({ views, actions }));
+  // What each agent owes, saved as its sessions report it, so it still shows once they stop.
+  const attention = createAttentionFiles({ logger });
+  server.registerProvider(createPersonalPiProvider({ views, actions, attention }));
   serveViews(server, views);
-  serveActions(server, actions, views, logger);
+  serveActions(server, actions, views, logger, { reopen: reopenAgent });
+  serveAttention(server, views, attention);
   return () => {};
 }

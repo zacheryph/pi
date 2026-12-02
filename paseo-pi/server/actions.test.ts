@@ -200,8 +200,11 @@ function rpcServer() {
   } as unknown as ActionsRpcServer;
   return {
     server,
-    call: (name: string, input: unknown) =>
-      handlers.get(name)!(contracts.get(name)!.input.parse(input)),
+    call: (name: string, input: unknown, context: unknown = { paseo: {} }) =>
+      (handlers.get(name) as (input: unknown, context: unknown) => unknown)(
+        contracts.get(name)!.input.parse(input),
+        context,
+      ),
     /** Subscribe as a client would: the events it hears, and its release. */
     subscribe(name: string, input: unknown) {
       const events: unknown[] = [];
@@ -260,6 +263,120 @@ describe("the actions RPC", () => {
       questionnaireId: "q",
       cancel: true,
     });
+  });
+});
+
+describe("a request for a stopped agent", () => {
+  /** A router and store served as the RPC, with a reopen that the test scripts. */
+  function served(reopen: (agentId: string, paseo: unknown) => Promise<unknown>) {
+    const router = createActionRouter();
+    const store = createViewStore();
+    const { server, call } = rpcServer();
+    const reopens: Array<[string, unknown]> = [];
+    serveActions(server, router, store, undefined, {
+      reopen: (agentId, paseo) => {
+        reopens.push([agentId, paseo]);
+        return reopen(agentId, paseo) as never;
+      },
+      reopenTimeoutMs: 50,
+    });
+    return { router, store, call, reopens };
+  }
+
+  it("reopens it, waits for its Pi to connect, then runs the action once", async () => {
+    const one = channel();
+    let opened!: () => void;
+    const { router, store, call, reopens } = served(async (agentId) => {
+      // Paseo opens the agent's session; its Pi connects a little later.
+      store.open("s2", agentId);
+      router.open("s2", agentId, one.send);
+      opened = () => store.replace("s2", []);
+      return { ok: true };
+    });
+    const paseo = { agents: "the daemon's api" };
+    const ran = call(
+      "actions.run",
+      { agentId: "agent-1", action: "todo.unblock", args: { text: "8" } },
+      { paseo },
+    ) as Promise<unknown>;
+    await flush();
+    expect(reopens).toEqual([["agent-1", paseo]]);
+    expect(one.sent).toEqual([]);
+    opened();
+    await flush();
+    expect(one.sent).toEqual([
+      {
+        type: "action",
+        requestId: expect.any(String),
+        action: "todo.unblock",
+        args: { text: "8" },
+      },
+    ]);
+    router.message("s2", { type: "action.result", requestId: one.last(), ok: true, result: 1 });
+    expect(await ran).toEqual({ ok: true, result: 1 });
+  });
+
+  it("answers a form the same way, once its Pi is back", async () => {
+    const one = channel();
+    const { router, store, call } = served(async (agentId) => {
+      store.open("s2", agentId);
+      router.open("s2", agentId, one.send);
+      store.replace("s2", []);
+      return { ok: true };
+    });
+    const answered = call("forms.answer", {
+      agentId: "agent-1",
+      questionnaireId: "q",
+      cancel: true,
+    }) as Promise<unknown>;
+    await flush();
+    expect(one.sent.at(-1)).toMatchObject({ type: "form.answer", questionnaireId: "q" });
+    router.message("s2", {
+      type: "action.result",
+      requestId: one.last(),
+      ok: false,
+      error: 'Questionnaire "q" is no longer open.',
+    });
+    expect(await answered).toEqual({
+      ok: false,
+      code: "failed",
+      error: 'Questionnaire "q" is no longer open.',
+    });
+  });
+
+  it("says why when it cannot be reopened, or its Pi does not connect in time", async () => {
+    const refused = served(async () => ({ ok: false, error: "Agent agent-1 is archived." }));
+    expect(await refused.call("actions.run", { agentId: "agent-1", action: "a.b" })).toEqual({
+      ok: false,
+      code: "not-running",
+      error:
+        "Agent agent-1 has no running Personal Pi session. It could not be reopened: Agent agent-1 is archived.",
+    });
+    const thrown = served(async () => {
+      throw new Error("daemon gone");
+    });
+    expect(await thrown.call("actions.run", { agentId: "agent-1", action: "a.b" })).toMatchObject({
+      code: "not-running",
+      error: expect.stringContaining("It could not be reopened: daemon gone"),
+    });
+    const silent = served(async () => ({ ok: true }));
+    expect(await silent.call("actions.run", { agentId: "agent-1", action: "a.b" })).toEqual({
+      ok: false,
+      code: "unavailable",
+      error: "Agent agent-1 was reopened, but its Pi did not connect within 0 s; try again.",
+    });
+  });
+
+  it("does not reopen for a session id, or a session that runs", async () => {
+    const { router, call, reopens } = served(async () => ({ ok: true }));
+    expect(await call("actions.run", { sessionId: "s9", action: "a.b" })).toMatchObject({
+      code: "not-running",
+    });
+    router.open("s1", "agent-1", channel(false).send);
+    expect(await call("actions.run", { agentId: "agent-1", action: "a.b" })).toMatchObject({
+      code: "unavailable",
+    });
+    expect(reopens).toEqual([]);
   });
 });
 

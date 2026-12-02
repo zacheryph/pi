@@ -1,4 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { setImmediate as nextTick } from "node:timers/promises";
 import { PROVIDER_CAPABILITIES, type ProviderEvent } from "@getpaseo/plugin/server/provider";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
@@ -11,6 +14,8 @@ import personalPiChannel, { type ChannelPiApi, type ChannelSessionContext } from
 import { testBus } from "../pi/test-utils/bus.js";
 import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
 import { createActionRouter, type ActionRouter } from "./actions.js";
+import { createAttentionFiles, type AttentionFiles } from "./attention-files.js";
+import { createStopGate, type StopGate } from "./stop-gate.js";
 import type { Logger } from "./logger.js";
 import type { PiRuntime, PiStartSessionInput } from "./runtime.js";
 import { createPersonalPiProvider } from "./provider.js";
@@ -42,6 +47,7 @@ async function sendOpen(
   extensionPath: string | null,
   views?: ViewStore,
   actions?: ActionRouter,
+  more: { attention?: AttentionFiles; stopGate?: StopGate } = {},
 ) {
   const { logger, lines } = recordingLogger();
   const provider = createPersonalPiProvider({
@@ -50,6 +56,7 @@ async function sendOpen(
     extensionPath,
     ...(views ? { views } : {}),
     ...(actions ? { actions } : {}),
+    ...more,
   });
   const connection = await provider.connect({ versions: [1], capabilities: PROVIDER_CAPABILITIES });
   onTestFinished(() => connection.close());
@@ -394,5 +401,154 @@ describe("a session that does not open", () => {
     await closed;
     await vi.waitFor(() => expect(pi.recordedLaunches).toHaveLength(1));
     await vi.waitFor(() => expect(pi.latestSession().closeCalls).toBe(1));
+  });
+});
+
+describe("stopping a session", () => {
+  const EXTENSION = "/plugin/pi/index.ts";
+  const waitingTask = {
+    items: [
+      {
+        id: "task:limit",
+        category: "waiting",
+        title: "Which retry limit?",
+        state: "ready" as const,
+        since: 1,
+        reply: { action: "todo.unblock", args: { key: "limit" } },
+      },
+    ],
+    total: 1,
+  };
+
+  async function attentionFiles() {
+    const directory = await mkdtemp(path.join(tmpdir(), "personal-pi-attention-"));
+    const files = createAttentionFiles({ directory });
+    onTestFinished(async () => {
+      await files.flush();
+      await rm(directory, { recursive: true, force: true });
+    });
+    return { files, file: path.join(directory, "agent-1.json") };
+  }
+
+  /** Ask whether the session may stop, as Paseo's idle sweep does, and read the answer. */
+  async function probe(
+    connection: Awaited<ReturnType<typeof sendOpen>>["connection"],
+    events: ProviderEvent[],
+  ) {
+    const requestId = `probe-${events.length}-${Math.random()}`;
+    await connection.send({ type: "session.can_stop_runtime", requestId, sessionId: "session-1" });
+    let answer: ProviderEvent | undefined;
+    await vi.waitFor(() => {
+      answer = events.find(
+        (event) => event.type === "session.can_stop_runtime" && event.requestId === requestId,
+      );
+      expect(answer).toBeDefined();
+    });
+    return (answer as Extract<ProviderEvent, { type: "session.can_stop_runtime" }>).canStop;
+  }
+
+  /** A Pi bus whose todo extension has a task waiting on the user, while `waiting()` says so. */
+  function todoBus(waiting: () => boolean) {
+    const bus = testBus();
+    const views = viewRegistry(bus);
+    views.define({
+      id: "todo.attention",
+      kind: "attention",
+      title: "Tasks",
+      model: () => (waiting() ? waitingTask : { items: [], total: 0 }),
+    });
+    return { bus, changed: () => views.changed("todo.attention") };
+  }
+
+  test("answers no until its Pi sends its views, then while a task waits, and saves it", async () => {
+    const { files, file } = await attentionFiles();
+    const pi = new FakePi();
+    const { connection, events, until } = await sendOpen(pi, EXTENSION, undefined, undefined, {
+      attention: files,
+    });
+    await until("session.ready");
+    // Pi runs, but its extension has not said what the session owes yet.
+    expect(await probe(connection, events)).toBe(false);
+
+    let waiting = true;
+    const todo = todoBus(() => waiting);
+    runExtension(pi.recordedLaunches[0]!.env!, todo.bus);
+    await vi.waitFor(() => expect(files.get("agent-1")?.views).toHaveLength(1));
+    expect(await probe(connection, events)).toBe(false);
+    await files.flush();
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+      agentId: "agent-1",
+      sessionId: "session-1",
+      views: [{ id: "todo.attention", kind: "attention", model: waitingTask }],
+    });
+
+    // Answered: nothing is owed, the file goes, and the session may stop.
+    waiting = false;
+    todo.changed();
+    await vi.waitFor(() => expect(files.get("agent-1")).toBeUndefined());
+    expect(await probe(connection, events)).toBe(true);
+    await files.flush();
+    expect(existsSync(file)).toBe(false);
+  });
+
+  test("keeps what is owed on close, and holds the reopened session from it until its Pi says otherwise", async () => {
+    const { files, file } = await attentionFiles();
+    const first = new FakePi();
+    const opened = await sendOpen(first, EXTENSION, undefined, undefined, { attention: files });
+    await opened.until("session.ready");
+    const extension = runExtension(first.recordedLaunches[0]!.env!, todoBus(() => true).bus);
+    await vi.waitFor(() => expect(files.get("agent-1")).toBeDefined());
+    // The extension's end and the session's close keep what was saved.
+    extension.quit();
+    await opened.connection.send({
+      type: "session.close",
+      requestId: "close-1",
+      sessionId: "session-1",
+    });
+    await opened.until("session.closed");
+    expect(JSON.parse(readFileSync(file, "utf8")).views).toHaveLength(1);
+    await opened.connection.close();
+
+    // A later plugin process reads it back; the reopened session waits for its views, and
+    // then holds because the task still waits.
+    const later = createAttentionFiles({ directory: path.dirname(file) });
+    const second = new FakePi();
+    const reopened = await sendOpen(second, EXTENSION, undefined, undefined, { attention: later });
+    await reopened.until("session.ready");
+    expect(later.get("agent-1")?.views).toHaveLength(1);
+    expect(await probe(reopened.connection, reopened.events)).toBe(false);
+    const again = runExtension(second.recordedLaunches[0]!.env!, todoBus(() => true).bus);
+    const owed = "Personal Pi keeps the session: something is owed";
+    await vi.waitFor(async () => {
+      expect(await probe(reopened.connection, reopened.events)).toBe(false);
+      expect(reopened.lines.map((line) => line.message)).toContain(owed);
+    });
+    // Between two connections (a reload in Pi), what was saved still holds it.
+    again.quit();
+    await vi.waitFor(() =>
+      expect(reopened.lines.map((line) => line.message)).toContain("Pi channel: closed"),
+    );
+    expect(await probe(reopened.connection, reopened.events)).toBe(false);
+  });
+
+  test("lets a session go whose Pi never connects, once the bound has passed", async () => {
+    const { files } = await attentionFiles();
+    let now = 0;
+    const pi = new FakePi();
+    const { connection, events, until } = await sendOpen(pi, EXTENSION, undefined, undefined, {
+      attention: files,
+      stopGate: createStopGate({ now: () => now, timeoutMs: 1_000 }),
+    });
+    await until("session.ready");
+    expect(await probe(connection, events)).toBe(false);
+    now = 1_000;
+    expect(await probe(connection, events)).toBe(true);
+  });
+
+  test("lets a session go at once that runs without the internal extension", async () => {
+    const pi = new FakePi();
+    const { connection, events, until } = await sendOpen(pi, null);
+    await until("session.ready");
+    expect(await probe(connection, events)).toBe(true);
   });
 });

@@ -6,7 +6,8 @@
  * One store serves the whole plugin process: the provider's connections write to it and the
  * RPC handlers read it. It holds what the session's current connection last said, in memory
  * only: a `views` message replaces a session's views, a `view` replaces or removes one, the
- * connection's end empties them, and the session's close forgets it.
+ * connection's end empties them, and the session's close forgets it. A session is connected
+ * from its connection's `views` message until that connection ends.
  */
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 
@@ -49,8 +50,12 @@ export interface ViewFilter {
 export interface ViewStore {
   /** Start holding a session's views, empty. Opening an id again starts it afresh. */
   open(sessionId: string, agentId: string | null): void;
-  /** Replace every view of the session. */
+  /** Replace every view of the session, as its connection sends them: it is connected. */
   replace(sessionId: string, views: readonly ChannelView[]): void;
+  /** The session's connection ended: it has no views, and is not connected, until the next. */
+  ended(sessionId: string): void;
+  /** Whether the session's current connection has sent its views. */
+  isConnected(sessionId: string): boolean;
   /** Replace or remove (`null`) one view of the session. */
   set(sessionId: string, id: string, view: ChannelView | null): void;
   /** One view as held now. */
@@ -73,7 +78,10 @@ const matches = (filter: ViewFilter, sessionId: string, agentId: string | null) 
 const byId = (a: ChannelView, b: ChannelView) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 export function createViewStore(): ViewStore {
-  const sessions = new Map<string, { agentId: string | null; views: Map<string, ChannelView> }>();
+  const sessions = new Map<
+    string,
+    { agentId: string | null; views: Map<string, ChannelView>; connected: boolean }
+  >();
   const watchers = new Set<{ filter: ViewFilter; listener: (event: ViewsEvent) => void }>();
 
   const emit = (event: ViewsEvent) => {
@@ -98,15 +106,24 @@ export function createViewStore(): ViewStore {
 
   return {
     open(sessionId, agentId) {
-      sessions.set(sessionId, { agentId, views: new Map() });
+      sessions.set(sessionId, { agentId, views: new Map(), connected: false });
       emit({ type: "views", sessionId, agentId, views: [] });
     },
     replace(sessionId, views) {
       const session = sessions.get(sessionId);
       if (!session) return;
       session.views = new Map(views.map((view) => [view.id, view]));
+      session.connected = true;
       emit({ type: "views", ...snapshot(sessionId, session.agentId, session.views) });
     },
+    ended(sessionId) {
+      const session = sessions.get(sessionId);
+      if (!session) return;
+      session.views = new Map();
+      session.connected = false;
+      emit({ type: "views", sessionId, agentId: session.agentId, views: [] });
+    },
+    isConnected: (sessionId) => sessions.get(sessionId)?.connected === true,
     set(sessionId, id, view) {
       const session = sessions.get(sessionId);
       if (!session) return;
@@ -214,7 +231,35 @@ export function channelViews(input: { store: ViewStore; sessionId: string; logge
       }
     },
     ended() {
-      store.replace(sessionId, []);
+      store.ended(sessionId);
     },
   };
+}
+
+/**
+ * Resolves true once a session of the agent is connected (its connection sent its views), at
+ * once when one is, or false after `timeoutMs`.
+ */
+export function whenConnected(
+  store: ViewStore,
+  agentId: string,
+  timeoutMs: number,
+): Promise<boolean> {
+  const connected = () =>
+    store.list({ agentId }).some(({ sessionId }) => store.isConnected(sessionId));
+  if (connected()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let off = () => {};
+    const timer = setTimeout(() => {
+      off();
+      resolve(false);
+    }, timeoutMs);
+    off = store.watch({ agentId }, () => {
+      if (!connected()) return;
+      clearTimeout(timer);
+      // The watch calls back before it returns for sessions already there; defer the release.
+      queueMicrotask(() => off());
+      resolve(true);
+    });
+  });
 }
