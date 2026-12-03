@@ -1,6 +1,6 @@
 # Ideas for Paseo
 
-Status: draft · Updated: 2026-12-03
+Status: chosen · Updated: 2026-12-03
 
 ## Goal brief
 
@@ -26,10 +26,9 @@ or modify Paseo itself.
 `origin/codex/paseo-pi-finish`; server-owned durable state; existing host-plugin
 boundaries and checks.
 
-**Open to change:** New `paseo-ideas/`, plugin tooling and docs; whether to
-extract logic from bb-ideas is awaiting the user's answer.
+**Open to change:** New `paseo-ideas/`, plugin tooling and docs; keep bb-ideas unchanged under the selected standalone strategy.
 
-**Appetite:** Awaiting confirmation and strategy selection.
+**Appetite:** Focused server-first preparation; standalone Paseo plugin and native launch form, selected by the user.
 
 **Facts:** `bb-ideas/README.md` describes server SQLite persistence, a launch
 claim/recovery flow and browser-owned per-idea drafts. `scripts/host-plugins.mjs`
@@ -167,23 +166,187 @@ UIs, storage adapters and host-specific creation/recovery semantics.
 **Recommendation:** B. The user's server-state requirement makes draft and launch
 ownership the preparation that pays for itself. A shared core is not needed to
 make the Paseo change small. Choose C only if maintaining both hosts together is
-an explicit priority. No option has been selected by the user.
+an explicit priority. The user selected B on 2026-12-03.
 
 ## Decision
 
-No strategy selected yet. The user has been offered A/B/C with B recommended;
-confirmation of the goal and strategy remains pending.
+**Chosen:** B, by the user on 2026-12-03: “Server-first standalone Paseo
+plugin; native launch form (Recommended)”. Keep bb-ideas unchanged. The native
+form is an accepted substitute for bb's embedded composer. Command Center and
+on-screen capture are the supported baseline; shortcut parity remains a future
+capability check, not a reason to patch Paseo.
 
 ## Roadmap
 
-Pending strategy selection. Implementation has not started.
+### Make it easy
+
+### 1. Prove the host launch and persistence contract
+
+**Type:** contract
+**Eases:** Steps 2–4: prevents building durable state on unverified host guarantees.
+**Does:** Add an isolated Paseo 0.18.2 probe using the existing screenshot harness,
+with no API keys, for workspace-scoped agent creation, caller-selected id,
+idempotency key, metadata lookup, archive/disappearance and daemon restart.
+Exercise create-success/response-loss and retry, concurrent identical requests,
+and retry after restart. Inspect native provider/model controls for the launch form.
+Record exact host behavior and the minimum compatible creation capability here.
+**Seam or contract:** Given one persisted launch intent, the adapter returns its
+known agent, retries with the same identity, or reports uncertainty without
+creating another agent. A host lacking this behavior is refused explicitly.
+**Done when:** The supported daemon behavior is evidenced, storage location and
+atomic replacement are demonstrated, and the launch form's required host inputs
+are enumerated. If these fail, revise this roadmap before step 2.
+**Verification:** Scripted no-key daemon probe; record actual agent counts before
+and after lost-response/restart cases, not only mocked request shapes.
+**Ships alone:** Yes, as a test/probe and evidence, without enabling Ideas.
+**Rollback:** Remove probe; no user data affected.
+**Depends on:** None · **Size:** S
+
+### 2. Add the server-owned idea, draft and launch repository
+
+**Type:** contract
+**Eases:** Steps 3–6: durable mutations are independent of screens and RPC sessions.
+**Does:** Create standalone `paseo-ideas/` package, manifest, server/client entry
+points and dual type checks; register it in `scripts/host-plugins.mjs` with no
+Pi dependencies. Add versioned records under `$PASEO_HOME/plugin-data/ideas/`,
+serialized mutations and atomic writes. Records include ideas, project/workspace
+preference, archived time, a per-idea launch draft, draft revision and a launch
+intent with stable agent id/key, immutable submitted request and status. Persist
+capture drafts too when they are meant to survive closing/reconnecting; no browser
+storage is authoritative. Keep focus, open modals and unsent keystrokes transient.
+**Seam or contract:** Repository accepts validated plain data; revisions prevent
+silent overwrites; all files are owned by this plugin's server. A write is
+acknowledged only after durable replacement. Corrupt or unknown versions fail
+visibly and are preserved, rather than overwritten with empty state.
+**Done when:** Restart restores every record; simultaneous writes do not lose
+ideas; stale draft saves conflict; claims and submitted requests survive reload.
+**Verification:** Temporary-directory restart, interleaved mutation, revision
+conflict and interrupted-write tests; registry/package-boundary checks.
+**Ships alone:** Yes, inert entry points and tested storage; no capture UI yet.
+**Rollback:** Unregister plugin; retain its versioned data for recovery.
+**Depends on:** 1 · **Size:** M
+
+### 3. Add live validated server operations
+
+**Type:** contract
+**Eases:** Steps 5–6: every client consumes the same authoritative operations.
+**Does:** Define zod RPC/subscription contracts for list, archived pagination,
+create, capture/launch draft get/save, archive/restore and workspace/provider
+choices. Push revisioned server updates only after persistence; subscriptions
+begin with a snapshot and resynchronize after reconnect. Reject blank or over
+4,000-character ideas, unknown ids and illegal lifecycle transitions.
+**Seam or contract:** Explicit ids and revisions at the network boundary; clients
+cannot supply filesystem paths for persistence. Selection data comes from Paseo.
+**Done when:** Two clients observe create/archive/restore and conflicting draft
+saves consistently, with bounded results and no leaked subscriptions.
+**Verification:** Handler tests plus real-daemon two-subscriber/reconnect check.
+**Ships alone:** Yes, as the plugin's tested server surface.
+**Rollback:** Unregister handlers and preserve data.
+**Depends on:** 2 · **Size:** S
+
+### 4. Add idempotent launch and lifecycle reconciliation
+
+**Type:** the change
+**Eases:** Step 6: launching is one server operation, never client orchestration.
+**Does:** Validate the selected workspace and provider configuration, commit a
+launch intent before creation, then use step 1's proven host adapter. Freeze the
+submitted request during the attempt; use the same agent identity for retries.
+Record the agent before acknowledging success. Reconcile intents and linked
+agents at startup and after host events; explicitly look up known ids where no
+delete event exists. Archive the idea when its agent/workspace is archived;
+manual archive leaves its agent alone. Restore never creates a second agent.
+**Seam or contract:** One idea has at most one launch intent/linked agent;
+uncertain failures remain recoverable and cannot be cleared by a timeout alone.
+**Done when:** Concurrent clients and lost responses produce one agent; restart
+recovers it; definite pre-creation failure retains the edited draft; ambiguous
+failure offers recovery without another identity. Archived ideas cannot launch.
+**Verification:** Races, response loss, archive/restore and restart tests against
+fake adapter and the daemon probe; no newest-N lookup used for absence proof.
+**Ships alone:** Yes, a tested server launch endpoint, with no new user flow yet.
+**Rollback:** Disable new launches; retain intents and recover existing agents.
+**Depends on:** 1–3 · **Size:** M
+
+### The change
+
+### 5. Add native capture and Ideas lists
+
+**Type:** the change
+**Eases:** Step 6: ideas exist and can be selected before launch UI is added.
+**Does:** Add sidebar Ideas screen, Command Center capture actions and a New Idea
+button. Native modal capture preserves the current agent composer. Contextual
+capture records current project/workspace preference; global capture starts
+unassigned. Render Not Started, Started and Archived with archive/restore,
+Open Agent and archived pagination (10 at a time). Use current host labels;
+missing placement shows a clear selection requirement.
+**Seam or contract:** Screens read subscriptions and call server operations;
+no localStorage, AsyncStorage or browser-owned persisted draft path.
+**Done when:** Desktop and phone can capture, browse and archive/restore without
+losing ongoing composer work; a second client updates after each mutation.
+**Verification:** Component tests for error/loading/conflict states; real Paseo
+screenshots and two-client/reconnect check with a preserved active composer.
+**Ships alone:** Yes, capture/list value before launch controls.
+**Rollback:** Remove UI registrations; all ideas remain on server.
+**Depends on:** 3 · **Size:** M
+
+### 6. Add the native editable launch form
+
+**Type:** the change
+**Does:** Add a form seeded once from the idea, with server-owned draft prompt
+and host-supported workspace/provider/model/options. Nothing launches before
+submit. Save drafts with revision checks, preserve local text on conflict or
+network failure, show save errors and require the current server revision at
+submit. Missing/deleted placement requires explicit selection. Call the launch
+endpoint; show Starting/recovery until settled, then open the agent and move the
+idea to Started. Disable second launch for already-started/claimed ideas.
+**Seam or contract:** UI consumes repository/RPC/launch operations from steps
+2–4; it does not create agents itself or infer success from navigation.
+**Done when:** Switching ideas, closing/reopening, another device and daemon
+restart restore acknowledged draft edits; conflicts never silently overwrite;
+failed start retains edits; repeat submit creates one agent.
+**Verification:** Desktop/phone launch form screenshots, two-client draft
+conflicts, offline/reconnect save failures and full capture→edit→launch→archive
+scenario on scripted Pi, plus other-provider request validation tests.
+**Ships alone:** Yes, completes the workflow using the already-tested server API.
+**Rollback:** Hide launch UI and refuse new launches; keep capture/list and data.
+**Depends on:** 4–5 · **Size:** M
+
+### Clean up
+
+### 7. Document and verify the completed plugin
+
+**Type:** cleanup
+**Does:** Add README screenshots, root plugin table/diagram entries and actual
+storage/recovery behavior. Document keyboard/composer differences honestly.
+Remove any probe-only setup from normal install paths; retain repeatable host
+regression scenarios. Do not edit generated changelogs.
+**Done when:** Plugin install/check tooling discovers the new package; docs
+match desktop and mobile behavior and durable state never relies on client storage.
+**Verification:** `npm run precommit` against the appropriate branch base,
+new plugin type checks/tests, bundle verification and isolated Paseo harness.
+**Ships alone:** Yes.
+**Rollback:** Revert docs/cleanup without deleting server data.
+**Depends on:** 6 · **Size:** S
+
+**Start with step 1.** It can ship alone and is safe in the isolated harness.
+Step 1 is a blocking evidence gate: it must settle host compatibility and form
+inputs before the later implementation contracts are treated as final.
 
 ## Open questions
 
-- Confirm the proposed scope and whether bb-ideas may change to share logic.
-- Select an implementation strategy: server-first standalone plugin (recommended), direct port, or shared core.
-- Verify Paseo's editable launch and recovery capabilities before promising parity.
-- Confirm a native launch form and Command Center capture are acceptable where
-  the public SDK cannot match bb's embedded composer and keyboard shortcuts.
-- Confirm whether server state includes unsaved capture text as well as
-  per-idea launch drafts. Until answered, only transient UI state is assumed local.
+- Step 1 must verify restart-safe host creation and exact workspace placement;
+  type declarations are not runtime proof. If a host guarantee is absent,
+  record the limitation and revise the adapter before implementing it.
+- The user has accepted the native launch form. Global keyboard shortcut parity
+  is unverified and not a requirement for the supported baseline.
+- Project preference versus concrete workspace selection must be made visible in
+  the form; do not silently move an idea into an unrelated workspace.
+
+## Planning verification
+
+The initial precommit attempt encountered sandbox subprocess `EPERM` in script
+tests. Retried with the environment's additional execution permissions. Formatting
+passes; repository type checking currently reports missing Paseo SDK/zod
+installations on this checkout. Script tests also report the existing manifest
+mismatch: `extensions/pi-subagents` and `packages/pi-isolate` directories are
+present but not registered workspaces. Commit-subject and diff checks pass.
+No product implementation was changed or tested.
