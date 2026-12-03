@@ -53,6 +53,9 @@ jobs:
       - name: Install dependencies
         id: install
         run: npm ci --ignore-scripts
+      - name: Install Paseo scenario dependencies
+        if: matrix.extension == 'test'
+        run: npm ci --ignore-scripts --prefix paseo-pi
       - name: Test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:workspace -- "$EXTENSION"
@@ -68,8 +71,28 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
+      # Bundle scenarios import the provider, so the root type check reaches its SDK types.
+      - run: npm ci --ignore-scripts --prefix paseo-pi
       - run: npm run check
       - run: node --test scripts/*.test.mjs
+
+  paseo-plugin:
+    name: Check Personal Pi for Paseo
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            paseo-pi/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix paseo-pi
+      - run: npm run typecheck --prefix paseo-pi
+      - run: npm test --prefix paseo-pi
 
   commit-subjects:
     name: Check commit subjects
