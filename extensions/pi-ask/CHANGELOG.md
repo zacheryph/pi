@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through cc100f9d18798435cd4ca69945a3bc46a8fbe256 -->
 
+- 2026-12-03: feat\(paseo-pi\): select agent profiles and ask single questions in native controls ([#303](https://github.com/zacheryph/pi/pull/303))
 - 2026-11-27: feat\(pi-ask\)\!: remove the user\_notify tool ([5bd3851](https://github.com/zacheryph/pi/commit/5bd38517651146657d6eab07d49a5a69d7d00b67))
 - 2026-11-25: refactor\!: remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))
 - 2026-11-17: feat\(pi-ask\): own open questionnaires and publish them as the ask.questions form ([#190](https://github.com/zacheryph/pi/pull/190))

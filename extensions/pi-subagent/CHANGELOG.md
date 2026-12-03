@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through cc100f9d18798435cd4ca69945a3bc46a8fbe256 -->
 
+- 2026-12-02: feat\(pi-subagent\): stop a subagent through a subagent.stop action ([#303](https://github.com/zacheryph/pi/pull/303))
 - 2026-11-30: refactor\(pi-subagent\)\!: remove prompt fragments ([7417036](https://github.com/zacheryph/pi/commit/7417036bbfe006ce28533fe41fbe845742142e97))
 - 2026-11-29: feat\(pi-subagent,skills\): delegate in one call with handoff.worktree and keep coordination out of task messages ([050e2b7](https://github.com/zacheryph/pi/commit/050e2b7eafc9619d7de14196911f49ae8d0db019))
 - 2026-11-29: feat\(pi-git\): track which subagents are running in each worktree ([7288297](https://github.com/zacheryph/pi/commit/7288297aca03f0ff13373229e3216687d47a649c))

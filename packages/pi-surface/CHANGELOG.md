@@ -2,8 +2,10 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through cc100f9d18798435cd4ca69945a3bc46a8fbe256 -->
 
+- 2026-12-03: feat\(paseo-pi\): select agent profiles and ask single questions in native controls ([#303](https://github.com/zacheryph/pi/pull/303))
+- 2026-12-01: feat\(pi-surface\): let attention items carry their full detail ([#290](https://github.com/zacheryph/pi/pull/290))
 - 2026-11-27: feat\(pi-todo\)\!: remove todo review tracking ([e280de6](https://github.com/zacheryph/pi/commit/e280de6ff7ce9adced9ecf902b81b5ea48c83d04))
 - 2026-11-27: feat\(pi-surface,pi-dashboard\): let an attention item take a reply, and reply from the dashboard ([591c75c](https://github.com/zacheryph/pi/commit/591c75ca58fd7a81787af3c078c8ff260a6c9b8a))
 - 2026-11-26: feat\(pi-surface\): derive one session's attention rows with attentionRows ([#220](https://github.com/zacheryph/pi/pull/220))
