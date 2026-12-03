@@ -5,8 +5,8 @@
  * Paseo evaluates the compiled server bundle from a string, so it has no
  * `__dirname` or `import.meta.url`, and `PluginServerContext` names no plugin
  * directory. The daemon does record it: a plugin installed from a directory is
- * `plugins.<id>.path` in `$PASEO_HOME/config.json` (Paseo 0.18.2 has no other
- * plugin source), and the plugin process inherits the daemon's environment,
+ * `plugins.<id>.path` in `$PASEO_HOME/config.json` (Paseo installs plugins
+ * only from directories), and the plugin process inherits the daemon's environment,
  * `PASEO_HOME` included, and its working directory, which a relative path is
  * resolved against.
  */
