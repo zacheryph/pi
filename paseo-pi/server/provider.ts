@@ -386,9 +386,27 @@ function createConnection(input: {
     const open = sessions.get(sessionId);
     if (!open) return;
     for (const mapped of open.mapper.map(event)) emit(mapped);
-    // Pi can move to another session file (a fork, `/new`), so report it after each turn.
+    // Extensions can change the model at final idle (agent-model startup handoff), and
+    // Pi can move to another session file. Read Pi, not the original launch selection.
     if (event.type === "turn_completed" || event.type === "turn_failed") {
-      reportPersistence(sessionId, open);
+      void open.session.getRuntimeInfo().then(
+        (runtime) => {
+          if (sessions.get(sessionId) !== open) return;
+          open.mapper.setConfig({
+            model: runtime.model ?? undefined,
+            thinkingOption: runtime.thinkingOptionId ?? undefined,
+          });
+          emit(open.mapper.configEvent());
+          reportPersistence(sessionId, open);
+        },
+        (error: unknown) => {
+          logger.warn(
+            { err: error },
+            "Personal Pi could not refresh Pi's configuration after a turn",
+          );
+          if (sessions.get(sessionId) === open) reportPersistence(sessionId, open);
+        },
+      );
     }
   }
 

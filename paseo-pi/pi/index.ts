@@ -19,6 +19,7 @@
  * this factory's closure, one copy per session.
  */
 import { connect, type Socket } from "node:net";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import type { ActionBus } from "pi-surface/actions";
 import { advertiseFormConsumer } from "pi-surface/consumers";
@@ -36,9 +37,9 @@ import {
   type FormAnswerMessage,
   type FormsMessage,
   type SessionEndReason,
-  type SessionStartReason,
 } from "../shared/channel-protocol.js";
 import { FORM_CONSUMER, serveRequests, type RequestServer } from "./actions.js";
+import { handoffAgentModel } from "./model-handoff.js";
 import { sendSubagents, type SubagentSender } from "./subagents.js";
 import { sendViews, type ViewSender, type ViewTimers } from "./views.js";
 
@@ -55,14 +56,12 @@ export interface ChannelSessionContext {
 }
 
 /** What this extension needs of Pi's `ExtensionAPI`. */
-export interface ChannelPiApi {
+export interface ChannelPiApi extends Pick<
+  ExtensionAPI,
+  "on" | "setModel" | "getThinkingLevel" | "setThinkingLevel"
+> {
   /** The session's bus, where pi-surface views live. */
   events: ActionBus;
-  on(
-    event: "session_start",
-    handler: (event: { reason: SessionStartReason }, ctx: ChannelSessionContext) => void,
-  ): void;
-  on(event: "session_shutdown", handler: (event: { reason: SessionEndReason }) => void): void;
 }
 
 export interface ChannelDependencies {
@@ -152,6 +151,8 @@ export default function personalPiChannel(
   const warn =
     dependencies.warn ?? ((message: string) => void process.stderr.write(`${message}\n`));
   let link: Link | undefined;
+
+  handoffAgentModel(pi, () => link !== undefined, warn);
 
   pi.on("session_start", (event, ctx) => {
     // Paseo runs Pi in RPC mode; subagent children in this process run in print mode.

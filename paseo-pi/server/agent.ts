@@ -2605,6 +2605,7 @@ export class PiRpcAgentSession {
 
   private async refreshState(): Promise<void> {
     this.state = await this.runtimeSession.getState();
+    this.config.model = modelToId(this.state.model) ?? undefined;
     this.config.thinkingOptionId = this.state.thinkingLevel;
   }
 
