@@ -18,6 +18,23 @@ selected value changes when Pi reports that profile applied. A profile can also
 be supplied as the provider's `profile` option for a new agent. Existing sessions
 restore their saved profile. A switch during a turn is refused.
 
+Before the first message, you can also choose **Agent · dig** (or another
+profile) in **Model**. Its instructions and tool defaults apply to the first
+response; **Profile** reflects the profile Pi actually applied. Once that run
+fully settles, including tools, retries and queued messages, **Model** changes
+to the physical model that answered. **Profile** keeps owning the instructions,
+so changing it later does not leave an old agent-model choice to reapply the
+previous profile. The handoff changes no tools or instructions and keeps your
+current thinking choice (Pi clamps unsupported levels).
+It does not change your defaults for new sessions or affect Pi in other hosts.
+
+The bridge learns the physical route from the response, so the model label
+can remain **Agent · dig** throughout the first run; it never switches mid-run.
+An aborted or failed run, a missing physical model, or a refused model switch
+leaves the selection alone. Choose an available physical model manually if
+needed. This requires Pi's `agent_settled` event; older Pi versions without it
+do not automatically hand off.
+
 A single pi-ask question uses Paseo's native question prompt, even while an
 Attention client is connected. Questionnaires and multi-select questions stay
 on the Attention screen. Pi session names currently remain separate from

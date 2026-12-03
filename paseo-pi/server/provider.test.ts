@@ -168,6 +168,31 @@ describe("a new session", () => {
     expect(pi.recordedLaunches[0]?.argv).toContain("--no-session");
   });
 
+  test("reports an extension's settled model handoff in config and persistence, not at an intermediate agent_end", async () => {
+    const { pi, open, prompt, until, ofType, events } = await connect();
+    await open({ config: config({ model: "agent/dig" }) });
+    await prompt("Investigate");
+    const fake = pi.latestSession();
+    events.length = 0;
+    fake.finishAgentRun({ message: { role: "assistant", content: [] }, willRetry: false });
+    expect(events.some((event) => event.type === "session.config")).toBe(false);
+    fake.state = {
+      ...fake.state,
+      model: { provider: "pi-scripted", id: "scripted-model" },
+      thinkingLevel: "high",
+    };
+    fake.settleTurn();
+    const refreshed = await until(ofType("session.config"));
+    expect(refreshed.config).toMatchObject({
+      model: "pi-scripted/scripted-model",
+      thinkingOption: "high",
+    });
+    const saved = await until(ofType("session.persistence"));
+    expect(saved).toMatchObject({
+      persistence: { data: { model: "pi-scripted/scripted-model", thinkingOptionId: "high" } },
+    });
+  });
+
   test("streams a turn: user message, text and reasoning snapshots, tool calls, completion", async () => {
     const { pi, open, prompt, until, ofType, timeline, events } = await connect();
     await open();
