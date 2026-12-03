@@ -49,6 +49,7 @@ interface PiSessionHead {
 }
 
 interface PiSessionDescriptor {
+  sessionId: string;
   cwd: string;
   title: string | null;
   firstUserMessage: string | null;
@@ -273,6 +274,7 @@ async function readPiImportableSession(
 
   return {
     providerHandleId: filePath,
+    sessionId: descriptor.sessionId,
     cwd: descriptor.cwd,
     title: descriptor.title,
     firstPromptPreview: normalizePromptPreview(descriptor.firstUserMessage),
@@ -299,6 +301,7 @@ async function readPiSessionDescriptor(filePath: string): Promise<PiSessionDescr
     tailInfo.lastActivityAt ?? (await readFileMtime(filePath)) ?? header.createdAt ?? new Date(0);
 
   return {
+    sessionId: header.sessionId,
     cwd: header.cwd,
     title,
     firstUserMessage: headInfo.firstUserMessage,
