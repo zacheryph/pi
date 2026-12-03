@@ -241,6 +241,8 @@ controls were empty and options `{}`. Other provider option values remain
 host-supplied and require validation in step 4. The native form also owns the
 editable prompt/title; no embeddable new-agent composer is assumed.
 
+**Landed:** https://github.com/zacheryph/pi/pull/306 · f164245 · 2026-12-03
+
 ### 2. Add the server-owned idea, draft and launch repository
 
 **Type:** contract
@@ -392,15 +394,20 @@ implemented by step 1.
 
 ## Execution ledger
 
-Delivery: pull requests, as required by `AGENTS.md`. Each independently shipping
-step is reviewed and merged before its dependents start. The execution tools
+Delivery: one pull request for steps 2–7, as explicitly requested by the user
+after PR #306 merged on 2026-12-03, with at least one commit per step in roadmap
+order. This overrides the skill's per-step PR and merge gates. Each dependent
+step may begin after its prerequisites pass independent review and are committed
+on the shared implementation branch. Steps remain in progress until the combined
+PR merges. Step 1 has landed; deploy not verified: no deployment method exists
+for this source-loaded repository. The execution tools
 `todo_list`, `todo_upsert` and `git_pr_watch` are unavailable in this environment;
 this table records their progress, with GitHub status checked directly.
 
 | Key              | Step                                 | Depends on | State       |
 | ---------------- | ------------------------------------ | ---------- | ----------- |
-| paseo-ideas-1    | Prove host launch and persistence    | —          | in progress |
-| paseo-ideas-2    | Add server-owned repository          | 1          | pending     |
+| paseo-ideas-1    | Prove host launch and persistence    | —          | completed   |
+| paseo-ideas-2    | Add server-owned repository          | 1          | in progress |
 | paseo-ideas-3    | Add live validated operations        | 2          | pending     |
 | paseo-ideas-4    | Add launch and reconciliation        | 1, 2, 3    | pending     |
 | paseo-ideas-5    | Add capture and lists                | 3          | pending     |
@@ -409,14 +416,13 @@ this table records their progress, with GitHub status checked directly.
 | paseo-ideas-done | Update status after every step lands | 1–7        | pending     |
 
 The complete task contracts (Does, Done when, Verification and Rollback) are
-the numbered roadmap steps above. Step 1 runs in `/workspace/paseo-ideas-host`
-on `codex/paseo-ideas-host-contract`, based on `origin/main` (`d11ef28`), with
-worker `/root/host_contract`. The earlier planning PR #304 remains a draft;
-the step 1 PR includes the updated plan so it can ship from main.
+the numbered roadmap steps above. Steps 2–7 run in `/workspace/paseo-ideas-host`
+on `codex/paseo-ideas-implementation`, based on `origin/main` (`f164245`).
+Parent owns this ledger and roadmap; workers own the implementation scopes.
 
 Step 1 independent review: PASS by `/root/host_contract_review`, including a
 fresh-client changed-request check and a separate real-daemon run. That run
-(`9bb747d2-78af-4f88-9c0f-55ef4f1bb384`) again observed 0→1 concurrent agents,
+(`9bb747d2-78af-4f88-9c0f-55ef4f1bb384`) observed 0→1 concurrent agents,
 1→2 after the second create with lost replies, and 2→2 after restart. It
 confirmed different daemon process ids before/after restart and clean shutdown.
-The step stays in progress until its PR is merged; steps 2–7 have not started.
+PR #306 passed all GitHub checks and merged as `f164245`.

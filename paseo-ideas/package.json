@@ -1,0 +1,23 @@
+{
+  "name": "paseo-plugin-ideas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Capture ideas and launch agents with durable server-owned drafts.",
+  "scripts": {
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json"
+  },
+  "devDependencies": {
+    "@getpaseo/client": "0.18.2",
+    "@getpaseo/plugin": "0.18.2",
+    "@getpaseo/protocol": "0.18.2",
+    "@types/node": "^22.20.5",
+    "@types/react": "~19.2.0",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.12",
+    "zod": "4.6.7"
+  }
+}
