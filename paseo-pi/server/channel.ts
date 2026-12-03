@@ -2,11 +2,19 @@
  * The provider's end of the private channel to the Pi extension it starts Pi
  * with (`pi/index.ts`; protocol in `shared/channel-protocol.ts`). One channel
  * per session: a local socket only this session's Pi is told about, and a
- * single-use token in Pi's environment. bb-personal-pi's bridge channel is the
- * model; this one keeps listening after the first connection, because a reload
- * or a session switch inside Pi starts a new copy of the extension in the same
+ * token in Pi's environment. bb-personal-pi's bridge channel is the model;
+ * this one keeps listening after the first connection, because a reload or a
+ * session switch inside Pi starts a new copy of the extension in the same
  * process, which connects again with the token the provider's `hello` handed
- * its predecessor.
+ * its predecessor, and the daemon may start a successor Pi process whose
+ * environment still holds a token an earlier connection already presented.
+ *
+ * Every connection answers its `hello` with the next token for its successor,
+ * and the channel accepts any token it has issued, except a replay of the
+ * token the connection now attached presented: the tokens only ever exist in
+ * this session's Pi environments and this channel's memory, so a token the
+ * channel once issued still says "this is one of this session's Pi processes",
+ * whether it comes from the handover or from a stale process environment.
  */
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -35,7 +43,7 @@ const HELLO_TIMEOUT_MS = 10_000;
 const MAX_SOCKET_PATH = 100;
 
 export interface PiChannelHandlers {
-  /** An extension presented the current token: it is now the channel's connection. */
+  /** An extension presented a token the channel issued: it is now the connection. */
   onHello(hello: ExtensionHello): void;
   /** Any later message on the current connection but `close`. */
   onMessage?(message: ExtensionMessage): void;
@@ -72,10 +80,16 @@ function listenAddress(base: string): { address: string; directory: string | nul
 
 const newToken = () => randomBytes(32).toString("hex");
 
+/** How many issued tokens the channel remembers; a token this old is long gone. */
+const MAX_ISSUED_TOKENS = 64;
+
 export class PiChannel {
-  /** What Pi starts with: the socket's address and the first single-use token. */
+  /** What Pi starts with: the socket's address and the first token. */
   readonly env: Record<string, string>;
-  private token: Buffer;
+  /** Every token this channel has issued, oldest first. */
+  private readonly issued = new Set<string>();
+  /** The token the connection now attached presented; a replay of it is refused. */
+  private currentToken: string | null = null;
   private readonly server: Server;
   private readonly directory: string | null;
   private readonly pending = new Set<Socket>();
@@ -89,7 +103,7 @@ export class PiChannel {
     const { address, directory } = listenAddress(options.directory ?? os.tmpdir());
     this.directory = directory;
     const token = newToken();
-    this.token = Buffer.from(token);
+    this.issued.add(token);
     this.env = { [CHANNEL_ENV]: address, [CHANNEL_TOKEN_ENV]: token };
     this.server = createServer((socket) => this.accept(socket));
     // A failed listen leaves Pi without a channel; the session itself still runs.
@@ -120,6 +134,7 @@ export class PiChannel {
     this.pending.clear();
     this.current?.destroy();
     this.current = null;
+    this.currentToken = null;
     if (this.directory !== null) rmSync(this.directory, { recursive: true, force: true });
   }
 
@@ -147,7 +162,7 @@ export class PiChannel {
       state = "done";
       // Still current: it ended without a `close` and no successor has taken over.
       if (this.current !== socket) return;
-      this.current = null;
+      this.detach(socket);
       if (!this.closed) this.handlers.onClose?.("lost");
     });
     const reader = lineReader({
@@ -164,7 +179,7 @@ export class PiChannel {
             return refuse(`it speaks protocol ${hello.version}, not ${CHANNEL_PROTOCOL_VERSION}`);
           if (!this.isToken(hello.token)) return refuse("its token is wrong or already used");
           state = "live";
-          this.attach(socket);
+          this.attach(socket, hello.token);
           this.handlers.onHello(hello);
           return;
         }
@@ -176,7 +191,7 @@ export class PiChannel {
           socket.end();
           // The extension has ended: the channel is free for its successor from this line on.
           if (this.current !== socket) return;
-          this.current = null;
+          this.detach(socket);
           this.handlers.onClose?.(message.reason, message);
           return;
         }
@@ -189,15 +204,34 @@ export class PiChannel {
     });
   }
 
+  /**
+   * Whether `candidate` is a token this channel issued, and not a replay of the one the
+   * connection now attached presented (that would let a stranger watching the socket take
+   * over a live connection with the token it already used).
+   */
   private isToken(candidate: string): boolean {
     const bytes = Buffer.from(candidate);
-    return bytes.length === this.token.length && timingSafeEqual(bytes, this.token);
+    if (this.current !== null && this.currentToken !== null) {
+      const live = Buffer.from(this.currentToken);
+      if (bytes.length === live.length && timingSafeEqual(bytes, live)) return false;
+    }
+    for (const issued of this.issued) {
+      const known = Buffer.from(issued);
+      if (bytes.length === known.length && timingSafeEqual(bytes, known)) return true;
+    }
+    return false;
   }
 
-  /** Spend the token, make `socket` the connection and hand it the next token. */
-  private attach(socket: Socket): void {
+  /** Make `socket` the connection, remember the token it presented and hand it a fresh one. */
+  private attach(socket: Socket, presented: string): void {
     const next = newToken();
-    this.token = Buffer.from(next);
+    this.issued.add(next);
+    while (this.issued.size > MAX_ISSUED_TOKENS) {
+      const oldest = this.issued.values().next().value;
+      if (oldest === undefined) break;
+      this.issued.delete(oldest);
+    }
+    this.currentToken = presented;
     this.pending.delete(socket);
     // A successor that arrives before its predecessor's close replaces it, and the
     // predecessor's end goes unreported: the channel is live again with the successor.
@@ -205,6 +239,13 @@ export class PiChannel {
     this.current = socket;
     previous?.end();
     socket.write(encodeMessage({ type: "hello", version: CHANNEL_PROTOCOL_VERSION, next }));
+  }
+
+  /** Forget the connection now attached, so its token can be presented again later. */
+  private detach(socket: Socket): void {
+    if (this.current !== socket) return;
+    this.current = null;
+    this.currentToken = null;
   }
 }
 

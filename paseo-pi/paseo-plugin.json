@@ -2,5 +2,7 @@
   "id": "personal-pi",
   "name": "Personal Pi",
   "description": "Run agents with Pi, as a provider this repository owns.",
-  "requirements": { "paseo": ">=0.18.2" }
+  "requirements": {
+    "paseo": ">=0.19.1"
+  }
 }

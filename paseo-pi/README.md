@@ -38,7 +38,7 @@ do not automatically hand off.
 A single pi-ask question uses Paseo's native question prompt, even while an
 Attention client is connected. Questionnaires and multi-select questions stay
 on the Attention screen. Pi session names currently remain separate from
-Paseo agent names: Paseo 0.18.2 does not expose rename to plugins.
+Paseo agent names: Paseo does not expose rename to plugins.
 
 ## At a glance
 
@@ -285,7 +285,7 @@ sequenceDiagram
 bundle from a string, so it has no `__dirname` or `import.meta.url`, and the
 plugin API names no plugin directory. The provider reads it where the daemon
 records it: `plugins["personal-pi"].path` in `$PASEO_HOME/config.json`
-(`~/.paseo` by default). Paseo 0.18.2 installs plugins only from directories,
+(`~/.paseo` by default). Paseo installs plugins only from directories,
 and the plugin process inherits the daemon's environment and working
 directory, so this is the directory Paseo runs the plugin from
 (`server/extension-path.ts`). When it cannot be found, the provider warns in

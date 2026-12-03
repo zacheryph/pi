@@ -42,7 +42,7 @@ import { parseArgs } from "node:util";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../..");
-export const PASEO_VERSION = "0.18.2";
+export const PASEO_VERSION = "0.19.1";
 export const MODEL = "pi-scripted/scripted-model";
 /** Paseo's own idle period, in seconds, before the harness patches it. */
 export const DEFAULT_IDLE_SECONDS = 3600;

@@ -82,6 +82,7 @@ import {
   type PiToolResult,
   type PiTrackedToolCall,
 } from "./tool-call-mapper.js";
+import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
 
 const PI_PROVIDER = "pi";
 const DEFAULT_PI_THINKING_LEVEL: PiThinkingLevel = "medium";
@@ -513,6 +514,16 @@ function toPiBuiltinMcpServers(
     piServers[name] = toPiMcpConfig(config);
   }
   return piServers;
+}
+
+/**
+ * A copy of `env` without the Personal Pi channel's address and token: the probe sessions the
+ * MCP detection starts are not the session's Pi and must never connect to its channel.
+ */
+function withoutChannelEnv(env: Record<string, string> | undefined): Record<string, string> {
+  if (!env) return {};
+  const { [CHANNEL_ENV]: _address, [CHANNEL_TOKEN_ENV]: _token, ...rest } = env;
+  return rest;
 }
 
 function resolvePiAgentDir(env: Record<string, string> | undefined): string {
@@ -2850,8 +2861,11 @@ export class PiRpcAgentClient {
     if (!servers || Object.keys(servers).length === 0) {
       return null;
     }
-    const { env } = probe;
-    const mcpSupport = await this.detectMcpSupport(probe, runtime);
+    // The probe is a throwaway Pi that lists the loaded extensions' commands. It must not take
+    // the Personal Pi channel: its environment holds the session's channel address and token,
+    // and the probe's session would present the token and leave the session's own Pi refused.
+    const env = withoutChannelEnv(probe.env);
+    const mcpSupport = await this.detectMcpSupport({ ...probe, env }, runtime);
     if (mcpSupport === "builtin") {
       return { kind: "builtin", servers: toPiBuiltinMcpServers(servers) };
     }
