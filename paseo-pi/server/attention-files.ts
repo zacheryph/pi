@@ -14,7 +14,8 @@
  * arrived with an `error` keeps the copy saved before it, if any.
  *
  * The provider saves on every change its sessions' channels report and flushes on close; the
- * file goes when the agent owes nothing. Each write replaces the file whole (a temporary file,
+ * file goes when the agent owes nothing, or once it is deleted or archived (`remove`, from the RPC
+ * in `attention.ts`). Each write replaces the file whole (a temporary file,
  * then a rename) and is held to `MAX_ATTENTION_FILE_BYTES`: past it, items lose their `detail`,
  * then the longest view loses items from its end (its `total` still counts them).
  */
@@ -61,6 +62,8 @@ export interface AttentionFiles {
    * written when they changed, and the file is removed when they owe nothing.
    */
   save(agentId: string, sessionId: string, views: readonly ChannelView[]): void;
+  /** Forget the agent's saved attention and delete its file: the agent is gone or archived. */
+  remove(agentId: string): void;
   /** Wait for the agent's writes, or every agent's, to reach the disk. */
   flush(agentId?: string): Promise<void>;
   /** Hear which agent's saved attention changed. Returns the unsubscribe. */
@@ -100,14 +103,28 @@ export function bounded(record: SavedAttention, limit = MAX_ATTENTION_FILE_BYTES
     return { ...view, model: { ...model, items } };
   });
   const trimmed = { ...record, views };
-  while (bytes(trimmed) > limit) {
-    let longest: JsonValue[] | undefined;
-    for (const view of views) {
-      const items = (view.model as JsonObject).items as JsonValue[];
-      if (items.length && (!longest || bytes(items) > bytes(longest))) longest = items;
-    }
+  // Each item is measured once; the sizes then move by arithmetic, so trimming is linear in the
+  // items, not quadratic. An array of n items is `[` + items + (n - 1) commas + `]`.
+  let size = bytes(trimmed);
+  if (size <= limit) return trimmed;
+  const lists = views.map((view) => {
+    const items = (view.model as JsonObject).items as JsonValue[];
+    const sizes = items.map(bytes);
+    return {
+      items,
+      sizes,
+      total: 2 + sizes.reduce((sum, each) => sum + each, 0) + items.length - 1,
+    };
+  });
+  while (size > limit) {
+    let longest: (typeof lists)[number] | undefined;
+    for (const list of lists)
+      if (list.items.length && (!longest || list.total > longest.total)) longest = list;
     if (!longest) break;
-    longest.pop();
+    longest.items.pop();
+    const dropped = (longest.sizes.pop() ?? 0) + (longest.items.length ? 1 : 0);
+    longest.total -= dropped;
+    size -= dropped;
   }
   return trimmed;
 }
@@ -211,6 +228,16 @@ export function createAttentionFiles(
     });
   };
 
+  const announce = (agentId: string) => {
+    for (const listener of [...listeners]) {
+      try {
+        listener(agentId);
+      } catch {
+        // One listener's failure never stops the others.
+      }
+    }
+  };
+
   return {
     get: (agentId) => loaded().get(agentId),
     list: () => [...loaded().values()].sort((a, b) => (a.agentId < b.agentId ? -1 : 1)),
@@ -246,13 +273,12 @@ export function createAttentionFiles(
         });
       }
       persist(agentId);
-      for (const listener of [...listeners]) {
-        try {
-          listener(agentId);
-        } catch {
-          // One listener's failure never stops the others.
-        }
-      }
+      announce(agentId);
+    },
+    remove(agentId) {
+      if (!loaded().delete(agentId)) return;
+      persist(agentId);
+      announce(agentId);
     },
     async flush(agentId) {
       if (agentId !== undefined) await writes.get(agentId);

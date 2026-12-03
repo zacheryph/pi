@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Logger } from "./logger.js";
-import { createStopGate, FIRST_VIEWS_TIMEOUT_MS } from "./stop-gate.js";
+import { createStopGate, FIRST_VIEWS_TIMEOUT_MS, SAVED_HOLD_MS } from "./stop-gate.js";
 
 const none = { blocking: 0, owed: 0 };
 
@@ -75,5 +75,34 @@ describe("the stop gate", () => {
     expect(gate.hold("s1", { blocking: 0, owed: 1 })).toBeNull();
     gate.open("s1", true);
     expect(gate.hold("s1", none)).toBe("first-views");
+  });
+  it("holds from saved attention only for a while after the last connection ended", () => {
+    let now = 0;
+    const { logger, lines } = recording();
+    const gate = createStopGate({ now: () => now, logger });
+    const owed = { blocking: 0, owed: 1 };
+    gate.open("s1", true);
+    gate.views("s1");
+    // Connected, what it owes holds it however long that takes.
+    now = 10 * SAVED_HOLD_MS;
+    expect(gate.hold("s1", owed, "live")).toBe("owed");
+    // Its connection ended (a reload in Pi): the saved file holds it, for a while.
+    gate.disconnected("s1");
+    now += SAVED_HOLD_MS - 1;
+    expect(gate.hold("s1", owed, "saved")).toBe("owed");
+    now += 1;
+    expect(gate.hold("s1", owed, "saved")).toBeNull();
+    expect(gate.hold("s1", owed, "saved")).toBeNull();
+    // A new connection, and later its end, start the hold again.
+    gate.views("s1");
+    expect(gate.hold("s1", owed, "live")).toBe("owed");
+    gate.disconnected("s1");
+    expect(gate.hold("s1", owed, "saved")).toBe("owed");
+    expect(lines.filter(([level]) => level === "warn")).toEqual([
+      [
+        "warn",
+        "Personal Pi heard nothing from the session's Pi in time: its saved attention no longer holds it",
+      ],
+    ]);
   });
 });

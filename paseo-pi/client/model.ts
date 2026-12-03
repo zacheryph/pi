@@ -4,7 +4,8 @@
  * Plain functions with no React, so tests run them directly; `panel.tsx` draws the result.
  *
  * The model types below are the parts of pi-surface's `model.ts` this panel reads, repeated so
- * the client bundle needs nothing from that package. Each producer's models come over the
+ * the client bundle needs nothing from that package; `model.test.ts` checks at compile time
+ * that pi-surface's own types still fit them. Each producer's models come over the
  * channel as untrusted JSON, so every reader here checks shapes and skips what it does not know.
  */
 
@@ -24,10 +25,19 @@ export type PanelViewsEvent =
   | { type: "closed"; sessionId: string };
 
 export type Tone = "default" | "accent" | "muted" | "dim" | "success" | "warning" | "error";
-export type Span = string | { text: string; tone?: Tone; bold?: boolean; icon?: string };
+export type StateIcon =
+  | "pending"
+  | "active"
+  | "done"
+  | "blocked"
+  | "queued"
+  | "waiting"
+  | "failed"
+  | "stopped";
+export type Span = string | { text: string; tone?: Tone; bold?: boolean; icon?: StateIcon };
 export type Line = Span | readonly Span[];
 /** `live`: the badge shows state that lasts only while Pi runs (a running subagent). */
-export type Badge = { text: string; tone?: Tone; live?: unknown };
+export type Badge = { text: string; tone?: Tone; live?: true | { text: string; tone?: Tone } };
 export type Title = string | { label: string; icon?: string; detail?: string };
 export type Block =
   | { heading: string }

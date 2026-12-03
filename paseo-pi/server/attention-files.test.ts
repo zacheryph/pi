@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChannelView } from "../shared/channel-protocol.js";
 import {
@@ -138,6 +138,21 @@ describe("the attention files", () => {
     expect(createAttentionFiles({ directory: path.join(dir, "none") }).list()).toEqual([]);
   });
 
+  it("go when the agent is removed, and say so", async () => {
+    const dir = await directory();
+    const files = createAttentionFiles({ directory: dir });
+    const changed: string[] = [];
+    files.watch((agentId) => changed.push(agentId));
+    files.save("agent-1", "s1", [attention("todo.attention", [item("limit")])]);
+    await files.flush();
+    files.remove("agent-1");
+    files.remove("agent-2");
+    await files.flush();
+    expect(files.get("agent-1")).toBeUndefined();
+    expect(readdirSync(dir)).toEqual([]);
+    expect(changed).toEqual(["agent-1", "agent-1"]);
+  });
+
   it("write whole files only, and never for an id that is not a file name", async () => {
     const dir = await directory();
     const files = createAttentionFiles({ directory: dir });
@@ -175,5 +190,56 @@ describe("the attention files", () => {
     // The record it came from is untouched.
     expect((record.views[0]?.model as { items: unknown[] }).items).toHaveLength(50);
     expect(MAX_ATTENTION_FILE_BYTES).toBe(512 * 1024);
+  });
+
+  it("trim in linear time, keeping exactly as many items as fit", () => {
+    // The old trim re-measured every list per dropped item: 890 KB took seconds.
+    const reason = "r".repeat(3_000);
+    const make = (lists: number, length: number, base: number) =>
+      Array.from({ length: lists }, (_, v) =>
+        attention(
+          `v${v}.attention`,
+          Array.from({ length }, (_, i) =>
+            item(`t${i}`, { reason: reason.slice(0, base + v * 37 + ((i * 7) % 50)) }),
+          ),
+        ),
+      );
+    const record = (views: ChannelView[]): SavedAttention => ({
+      version: 1,
+      agentId: "a",
+      sessionId: "s",
+      savedAt: 1,
+      views,
+    });
+    const large = record(make(4, 150, 1_400));
+    expect(Buffer.byteLength(JSON.stringify(large))).toBeGreaterThan(880_000);
+    // Counted in serializations, not time: each item once, plus the record twice. The old trim
+    // serialized every list again for each item it dropped.
+    const stringify = vi.spyOn(JSON, "stringify");
+    const trimmed = bounded(large);
+    const calls = stringify.mock.calls.length;
+    stringify.mockRestore();
+    expect(calls).toBeLessThanOrEqual(4 * 150 + 2);
+    expect(Buffer.byteLength(JSON.stringify(trimmed))).toBeLessThanOrEqual(
+      MAX_ATTENTION_FILE_BYTES,
+    );
+
+    // The same items as measuring the whole record after every drop, as the old trim did.
+    const naive = (from: SavedAttention, limit: number) => {
+      const copy = structuredClone(from);
+      const lists = copy.views.map((view) => (view.model as { items: unknown[] }).items);
+      const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+      while (size(copy) > limit) {
+        let longest: unknown[] | undefined;
+        for (const list of lists)
+          if (list.length && (!longest || size(list) > size(longest))) longest = list;
+        if (!longest) break;
+        longest.pop();
+      }
+      return copy;
+    };
+    const small = record(make(3, 40, 200));
+    for (const limit of [4_000, 9_999, 20_000, 30_000])
+      expect(bounded(small, limit)).toEqual(naive(small, limit));
   });
 });

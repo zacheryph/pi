@@ -4,19 +4,15 @@
  * and items, and each item opens in place into its detail. `model.ts` decides what each view
  * reads as; this file only draws it, with Paseo's theme.
  */
-import {
-  type PluginAgentPanelProps,
-  useAgent,
-  useSubscription,
-  useTabState,
-} from "@getpaseo/plugin/client";
+import { type PluginAgentPanelProps, useAgent, useTabState } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 
-import { viewsWatch } from "../shared/views-rpc.js";
 import { PERSONAL_PI } from "./agents.js";
+import type { LiveSubscription } from "./live.js";
+import { useLive } from "./live-hook.js";
 import {
   applyViewsEvent,
   detailArgs,
@@ -46,6 +42,7 @@ import {
   type ExplorerModel,
   type Line,
   type PanelView,
+  type PanelViewsEvent,
   type ViewRow,
 } from "./model.js";
 import { createStopControl } from "./stop.js";
@@ -62,11 +59,17 @@ export type LoadDetail = (input: {
 
 /** Runs an action in the agent's Pi, as `actions.run` does; the panel's Stop runs `subagent.stop`. */
 export type RunAction = LoadDetail;
+/** Subscribes to `views.watch` for one agent, as `client.subscribe` does. */
+export type SubscribeViews = (
+  agentId: string,
+  onEvent: (event: PanelViewsEvent) => void,
+  onClosed: (error?: Error) => void,
+) => LiveSubscription;
 
 type Theme = PluginAgentPanelProps["theme"];
 type Colors = Theme["colors"];
 
-interface Look {
+export interface Look {
   colors: Colors;
   /** The inset from the panel's edges: 16 on phones, as Paseo's chat has, and 24 on desktop, as Paseo's plugin guide has. */
   inset: number;
@@ -80,10 +83,14 @@ const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "mon
 const tabStateSchema = z.object({ view: z.string().nullable() });
 
 /**
- * The panel `addAgentPanel` registers. `loadDetail`, when given, opens details that load on
- * request; `runAction`, when given, offers Stop on a running subagent.
+ * The panel `addAgentPanel` registers. It watches the agent's views through `subscribeViews`;
+ * `loadDetail` opens details on request and `runAction` offers Stop on a running subagent.
  */
-export function createPiPanel(options: { loadDetail?: LoadDetail; runAction?: RunAction } = {}) {
+export function createPiPanel(options: {
+  subscribeViews: SubscribeViews;
+  loadDetail?: LoadDetail;
+  runAction?: RunAction;
+}) {
   return function PiPanel(props: PluginAgentPanelProps) {
     const agentId = props.params.agentId;
     const provider = useAgent(agentId, (agent) => agent.provider);
@@ -100,6 +107,7 @@ export function createPiPanel(options: { loadDetail?: LoadDetail; runAction?: Ru
       <LivePanel
         {...props}
         look={look}
+        subscribeViews={options.subscribeViews}
         loadDetail={options.loadDetail}
         runAction={options.runAction}
       />
@@ -110,25 +118,27 @@ export function createPiPanel(options: { loadDetail?: LoadDetail; runAction?: Ru
 function LivePanel(
   props: PluginAgentPanelProps & {
     look: Look;
+    subscribeViews: SubscribeViews;
     loadDetail: LoadDetail | undefined;
     runAction: RunAction | undefined;
   },
 ) {
   const { look } = props;
   const agentId = props.params.agentId;
-  const [views, setViews] = useState<AgentViews>(NO_VIEWS);
-  const input = useMemo(() => ({ agentId }), [agentId]);
-  const subscription = useSubscription(viewsWatch, input, (event) =>
-    setViews((state) => applyViewsEvent(state, event)),
+  // Built again from nothing for another agent, and after Paseo closed the subscription.
+  const subscription = useLive<PanelViewsEvent, AgentViews>(
+    (onEvent, onClosed) => props.subscribeViews(agentId, onEvent, onClosed),
+    agentId,
+    NO_VIEWS,
+    applyViewsEvent,
   );
+  const views = subscription.state;
   const [tab, setTab] = useTabState(props.tab, tabStateSchema, { view: null });
   const open = tab.view === null ? undefined : views.views.find((view) => view.id === tab.view);
   const back = () => setTab({ view: null });
 
   let body: ReactNode;
-  if (subscription.status === "error")
-    body = <Message look={look} tone="error" text={subscription.error.message} />;
-  else if (open) body = <ViewPage {...props} view={open} onBack={back} />;
+  if (open) body = <ViewPage {...props} view={open} onBack={back} />;
   else
     body = (
       <ViewList
@@ -148,6 +158,12 @@ function LivePanel(
       >
         {/* No wider than Paseo's chat column, and centred like it. */}
         <View style={{ width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", gap: 16 }}>
+          {subscription.status === "stale" ? (
+            <Message
+              look={look}
+              text={`Lost the connection to Personal Pi${subscription.error ? ` (${subscription.error.message})` : ""}; reconnecting…`}
+            />
+          ) : null}
           {body}
         </View>
       </ScrollView>
@@ -561,7 +577,7 @@ function LoadedDetail(props: {
 // Detail blocks and text
 // ---------------------------------------------------------------------------------------------
 
-function Blocks({ look, blocks }: { look: Look; blocks: readonly Block[] }) {
+export function Blocks({ look, blocks }: { look: Look; blocks: readonly Block[] }) {
   if (!blocks.length)
     return <Text style={{ color: look.colors.foregroundMuted, fontSize: 13 }}>No details.</Text>;
   return (
@@ -627,7 +643,7 @@ function BlockView({ look, block }: { look: Look; block: Block }) {
   return <Text style={{ color: toneColor(block.tone, colors), fontSize: 13 }}>{block.text}</Text>;
 }
 
-function LineText(props: { look: Look; line: Line; size: number; muted?: boolean }) {
+export function LineText(props: { look: Look; line: Line; size: number; muted?: boolean }) {
   const { colors } = props.look;
   return (
     <Text
@@ -698,7 +714,7 @@ function SectionLabel({ look, text }: { look: Look; text: string }) {
   );
 }
 
-function Message(props: { look: Look; text: string; tone?: "error" }) {
+export function Message(props: { look: Look; text: string; tone?: "error" }) {
   return (
     <Text
       style={{
