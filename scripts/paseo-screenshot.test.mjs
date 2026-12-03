@@ -89,6 +89,8 @@ void test("the daemon config turns plugins and the web UI on and keeps installed
   assert.deepEqual(config.agents.providers.pi.command, ["/pi-scripted"]);
   assert.deepEqual(config.agents.providers["personal-pi"].command, ["/pi-scripted"]);
   assert.equal(config.agents.providers.claude.enabled, false);
+  assert.equal(config.agents.providers.antigravity.enabled, false);
+  assert.equal(config.agents.providers.muse.enabled, false);
   assert.deepEqual(config.plugins, plugins);
 });
 

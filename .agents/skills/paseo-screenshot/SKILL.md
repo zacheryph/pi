@@ -19,8 +19,8 @@ Nothing touches your own setup:
   `$TMPDIR/pi-paseo-harness`, or `--work <dir>` / `PI_PASEO_HARNESS`. `~/.paseo`,
   `~/.pi` and their sessions are never read. The daemon listens on loopback,
   port 38770 by default (`--port`), so it can run beside a Paseo on 6767.
-- The relay is off, and Paseo's other built-in providers (Claude, Codex,
-  Copilot, OpenCode, Oh My Pi) are disabled, so the daemon never probes your
+- The relay is off, and Paseo's other default providers (Claude, Codex,
+  Copilot, OpenCode, Oh My Pi, Antigravity, Muse Code) are disabled, so the daemon never probes your
   own CLIs or accounts.
 - Pi runs under `env -i` with only `PATH`, `HOME`, locale and Paseo's own
   variables (`PASEO_*`, `PI_PASEO_*`): no API key reaches it, and the scenario
@@ -141,3 +141,28 @@ node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs down --clean   # 
 A plugin reload kills every session on the plugin's providers; their agents
 show as closed until someone opens them. `paseo logs <id>` shows what an agent
 did, and `paseo inspect <id>` its state.
+
+## Prove the Ideas launch contract
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/ideas-contract.mjs \
+  --work /tmp/pi-paseo-ideas-contract --port 38771 \
+  --out /tmp/ideas-contract.json
+```
+
+Uses the same isolated no-key daemon and a short scripted Pi reply. It verifies
+caller-selected agent identity, exact workspace placement, metadata, two-client
+concurrent creation, a changed-request rejection, a lost-response retry, and a
+retry after a graceful daemon restart. The lost-response client discards actual
+daemon messages while a second client confirms completion. The JSON evidence
+includes agent counts before and after each case and the host's provider/model
+controls. Known-id lookup verifies archive and deletion; the probe never uses a
+bounded recent list as proof of absence.
+
+It also stages and atomically replaces a versioned launch request under the
+throwaway `$PASEO_HOME/plugin-data/ideas/contract-probe/`, demonstrates that a
+writer exiting before rename leaves the canonical record intact, and reloads
+the request after restart. This demonstrates the storage convention; it is
+not the product repository or a power-loss durability test. The probe requires
+the host's `creationLifecycle` and `entityMetadata` capabilities and stops its
+daemon on exit. Keep its work directory separate from any interactive harness.
