@@ -478,10 +478,8 @@ can happen to a session; `code` says what went wrong:
 
 ### The Pi panel
 
-![The Pi panel beside a Personal Pi agent, on its Subagents explorer with one subagent opened](../docs/images/paseo/pi-panel.png)
-
-An agent panel (`addAgentPanel`, id `pi`) that browses one agent's explorer and
-detail views:
+An agent panel in Paseo's Explorer sidebar (`addAgentPanel`, id `pi`) that
+browses one agent's explorer and detail views:
 
 - **The first page** lists the session's explorers (todos, subagents, stash,
   pull requests and worktrees first, any other by title), then its detail
@@ -510,8 +508,8 @@ detail views:
   the item's `{ id }` through `actions.run` and reads "Stopping…" until the
   explorer shows the subagent stopped. A failure shows under the row, worded
   as for details on request; a subagent that had already finished says so.
-- **Where it opens:** Paseo lists agent panels in no menu, so the client puts a
-  **Pi** pill above the composer of every Personal Pi agent (it follows the
+- **Where it opens:** In the Explorer sidebar, from the **Pi** pill above the
+  composer of every Personal Pi agent (it follows the
   host's agents with `paseo.agents.list` and `subscribe`, `client/agents.ts`),
   and the Command Center has **Open the Pi panel** for the focused agent. On
   another provider's agent neither opens it, and the panel itself says it

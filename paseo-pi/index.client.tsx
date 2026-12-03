@@ -78,6 +78,7 @@ export default function contribute(client: PluginClientContext) {
     id: PANEL,
     title: "Pi",
     icon: "PanelsTopLeft",
+    locations: ["explorer"],
     // Loaded details and subagent Stop run in Pi through the provider.
     Component: createPiPanel({
       subscribeViews: (agentId, onEvent, onClosed) =>
@@ -112,7 +113,11 @@ export default function contribute(client: PluginClientContext) {
         behavior: {
           kind: "action",
           onPress: () =>
-            client.openPanel(PANEL, { workspaceId: agent.workspaceId, agentId: agent.id }),
+            client.openPanel(PANEL, {
+              workspaceId: agent.workspaceId,
+              agentId: agent.id,
+              location: "explorer",
+            }),
         },
       },
     });
@@ -163,7 +168,7 @@ export default function contribute(client: PluginClientContext) {
     keywords: ["pi", "views", "todos", "stash", "subagents"],
     context: "agent",
     onSelect({ agent, openPanel }) {
-      if (agent.provider === PERSONAL_PI) openPanel(PANEL);
+      if (agent.provider === PERSONAL_PI) openPanel(PANEL, { location: "explorer" });
     },
   });
   const removeAttentionCommand = client.addCommandCenterItem({
