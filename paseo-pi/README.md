@@ -112,9 +112,11 @@ plugin API leaves:
   commands (`/paseo_tree`, `/paseo_capture_entries`), which the built-in Pi
   lists.
 
-Not there yet (the next steps of the
-[roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): rewinding and importing
-Pi sessions.
+Paseo lists Pi's saved sessions (`~/.pi/agent/sessions`) under Personal Pi for
+import, and reopens one with the same persistence a Personal Pi agent saves.
+
+Not there yet (the next step of the
+[roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): rewinding Pi sessions.
 
 ## How it works
 
@@ -153,8 +155,8 @@ still needs is copied in, each file naming where it came from
 (`message-content-stream.ts`, `jsonl-frame-decoder.ts`, `turn-metrics.ts`, …);
 the process launch goes through the plugin SDK's `spawnProcess`. Its
 installation, update and diagnostics code is gone: the daemon and the plugin
-API do those. Listing and importing Pi sessions wait in `session-descriptor.ts`
-for a later step.
+API do those. `session-descriptor.ts` lists Pi's saved sessions for Paseo's
+import.
 
 ### Persistence
 

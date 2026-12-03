@@ -17,6 +17,7 @@ import {
   type ProviderPersistence,
   type ProviderRegistration,
   type ProviderSessionConfig,
+  type ProviderSessionSummary,
 } from "@getpaseo/plugin/server/provider";
 import {
   PI_HANDLED_BUILTIN_SLASH_COMMANDS,
@@ -31,6 +32,7 @@ import type {
   AgentSessionConfig,
   AgentStreamEvent,
 } from "./agent-types.js";
+import { listPiImportableSessions } from "./session-descriptor.js";
 import { toDiagnosticErrorMessage } from "./diagnostics.js";
 import { providerCommands, watchSessionDisplays } from "./displays.js";
 import { SessionEventMapper, toJson, toProviderModel } from "./events.js";
@@ -58,6 +60,7 @@ export const SUPPORTED_CAPABILITIES = [
   "permission",
   "session.can_stop_runtime",
   "session.configure",
+  "session.list",
   "session.metrics",
   "session.persistence",
   "session.subsession",
@@ -80,6 +83,8 @@ interface PiPersistenceData {
 
 export interface PersonalPiProviderOptions {
   logger?: Logger;
+  /** Where Pi keeps its saved sessions, for the session list. Default: Pi's own directory. */
+  sessionDir?: string;
   /** Starts Pi; tests pass a fake. The default runs the launch Paseo resolved. */
   runtime?: PiRuntime;
   /**
@@ -137,6 +142,7 @@ export function createPersonalPiProvider(
         actions,
         attention,
         stopGate: options.stopGate ?? createStopGate({ logger }),
+        sessionDir: options.sessionDir,
         extensionPath:
           options.extensionPath === undefined ? findExtension(logger) : options.extensionPath,
         subagentListWaitMs: options.subagentListWaitMs ?? 3000,
@@ -170,9 +176,11 @@ function createConnection(input: {
   attention: AttentionFiles;
   stopGate: StopGate;
   extensionPath: string | null;
+  sessionDir: string | undefined;
   subagentListWaitMs: number;
 }): ProviderConnection {
-  const { capabilities, logger, extensionPath, views, actions, attention, stopGate } = input;
+  const { capabilities, logger, extensionPath, sessionDir, views, actions, attention, stopGate } =
+    input;
   // Paseo's agent id for each session, when it gave one.
   const agentOf = new Map<string, string>();
   const launchArgv = (launch: ProviderLaunch): [string, ...string[]] => {
@@ -581,6 +589,43 @@ function createConnection(input: {
     return open;
   }
 
+  /** Pi's saved sessions, newest first, as Paseo lists them to import. */
+  async function listSessions(
+    request: Extract<ProviderInput, { type: "sessions" }>,
+  ): Promise<ProviderSessionSummary[]> {
+    const query = request.query?.trim().toLowerCase();
+    const found = await listPiImportableSessions({
+      ...(request.cwd ? { cwd: request.cwd } : {}),
+      ...(sessionDir ? { sessionDir } : {}),
+      // A query filters after the listing, so it reads every candidate.
+      limit: query ? Number.MAX_SAFE_INTEGER : (request.limit ?? 20),
+    });
+    return found
+      .filter((session) =>
+        query
+          ? [session.title, session.firstPromptPreview, session.lastPromptPreview, session.cwd]
+              .join("\n")
+              .toLowerCase()
+              .includes(query)
+          : true,
+      )
+      .slice(0, request.limit ?? 20)
+      .map((session) => ({
+        persistence: {
+          version: PERSISTENCE_VERSION,
+          data: toJson({
+            sessionId: session.sessionId,
+            sessionFile: session.providerHandleId,
+            cwd: session.cwd,
+          } satisfies PiPersistenceData),
+        },
+        cwd: session.cwd,
+        ...(session.title ? { title: session.title } : {}),
+        ...(session.lastPromptPreview ? { description: session.lastPromptPreview } : {}),
+        updatedAt: session.lastActivityAt.toISOString(),
+      }));
+  }
+
   async function dispatch(request: ProviderInput): Promise<void> {
     switch (request.type) {
       case "catalog":
@@ -594,6 +639,13 @@ function createConnection(input: {
                 : { scope: "global", force: false },
             ),
           ),
+        });
+        return;
+      case "sessions":
+        emit({
+          type: "sessions",
+          requestId: request.requestId,
+          sessions: await listSessions(request),
         });
         return;
       case "session.open":

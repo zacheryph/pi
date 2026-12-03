@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { setImmediate as nextTick } from "node:timers/promises";
 import {
   PROVIDER_CAPABILITIES,
@@ -36,8 +39,8 @@ function settle(attempt: number) {
 }
 
 /** A connection to the provider over a fake Pi, and every event it sent. */
-async function connect(pi = new FakePi()) {
-  const provider = createPersonalPiProvider({ runtime: pi, logger: silentLogger });
+async function connect(pi = new FakePi(), options: { sessionDir?: string } = {}) {
+  const provider = createPersonalPiProvider({ runtime: pi, logger: silentLogger, ...options });
   const connection = await provider.connect({
     versions: [1],
     capabilities: PROVIDER_CAPABILITIES,
@@ -107,6 +110,53 @@ describe("connecting", () => {
     expect(provider.id).toBe(PROVIDER_ID);
     expect(provider.label).toBe("Personal Pi");
     expect([...connection.capabilities].sort()).toEqual([...SUPPORTED_CAPABILITIES].sort());
+  });
+
+  test("lists Pi's saved sessions for import, with the persistence that reopens them", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "personal-pi-sessions-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const file = path.join(root, "project", "one.jsonl");
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(
+      file,
+      [
+        {
+          type: "session",
+          version: 3,
+          id: "pi-1",
+          timestamp: "2026-06-09T00:00:00.000Z",
+          cwd: CWD,
+        },
+        {
+          type: "message",
+          id: "m1",
+          timestamp: "2026-06-09T00:00:02.000Z",
+          message: { role: "user", content: [{ type: "text", text: "fix the tofu plan" }] },
+        },
+      ]
+        .map((entry) => JSON.stringify(entry))
+        .join("\n") + "\n",
+    );
+    const { connection, until, ofType } = await connect(new FakePi(), { sessionDir: root });
+    expect([...connection.capabilities]).toContain("session.list");
+    await connection.send({ type: "sessions", requestId: "list-1" });
+    const { sessions } = await until(ofType("sessions"));
+    expect(sessions).toEqual([
+      expect.objectContaining({
+        cwd: CWD,
+        title: "fix the tofu plan",
+        persistence: {
+          version: 1,
+          data: { sessionId: "pi-1", sessionFile: file, cwd: CWD },
+        },
+      }),
+    ]);
+
+    await connection.send({ type: "sessions", requestId: "list-2", query: "no such text" });
+    const empty = await until(
+      ofType("sessions", (event) => "requestId" in event && event.requestId === "list-2"),
+    );
+    expect(empty.sessions).toEqual([]);
   });
 
   test("runs Pi with the launch Paseo resolved and the session's env on top", async () => {

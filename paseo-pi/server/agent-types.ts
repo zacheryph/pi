@@ -287,6 +287,8 @@ export interface ListImportableSessionsOptions {
 
 export interface ImportableProviderSession {
   providerHandleId: string;
+  /** Pi's own id for the session, from its file header. */
+  sessionId: string;
   cwd: string;
   title: string | null;
   firstPromptPreview: string | null;
