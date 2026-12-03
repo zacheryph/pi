@@ -1,0 +1,143 @@
+---
+name: paseo-screenshot
+description: Run a private Paseo daemon (a pinned @getpaseo/cli from npm) whose Pi plays a scripted fake model with this repository's bundle, install a plugin directory such as paseo-pi/, create agents from scenarios and screenshot or measure Paseo's web UI in headless Chromium. Plugins and the web UI are switched on, and Paseo's hard-coded 60-minute idle period is patched in the installed copy (`--idle-seconds 90` to test idle stops and vetoes quickly). One command (`paseo-harness.mjs run`) starts the daemon, runs a scenario on Paseo's built-in Pi and writes a PNG of the agent. Use when asked for a screenshot of Paseo with Pi, to check a Paseo plugin or provider change end to end, to verify a step of the Personal Pi for Paseo roadmap, or to try the bundle in Paseo with no API key.
+---
+
+# Screenshot and check Pi in Paseo
+
+The screenshots are of real Paseo (`@getpaseo/cli` from npm, pinned to 0.18.2,
+the version `docs/paseo/evaluation.md` was checked against), using the web UI
+that ships inside `@getpaseo/server`, and of real Pi sessions running this
+bundle. Only the model is fake: Paseo starts Pi through a wrapper that adds a
+scenario from `packages/pi-scripted-model` (see the tui-screenshot skill for
+writing one).
+
+Nothing touches your own setup:
+
+- One work directory holds the Paseo install, the daemon's home
+  (`PASEO_HOME`), a throwaway Pi agent directory and a demo Git repository:
+  `$TMPDIR/pi-paseo-harness`, or `--work <dir>` / `PI_PASEO_HARNESS`. `~/.paseo`,
+  `~/.pi` and their sessions are never read. The daemon listens on loopback,
+  port 38770 by default (`--port`), so it can run beside a Paseo on 6767.
+- The relay is off, and Paseo's other built-in providers (Claude, Codex,
+  Copilot, OpenCode, Oh My Pi) are disabled, so the daemon never probes your
+  own CLIs or accounts.
+- Pi runs under `env -i` with only `PATH`, `HOME`, locale and Paseo's own
+  variables (`PASEO_*`, `PI_PASEO_*`): no API key reaches it, and the scenario
+  registers its model only because the wrapper sets `PI_SCRIPTED_MODEL=1`.
+- Paseo's own code is patched only in the work directory's install, and only
+  its idle period.
+
+Requirements: `npm install` at the root (Pi), Node 22 or later (Paseo 0.18.2
+runs on 22), and Playwright with Chromium (`require("playwright")` must
+resolve from the repository, the skill or the global npm root; Claude Code
+cloud containers have it). `up` installs Paseo into the work directory on
+first use.
+
+## One command
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs run \
+  --prompt "Move retries into the queue worker" --title "Retry queue worker" \
+  --out /path/to/agent.png
+```
+
+Starts the daemon if it is not running (as `up` below), creates an agent on
+Paseo's built-in Pi from the scenario (default `scenarios/session.ts`: seven
+tasks, two running subagents, a stash entry), waits for its turn to end and
+screenshots its page. Options after `--` go to `paseo-shot.mjs`
+(`-- --expand --target chat`). Open the PNG with Read before handing it over.
+
+## 1. Start Paseo
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs up \
+  [--plugin paseo-pi] [--idle-seconds 90]
+```
+
+Installs `@getpaseo/cli` into `<work>/paseo` (once), patches the idle period,
+writes the Pi wrapper and `<work>/paseo-home/config.json` (`pluginsEnabled`,
+`features.webUi`, `agents.providers.pi.command`), starts the daemon detached
+and waits for the scripted model in `paseo provider models pi`. Running `up`
+again on a live harness does nothing, unless the idle period or the config
+changed: then it restarts the daemon.
+
+- `--plugin <dir>` (repeatable) installs a plugin directory with
+  `paseo plugin install`. Installed plugins stay in the config; `up` with the
+  same directory reloads it instead. The daemon compiles the plugin itself, so
+  a plugin needs no build step.
+- `--idle-seconds <n>` sets the idle period (Paseo's default is 3600; it is
+  remembered for later `up`s). The daemon sweeps once a minute, so a runtime
+  idle for `n` seconds closes on the next sweep, about `n + 60` s at most. A
+  provider's `session.can_stop_runtime` veto restarts the idle clock.
+
+The daemon's log is `<work>/paseo-home/daemon.log`; a plugin's own output is
+`paseo-harness.mjs paseo plugin logs <id>`.
+
+## 2. Make an agent
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs agent \
+  --prompt "Plan the dead-letter queue" --scenario .agents/skills/paseo-screenshot/scenarios/waiting.ts
+```
+
+Runs `paseo run --provider pi --model pi-scripted/scripted-model` in the demo
+repository, waits for the turn to end and prints the agent id. `--scenario`
+stays selected for later agents; `--title` names the agent. Later agents join
+the first agent's workspace. `--provider personal-pi` (also on `run`) creates the
+agent on this repository's Personal Pi plugin instead; install it first with
+`up --plugin paseo-pi`. `scenarios/waiting.ts` leaves a task waiting on
+you, for idle-veto work.
+
+The harness's Pi wrapper is `<work>/pi-scripted` (also `piWrapper` in
+`<work>/state.json`). Paseo's built-in Pi runs it through
+`agents.providers.pi.command`; a provider plugin under test can run the same
+file to get the bundle on the scripted model: the harness sets the same
+command for `personal-pi` (`agents.providers.personal-pi.command`).
+
+## 3. Screenshot or measure
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/paseo-shot.mjs --agent <id> \
+  --expand --target chat --target composer --out /path/to/chat.png
+```
+
+| Option                | Default  | Effect                                                                           |
+| --------------------- | -------- | -------------------------------------------------------------------------------- |
+| `--agent <id>`        |          | Open the agent (`/h/<server>/agent/<id>`) and wait for its tab and composer      |
+| `--path <path>`       |          | Open another page, e.g. a plugin page, `/h/<server>/plugin/<plugin>/<kind>/<id>` |
+| `--target <name>`     | page     | Crop to `pane`, `chat`, `composer`, `toolbar` or `sidebar`                       |
+| `--selector <css>`    |          | Crop to these elements too; the crop is the union of every match                 |
+| `--expand`            |          | Open each collapsed "Used N other tools" group                                   |
+| `--click <css>`       |          | Click, in order, after expanding (the context meter, the subagents chip)         |
+| `--wait-for <css>`    |          | Wait for an element before expanding and clicking                                |
+| `--measure`           |          | Print the URL and the CSS-pixel box of every matched target and selector         |
+| `--theme`             | dark     | `dark` or `light`                                                                |
+| `--width`, `--height` | 1280×900 | Viewport. Try 390 wide for the phone layout                                      |
+| `--scale`             | 2        | Device pixels per CSS pixel                                                      |
+| `--pad`               | 8        | CSS pixels around the crop                                                       |
+| `--server <url>`      | harness  | Use another daemon's web UI (with `--server-id` for `--agent`)                   |
+
+The web UI registers the daemon that served it on its first load; a deep link
+opened before that lands on "Open a project", so the script loads `/` first,
+waits for the daemon in the page's registry and then opens the page. React
+Native web renders `testID` as `data-testid`, which is what the targets use:
+`agent-chat-scroll`, `message-input-root`, `agent-controls-toolbar`,
+`context-window-meter`, `turn-summary`, `plugin-toolbar-items`,
+`plugin-sidebar-<plugin>-<item>`. The pointer is parked and focus cleared
+before the capture.
+
+## The Paseo CLI and cleanup
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs paseo ls
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs plugin <dir>   # install or reload
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs reload <id>    # reload by id
+eval "$(node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs env)"  # then plain `paseo …`
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs down           # stop the daemon
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs down --clean   # and delete the work directory
+```
+
+A plugin reload kills every session on the plugin's providers; their agents
+show as closed until someone opens them. `paseo logs <id>` shows what an agent
+did, and `paseo inspect <id>` its state.

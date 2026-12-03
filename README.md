@@ -79,6 +79,7 @@ place.
 | [**pi-bb**](extensions/pi-bb/README.md)                           | Everything above inside [bb](https://getbb.app): cards above the composer, a Pi tab, an Attention inbox. Pairs with the bb plugin.           | [`bb-plugin/`](bb-plugin/README.md), `/bb`          |
 | [**bb Ideas**](bb-ideas/README.md)                                | Capture an idea anywhere in bb with ⌘I, keep it on an Ideas page, and start a thread from it in bb's composer, edited first. Needs no Pi.    | [`bb-ideas/`](bb-ideas/README.md)                   |
 | [**Personal Pi**](bb-personal-pi/README.md)                       | bb's Pi provider as our own, beside bb's built-in Pi in the model picker, so how bb runs Pi can change here.                                 | [`bb-personal-pi/`](bb-personal-pi/README.md)       |
+| [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                          | [`paseo-pi/`](paseo-pi/README.md)                   |
 
 ### Skills
 
@@ -114,7 +115,8 @@ Extensions describe what they show as plain JSON **views**
 ([pi-surface](packages/pi-surface/README.md)). In the terminal
 [pi-ui](packages/pi-ui/README.md) draws them; the same views are published on
 the session's event bus, where the dashboard and the bb plugin collect and draw
-them, calling actions by name. Anything a session
+them, and [Personal Pi for Paseo](paseo-pi/README.md) sends them to Paseo's
+clients one view at a time; each calls actions by name. Anything a session
 waits on (a job, a subagent, a question for the parent, a watched pull request)
 is an item in its **work host** ([pi-work](packages/pi-work/README.md)), which
 wakes the session when the result arrives.
@@ -146,6 +148,7 @@ flowchart LR
   surface --> attention["pi-attention<br/>status hint, /attention"]
   surface --> dashboard["pi-dashboard<br/>browser"]
   surface --> bb["pi-bb → bb-plugin<br/>bb"]
+  surface --> paseo["paseo-pi<br/>Paseo (Personal Pi)"]
 ```
 
 Subagents are full Pi sessions in the same process, so the extensions also
@@ -182,9 +185,13 @@ flowchart LR
 
 ### Who imports what
 
-Every extension imports [pi-foundations](packages/pi-foundations/README.md);
-pi-git and pi-todo also share its task-links module (`#foundations/task-links`),
-one to announce links and the other to show them. Beyond that:
+Every extension in the bundle imports
+[pi-foundations](packages/pi-foundations/README.md); pi-git and pi-todo also
+share its task-links module (`#foundations/task-links`), one to announce links
+and the other to show them. Beyond that, each imports these packages. The last
+row is not a bundle extension: it is the Pi extension Personal Pi for Paseo
+starts Pi with (`paseo-pi/pi/`), which imports pi-surface and nothing else, not
+even pi-foundations.
 
 | Extension          | pi-surface | pi-ui | pi-work | pi-session-state | pi-session-tree |
 | ------------------ | :--------: | :---: | :-----: | :--------------: | :-------------: |
@@ -199,6 +206,7 @@ one to announce links and the other to show them. Beyond that:
 | pi-system-insights |     ●      |   ●   |         |                  |                 |
 | pi-tldr            |            |   ●   |         |                  |                 |
 | pi-todo            |     ●      |   ●   |    ●    |        ●         |        ●        |
+| paseo-pi (`pi/`)   |     ●      |       |         |                  |                 |
 
 ```mermaid
 flowchart BT
@@ -223,7 +231,8 @@ import Pi, so the dashboard's hub and the bb plugin can use it outside Pi.
 pi-foundations takes its display size (`formatBytes`) from pi-surface, so a
 size reads the same in the terminal, the dashboard and bb. The
 arrows only point this way: a package never imports an extension, and the
-dashboard hub and the bb plugin reach the repository only through pi-surface.
+dashboard hub, the bb plugin and Personal Pi for Paseo (whose own Pi extension
+reads the session's views) reach the repository only through pi-surface.
 `npm run verify:bundle` checks both.
 
 ## Working on this repository
@@ -239,4 +248,5 @@ licenses: [pi-subagent](extensions/pi-subagent/LICENSE),
 pi-git's GitHub retry classifier (`extensions/pi-git/src/retry.ts`) is copied
 from `@gotgenes/pi-github-tools` and keeps its MIT notice in the file.
 The Personal Pi bb provider is bb's Pi provider and keeps bb's MIT license:
-[bb-personal-pi](bb-personal-pi/LICENSE).
+[bb-personal-pi](bb-personal-pi/LICENSE). The Personal Pi Paseo provider is
+Paseo's Pi provider and keeps its Apache-2.0 license: [paseo-pi](paseo-pi/LICENSE).

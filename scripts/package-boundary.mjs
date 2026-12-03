@@ -2,12 +2,12 @@
 // extensions. Extensions build on packages; a package that reached back into an
 // extension would tie every consumer of that package to the extension's
 // internals (the way pi-presentation once knew pi-todo, pi-stash, pi-git,
-// pi-subagent and pi-ask). The clients outside Pi follow the same rule: each bb
-// plugin reaches only the packages scripts/bb-plugins.mjs lists for it (bb-plugin:
+// pi-subagent and pi-ask). The clients outside Pi follow the same rule: each host
+// plugin reaches only the packages scripts/host-plugins.mjs lists for it (bb-plugin:
 // pi-surface's portable models), and the dashboard's standalone hub only pi-surface.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { BB_PLUGINS } from "./bb-plugins.mjs";
+import { HOST_PLUGINS, packagedPlugins } from "./host-plugins.mjs";
 
 const SOURCE = /\.(?:[cm]?[jt]s|tsx)$/;
 const MANIFEST_DEPENDENCIES = [
@@ -262,18 +262,19 @@ export function clientProblems(root, client) {
 }
 
 /**
- * This repository's clients outside Pi. Each bb plugin builds only against the
- * packages it declares it reaches (bb-plugin: pi-surface's models); the dashboard
+ * This repository's clients outside Pi. Each host plugin builds only against the
+ * packages it declares it reaches (bb-plugin: pi-surface's models), except an inert
+ * one, whose imported source still names files of its upstream; the dashboard
  * hub runs under plain Node, so it reaches only its own hub and protocol modules,
  * pi-surface and Node's built-ins.
  * @param {string} root
- * @param {readonly import("./bb-plugins.mjs").BbPlugin[]} [plugins]
+ * @param {readonly import("./host-plugins.mjs").HostPlugin[]} [plugins]
  */
-export function repositoryClients(root, plugins = BB_PLUGINS) {
+export function repositoryClients(root, plugins = HOST_PLUGINS) {
   const surface = join(root, "packages", "pi-surface", "src");
   const dashboard = join(root, "extensions", "pi-dashboard", "src");
   return [
-    ...plugins.map(({ dir, reaches }) => {
+    ...packagedPlugins(plugins).map(({ dir, reaches }) => {
       const plugin = join(root, dir);
       return {
         name: dir,
@@ -294,10 +295,10 @@ export function repositoryClients(root, plugins = BB_PLUGINS) {
 /**
  * Every boundary problem in the repository at `root`, as messages.
  * @param {string} root
- * @param {readonly import("./bb-plugins.mjs").BbPlugin[]} [plugins]
+ * @param {readonly import("./host-plugins.mjs").HostPlugin[]} [plugins]
  * @returns {string[]}
  */
-export function boundaryProblems(root, plugins = BB_PLUGINS) {
+export function boundaryProblems(root, plugins = HOST_PLUGINS) {
   const workspaces = readWorkspaceMap(root);
   const pluginDependencies = plugins.flatMap(({ dir, reaches }) => {
     const path = join(root, dir, "package.json");

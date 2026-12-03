@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { readWorkspaces, repositoryRoot } from "./workspaces.mjs";
-import { BB_PLUGINS } from "./bb-plugins.mjs";
+import { HOST_PLUGINS } from "./host-plugins.mjs";
 
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const SKIP = new Set(["node_modules", "dist", "coverage", ".git"]);
@@ -46,7 +46,7 @@ function* walk(dir) {
 export function collect(root = repositoryRoot) {
   const targets = [
     ...readWorkspaces(root).map(({ path }) => path),
-    ...BB_PLUGINS.map(({ dir }) => dir),
+    ...HOST_PLUGINS.map(({ dir }) => dir),
     "scripts",
   ];
   return targets.map((path) => {

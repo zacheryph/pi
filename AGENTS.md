@@ -3,17 +3,18 @@
 A bundle of Pi extensions. Pi loads the TypeScript source straight from this
 checkout: there is no build step and nothing is published.
 
-| Path                     | What lives there                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------- |
-| `extensions/<name>/`     | One Pi extension per npm workspace, registered in the root `pi.extensions`         |
-| `packages/<name>/`       | Shared libraries (pi-surface, pi-ui, pi-work, …); Pi never loads them on their own |
-| `skills/`                | Skills shipped in the bundle                                                       |
-| `bb-plugin/`             | The bb plugin for pi-bb: its own package and toolchain, not a workspace            |
-| `bb-ideas/`              | The Ideas bb plugin (capture, Ideas page, start a thread): own package, no Pi      |
-| `bb-personal-pi/`        | Personal Pi: bb's Pi provider imported as a plugin we own, with its own package    |
-| `scripts/bb-plugins.mjs` | The list of bb plugins and the packages each may reach; tooling reads it           |
-| `test/`                  | Bundle scenario tests: behaviour that exists only when extensions run together     |
-| `.agents/skills/`        | Skills for working on this repository (also `.claude/skills/`); not in the bundle  |
+| Path                       | What lives there                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| `extensions/<name>/`       | One Pi extension per npm workspace, registered in the root `pi.extensions`         |
+| `packages/<name>/`         | Shared libraries (pi-surface, pi-ui, pi-work, …); Pi never loads them on their own |
+| `skills/`                  | Skills shipped in the bundle                                                       |
+| `bb-plugin/`               | The bb plugin for pi-bb: its own package and toolchain, not a workspace            |
+| `bb-ideas/`                | The Ideas bb plugin (capture, Ideas page, start a thread): own package, no Pi      |
+| `bb-personal-pi/`          | Personal Pi: bb's Pi provider imported as a plugin we own, with its own package    |
+| `paseo-pi/`                | Personal Pi for Paseo: Paseo's Pi provider as a plugin we own, its own package     |
+| `scripts/host-plugins.mjs` | The host plugins (bb, Paseo), with the packages each may reach; tooling reads it   |
+| `test/`                    | Bundle scenario tests: behaviour that exists only when extensions run together     |
+| `.agents/skills/`          | Skills for working on this repository (also `.claude/skills/`); not in the bundle  |
 
 `CONTRIBUTING.md` has the layout, import aliases, tests and CI in full; the
 root `README.md` has the diagrams of how the extensions fit together.
@@ -60,7 +61,7 @@ docs: explain the commit subject check in CONTRIBUTING.md
 - **type**: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style` or `revert`, in lowercase.
 - **scope**: the workspace or directory you changed, as its directory is named
-  (`pi-git`, `pi-surface`, `bb-plugin`, `bb-ideas`, `bb-personal-pi`, `skills`,
+  (`pi-git`, `pi-surface`, `bb-plugin`, `bb-ideas`, `bb-personal-pi`, `paseo-pi`, `skills`,
   `scripts`);
   several are comma-separated, and a change across the whole repository has
   none. Add `!` before the colon for a breaking change.
@@ -182,7 +183,7 @@ it.
 Packages never depend on or import extensions: no extension in a package's
 dependencies, `imports` or `exports`, and no relative import into `extensions/`.
 Extensions publish state for displays as `pi-surface` views and actions;
-bb plugins reach only the packages `scripts/bb-plugins.mjs` lists for them
+host plugins reach only the packages `scripts/host-plugins.mjs` lists for them
 (`bb-plugin/`: `pi-surface`), and the standalone dashboard hub only `pi-surface`. `npm run verify:bundle` enforces this
 (`scripts/package-boundary.mjs`).
 
@@ -226,6 +227,7 @@ Skills for working on this repository, in `.agents/skills/`:
 | `surface-view`     | Publish an extension's state or actions so the dashboard and bb show them |
 | `tui-screenshot`   | Screenshot the TUI on a scripted model; regenerate the README images      |
 | `bb-screenshot`    | Run a private bb with the plugin, screenshot it and check its insets      |
+| `paseo-screenshot` | Run a private Paseo with Pi on the scripted model; screenshot its web UI  |
 
 `make-it-easy` and `execute-roadmap` ship in `skills/` and are also linked into
 `.agents/skills/`, so agents working on this repository plan and carry out

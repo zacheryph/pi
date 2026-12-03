@@ -23,6 +23,14 @@ describe("form consumer discovery", () => {
     expect(hasFormConsumer(bus)).toBe(false);
   });
 
+  it("reports a consumer's preference for native single-question dialogs", () => {
+    const bus = createEventBus();
+    const revoke = advertiseFormConsumer(bus, { name: "host", singleQuestionDialogs: true });
+    expect(listFormConsumers(bus)).toEqual([{ name: "host", singleQuestionDialogs: true }]);
+    revoke();
+    expect(listFormConsumers(bus)).toEqual([]);
+  });
+
   it("tells a producer when capability is gained and when the last consumer withdraws", () => {
     const bus = createEventBus();
     const changed = vi.fn();

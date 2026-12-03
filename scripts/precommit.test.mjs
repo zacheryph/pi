@@ -62,7 +62,7 @@ void test("bb-plugin changes run bb-plugin's own checks, not workspace tests", (
   ]);
 });
 
-void test("a pi-surface change tests every workspace and bb-plugin", () => {
+void test("a pi-surface change tests every workspace and the plugins that reach it", () => {
   assert.deepEqual(labels(["packages/pi-surface/src/session.ts"]), [
     "npm run check",
     "script tests",
@@ -71,13 +71,16 @@ void test("a pi-surface change tests every workspace and bb-plugin", () => {
     "npm run verify:bundle",
     "bb-plugin: npm run typecheck",
     "bb-plugin: npm test",
+    "paseo-pi: npm run typecheck",
+    "paseo-pi: npm test",
   ]);
 });
 
-void test("each bb plugin runs its own checks for its files and the packages it reaches", () => {
+void test("each host plugin runs its own checks for its files and the packages it reaches", () => {
   const plugins = [
-    { dir: "bb-plugin", reaches: ["pi-surface"] },
-    { dir: "bb-other", reaches: [] },
+    { dir: "bb-plugin", host: "bb", reaches: ["pi-surface"] },
+    { dir: "bb-other", host: "bb", reaches: [] },
+    { dir: "paseo-inert", host: "paseo", reaches: [], inert: true },
   ];
   const plan = (changed, all = false) =>
     precommitPlan({ workspaces, changed, all, plugins }).filter((step) => step.plugin);
@@ -95,6 +98,7 @@ void test("each bb plugin runs its own checks for its files and the packages it 
     plan([], true).map((step) => step.plugin),
     ["bb-plugin", "bb-plugin", "bb-other", "bb-other"],
   );
+  assert.deepEqual(plan(["paseo-inert/agent.ts"]), []);
 });
 
 void test("workspace documentation runs only the repository checks", () => {
