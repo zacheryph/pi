@@ -149,6 +149,7 @@ describe("the internal extension", () => {
     expect(env[CHANNEL_TOKEN_ENV]).toMatch(/^[0-9a-f]{64}$/);
     expect(env[CHANNEL_TOKEN_ENV]).not.toBe(first);
 
+    const second = env[CHANNEL_TOKEN_ENV]!;
     load(env).start("rpc", "root", "reload");
     await vi.waitFor(() =>
       expect(hellos.map((hello) => hello.reason)).toEqual(["startup", "reload"]),
@@ -157,9 +158,17 @@ describe("the internal extension", () => {
     expect([[], ["reload"]]).toContainEqual(closes);
     expect(env).toEqual({});
 
-    // Neither token works a second time.
-    await dial(channel.env[CHANNEL_ENV]!, helloWith(first)).closed;
+    // The live connection's token does not work a second time.
+    await dial(channel.env[CHANNEL_ENV]!, helloWith(second)).closed;
     expect(refusals).toEqual(["its token is wrong or already used"]);
+    expect(channel.connected).toBe(true);
+
+    // A successor Pi started with a stale environment reconnects with the token an earlier
+    // connection already presented, and the channel takes it over (see server/channel.ts).
+    const respawn = dial(channel.env[CHANNEL_ENV]!, helloWith(first, { pid: 666 }));
+    await vi.waitFor(() => expect(respawn.received()).not.toBe(""));
+    expect(hellos.map((hello) => hello.pid)).toEqual([7, 7, 666]);
+    expect(respawn.socket.destroyed).toBe(false);
     expect(channel.connected).toBe(true);
   });
 

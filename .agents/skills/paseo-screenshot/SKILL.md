@@ -5,8 +5,9 @@ description: Run a private Paseo daemon (a pinned @getpaseo/cli from npm) whose 
 
 # Screenshot and check Pi in Paseo
 
-The screenshots are of real Paseo (`@getpaseo/cli` from npm, pinned to 0.18.2,
-the version `docs/paseo/evaluation.md` was checked against), using the web UI
+The screenshots are of real Paseo (`@getpaseo/cli` from npm, pinned to 0.19.1,
+the version this repository's Paseo work targets; `docs/paseo/evaluation.md`
+was checked against 0.18.2), using the web UI
 that ships inside `@getpaseo/server`, and of real Pi sessions running this
 bundle. Only the model is fake: Paseo starts Pi through a wrapper that adds a
 scenario from `packages/pi-scripted-model` (see the tui-screenshot skill for
@@ -28,8 +29,8 @@ Nothing touches your own setup:
 - Paseo's own code is patched only in the work directory's install, and only
   its idle period.
 
-Requirements: `npm install` at the root (Pi), Node 22 or later (Paseo 0.18.2
-runs on 22), and Playwright with Chromium (`require("playwright")` must
+Requirements: `npm install` at the root (Pi), Node 22 or later, and Playwright
+with Chromium (`require("playwright")` must
 resolve from the repository, the skill or the global npm root; Claude Code
 cloud containers have it). `up` installs Paseo into the work directory on
 first use.

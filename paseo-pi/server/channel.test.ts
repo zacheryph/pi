@@ -92,6 +92,25 @@ describe("PiChannel", () => {
     expect(extension.socket.destroyed).toBe(false);
   });
 
+  it("takes over a successor that presents a token an earlier connection already used", async () => {
+    const { channel, address, token, hellos, closes, refusals } = open();
+    const first = dial(address, helloWith(token, { pid: 1 }));
+    await vi.waitFor(() => expect(first.received()).not.toBe(""));
+    first.send({ type: "close", reason: "quit" });
+    await first.closed;
+    await vi.waitFor(() => expect(closes).toEqual(["quit"]));
+    expect(channel.connected).toBe(false);
+
+    // A successor Pi process the daemon started with the same environment presents the token
+    // again; the channel accepts it, because it is a token this channel issued for this session.
+    const second = dial(address, helloWith(token, { pid: 2 }));
+    await vi.waitFor(() => expect(second.received()).not.toBe(""));
+    expect(hellos.map((hello) => hello.pid)).toEqual([1, 2]);
+    expect(welcome(second.received()).next).not.toBe(token);
+    expect(channel.connected).toBe(true);
+    expect(refusals).toEqual([]);
+  });
+
   it("lets the next copy of the extension take over with the next token, once", async () => {
     const { channel, address, token, hellos, closes, refusals } = open();
     const first = dial(address, helloWith(token));

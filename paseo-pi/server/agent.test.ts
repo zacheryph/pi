@@ -23,6 +23,7 @@ import { PiCliRuntime } from "./cli-runtime.js";
 import { FakePi } from "./test-utils/fake-pi.js";
 import type { PiModel, PiThinkingLevel } from "./rpc-types.js";
 import type { PiUsagePollScheduler } from "./usage-poller.js";
+import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
 import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
 
 isolatePaseoHome();
@@ -3566,6 +3567,36 @@ describe("PiRpcAgentClient", () => {
 
     await session.close();
     expect(existsSync(configPath!)).toBe(false);
+  });
+
+  test("starts the MCP probe without the session's channel env, so it cannot take the token", async () => {
+    const pi = new FakePi();
+    const client = createClient(pi);
+
+    await client.createSession(
+      createConfig({
+        mcpServers: {
+          paseo: { type: "http", url: "http://127.0.0.1:6767/mcp/agents?callerAgentId=agent-1" },
+        },
+      }),
+      {
+        env: {
+          PI_CODING_AGENT_DIR: "/agents",
+          [CHANNEL_ENV]: "/tmp/personal-pi-channel/c.sock",
+          [CHANNEL_TOKEN_ENV]: "stale-token-hex",
+        },
+      },
+    );
+
+    // The probe Pi lists the loaded extensions' commands and stops; only the session's own
+    // Pi connects to the channel, so the probe's launch carries neither its address nor token.
+    expect(pi.recordedLaunches).toHaveLength(2);
+    expect(pi.recordedLaunches[0]!.env).toEqual({ PI_CODING_AGENT_DIR: "/agents" });
+    expect(pi.recordedLaunches[1]!.env).toMatchObject({
+      PI_CODING_AGENT_DIR: "/agents",
+      [CHANNEL_ENV]: "/tmp/personal-pi-channel/c.sock",
+      [CHANNEL_TOKEN_ENV]: "stale-token-hex",
+    });
   });
 
   test("reports the path of a malformed Pi global MCP config", async () => {
