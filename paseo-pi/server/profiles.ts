@@ -24,25 +24,29 @@ export function watchProfiles(input: {
   sessionId: string;
   views: ViewStore;
   actions: ActionRouter;
-  changed(controls: readonly ProviderOptionControl[], profile: string | null): void;
+  changed(controls: readonly ProviderOptionControl[], profile: string | null | undefined): void;
 }): () => void {
   const { sessionId, views, actions, changed } = input;
   let disposed = false;
   let generation = 0;
   let choices: Extract<ProviderOptionControl, { type: "select" }>["choices"] = [];
-  let profile: string | null = null;
+  let profile: string | null | undefined;
   let previous = "";
   const publish = () => {
     const controls: ProviderOptionControl[] = choices.length
       ? [{ type: "select", key: "profile", label: "Profile", icon: "user-round", choices }]
       : [];
-    const next = JSON.stringify([controls, profile]);
+    const next = JSON.stringify({ controls, profile });
     if (next === previous || disposed) return;
     previous = next;
     changed(controls, profile);
   };
   const readCurrent = () => {
     const model = views.get(sessionId, "subagent.summary")?.model;
+    if (!record(model)) {
+      profile = undefined;
+      return;
+    }
     const current = record(model) && record(model.profile) ? model.profile.name : undefined;
     profile = typeof current === "string" && current.trim() ? current : null;
   };

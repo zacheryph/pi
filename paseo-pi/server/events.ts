@@ -48,7 +48,8 @@ export class SessionEventMapper {
   private readonly config: SessionConfigState;
   private models: ProviderModel[] = [];
   private profileControls: readonly ProviderOptionControl[] = [];
-  private profile: string | null = null;
+  // Unknown until Pi sends its summary: null would reset a requested startup profile.
+  private profile: string | null | undefined;
   // `session.metrics` replaces the whole list: Pi's usage metrics, then the bundle's counts.
   private usageMetrics: readonly ProviderMetric[] = [];
   private countMetrics: readonly ProviderMetric[] = [];
@@ -73,9 +74,13 @@ export class SessionEventMapper {
   }
 
   /** The profile choices and actual running profile, as reported by Pi. */
-  setProfiles(controls: readonly ProviderOptionControl[], profile: string | null): ProviderEvent {
+  setProfiles(
+    controls: readonly ProviderOptionControl[],
+    profile: string | null | undefined,
+  ): ProviderEvent {
     this.profileControls = controls;
-    this.profile = profile;
+    // A disconnected/starting channel says nothing new about the last applied profile.
+    if (profile !== undefined) this.profile = profile;
     return this.configEvent();
   }
 
@@ -95,7 +100,7 @@ export class SessionEventMapper {
         modes: [],
         thinkingOptions: current?.thinkingOptions ?? [],
         controls: this.profileControls,
-        providerOptions: { profile: this.profile },
+        providerOptions: this.profile === undefined ? {} : { profile: this.profile },
       },
     };
   }

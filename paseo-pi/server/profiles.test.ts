@@ -3,6 +3,7 @@ import { createActionRouter } from "./actions.js";
 import { readProfileOptions, watchProfiles } from "./profiles.js";
 import { createViewStore } from "./views.js";
 import type { ProviderMessage } from "../shared/channel-protocol.js";
+import { SessionEventMapper } from "./events.js";
 
 const summary = (name?: string) => ({
   id: "subagent.summary",
@@ -12,6 +13,37 @@ const summary = (name?: string) => ({
 });
 
 describe("the native profile control", () => {
+  test("does not reset a requested startup profile before Pi reports its applied profile", () => {
+    const mapper = new SessionEventMapper("s");
+    const views = createViewStore();
+    const actions = createActionRouter();
+    const reports: Array<Record<string, unknown>> = [];
+    const options = (event: ReturnType<typeof mapper.configEvent>) => {
+      if (event.type !== "session.config") throw new Error("Expected session.config");
+      return event.config.providerOptions ?? {};
+    };
+    // Paseo applies null as a reset to the options given at create time.
+    expect(options(mapper.configEvent())).toEqual({});
+    views.open("s", "a");
+    const stop = watchProfiles({
+      sessionId: "s",
+      views,
+      actions,
+      changed: (controls, profile) => reports.push(options(mapper.setProfiles(controls, profile))),
+    });
+    expect(reports).toEqual([{}]);
+    views.replace("s", []);
+    expect(reports.at(-1)).toEqual({});
+    views.set("s", "subagent.summary", summary("assist"));
+    expect(reports.at(-1)).toEqual({ profile: "assist" });
+    views.ended("s");
+    expect(reports.at(-1)).toEqual({ profile: "assist" });
+    // A real summary with no selected profile is an explicit reset, not unknown state.
+    views.set("s", "subagent.summary", summary());
+    expect(reports.at(-1)).toEqual({ profile: null });
+    stop();
+  });
+
   test("lists profiles on connect, follows the applied profile and ignores an old connection's reply", async () => {
     const views = createViewStore();
     const actions = createActionRouter();
@@ -68,7 +100,7 @@ describe("the native profile control", () => {
       result: { profiles: [{ name: "obsolete" }] },
     });
     await Promise.resolve();
-    expect(changed).toHaveBeenLastCalledWith([], null);
+    expect(changed).toHaveBeenLastCalledWith([], undefined);
     stop();
     actions.close("s");
   });
