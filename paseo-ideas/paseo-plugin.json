@@ -1,0 +1,6 @@
+{
+  "id": "ideas",
+  "name": "Ideas",
+  "description": "Capture ideas, edit a saved draft and start an agent when you are ready.",
+  "requirements": { "paseo": ">=0.18.2" }
+}
