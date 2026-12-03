@@ -42,7 +42,7 @@ const MODEL = "pi-scripted/scripted-model";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const [command, ...rest] = process.argv.slice(2);
-const { values, positionals } = parseArgs({
+const { values } = parseArgs({
   args: command === "bb" ? [] : rest,
   allowPositionals: true,
   options: {
@@ -387,4 +387,3 @@ switch (command) {
     );
     process.exit(2);
 }
-void positionals;
