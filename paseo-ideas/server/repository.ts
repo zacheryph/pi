@@ -53,6 +53,8 @@ export interface IdeaPage {
 }
 export interface IdeasRepository {
   readonly file: string;
+  readonly revision: number;
+  counts(): { notStarted: number; started: number; archived: number };
   /** Server-only complete state. RPCs must expose bounded projections. */
   snapshot(): RepositoryState;
   getIdea(id: string): Idea;
@@ -193,6 +195,19 @@ export async function openIdeasRepository(
     });
   const repository: IdeasRepository = {
     file,
+    get revision() {
+      return state.revision;
+    },
+    counts() {
+      const counts = { notStarted: 0, started: 0, archived: 0 };
+      for (const idea of Object.values(state.ideas)) {
+        if (idea.archivedAt !== null) counts.archived++;
+        else if (idea.launch?.status === "started" || idea.launch?.status === "missing")
+          counts.started++;
+        else counts.notStarted++;
+      }
+      return counts;
+    },
     snapshot: () => clone(state),
     getIdea: (id) => clone(find(state, id)),
     listIdeas({ state: selection, cursor, limit = 50 }) {
