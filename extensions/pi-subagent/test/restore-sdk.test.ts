@@ -1,6 +1,7 @@
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as realSetTimeout } from "node:timers";
 import type { Context, SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -709,12 +710,12 @@ describe("a parent reload", () => {
 
 describe("a child that hangs while it is reopened", () => {
   it("does not hold the parent's startup past the bound: it is reported as not reopened, its record is kept, the late session is disposed, and subagent_send reopens it", async () => {
-    // The bound is 20 s: shorten that one timer, nothing else.
-    const realSetTimeout = globalThis.setTimeout;
+    // Keep the test below its 10 s startup assertion, while giving the healthy sibling
+    // enough time to load its extensions. Production still uses the 20 s bound.
     const spy = vi
       .spyOn(globalThis, "setTimeout")
       .mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) =>
-        realSetTimeout(fn, ms === RESTORE_TIMEOUT_MS ? 300 : ms, ...rest)) as typeof setTimeout);
+        realSetTimeout(fn, ms === RESTORE_TIMEOUT_MS ? 3_000 : ms, ...rest)) as typeof setTimeout);
     const slots = globalThis as Record<symbol, Hang | undefined>;
     const p = await parentOf({ childExtensions: [EXTENSIONS.hangOnReopen] });
     const { h, ui } = p;
@@ -814,11 +815,14 @@ describe("a child session that arrives late, after subagent_send reopened its tr
   it.each(["before", "after"])(
     "leaves the transcript alone when it arrives %s the new run ends: one branch, one work:lost, the new exchange on it",
     async (order) => {
-      const realSetTimeout = globalThis.setTimeout;
       const spy = vi
         .spyOn(globalThis, "setTimeout")
         .mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) =>
-          realSetTimeout(fn, ms === RESTORE_TIMEOUT_MS ? 300 : ms, ...rest)) as typeof setTimeout);
+          realSetTimeout(
+            fn,
+            ms === RESTORE_TIMEOUT_MS ? 3_000 : ms,
+            ...rest,
+          )) as typeof setTimeout);
       const slots = globalThis as Record<symbol, Hang | undefined>;
       // The child waits on an item nobody adopts: after a reopen it is lost, which is what a stale
       // session would write a second report of.
@@ -843,6 +847,9 @@ describe("a child session that arrives late, after subagent_send reopened its tr
         slots[HANG] = hang;
 
         await h.session.reload(); // gives up on the hung child after the bound
+        // The watchdog must expire after the fixture actually reaches its hold. Otherwise
+        // the next reopen would take that first hold, and the replacement run could not start.
+        expect(hang.taken).toBe(true);
         expect(lostMessages(h)).toHaveLength(1);
         expect(lostMessages(h)[0].text).toContain("could not be reopened at startup");
 
