@@ -1,0 +1,189 @@
+{
+  "type": "graph",
+  "title": "Roadmap / dependency focus",
+  "summary": "Fictional comparison snapshot: 9 / 17 steps landed (53%). Not live progress. Unweighted delivery completion.",
+  "nodes": [
+    {
+      "id": "channel",
+      "type": "group",
+      "label": "Channel & lifecycle"
+    },
+    {
+      "id": "native",
+      "type": "group",
+      "label": "Native UI"
+    },
+    {
+      "id": "retire",
+      "type": "group",
+      "label": "Retirement gate"
+    },
+    {
+      "id": "8",
+      "type": "milestone",
+      "label": "9 steps landed",
+      "sublabel": "Completed path through step 8",
+      "status": "done",
+      "details": "The nine completed leaf steps are 1, 2, 3, 4, 5, 6a, 6b, 7 and 8. This display anchor represents them; it is not a new step."
+    },
+    {
+      "id": "9",
+      "type": "task",
+      "label": "9 · Actions & forms",
+      "sublabel": "In progress / PR review",
+      "status": "review",
+      "group": "channel",
+      "emphasis": true,
+      "details": "### 9. Actions & forms\n\n**Status:** In progress / PR review\n\n**Depends on:** 8\n\n**Unlocks:** 11b, 11c, 12\n\n**Sample evidence:** dismiss and reply verified; questionnaire round-trip remains in review. PR review is still in progress.\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "id": "10",
+      "type": "task",
+      "label": "10 · Session lifecycle",
+      "sublabel": "Needs you",
+      "status": "blocked",
+      "group": "channel",
+      "emphasis": false,
+      "details": "### 10. Session lifecycle\n\n**Status:** Needs you\n\n**Depends on:** 8\n\n**Unlocks:** 12\n\n**Sample question:** confirm stopped-session behavior. This is illustrative, not a real pending request.\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "id": "11a",
+      "type": "task",
+      "label": "11a · Native todos & counts",
+      "sublabel": "Ready",
+      "status": "todo",
+      "group": "native",
+      "emphasis": false,
+      "details": "### 11a. Native todos & counts\n\n**Status:** Ready\n\n**Depends on:** 8\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "id": "11b",
+      "type": "task",
+      "label": "11b · Subagent sessions",
+      "sublabel": "Blocked",
+      "status": "blocked",
+      "group": "native",
+      "emphasis": false,
+      "details": "### 11b. Subagent sessions\n\n**Status:** Blocked\n\n**Depends on:** 8, 9\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "id": "11c",
+      "type": "task",
+      "label": "11c · Profiles & questions",
+      "sublabel": "Blocked",
+      "status": "blocked",
+      "group": "native",
+      "emphasis": false,
+      "details": "### 11c. Profiles & questions\n\n**Status:** Blocked\n\n**Depends on:** 9\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "id": "12",
+      "type": "task",
+      "label": "12 · Attention & push",
+      "sublabel": "Blocked",
+      "status": "blocked",
+      "group": "native",
+      "emphasis": false,
+      "details": "### 12. Attention & push\n\n**Status:** Blocked\n\n**Depends on:** 9, 10\n\n**Unlocks:** 14\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "id": "13",
+      "type": "task",
+      "label": "13 · Pi panel",
+      "sublabel": "In progress",
+      "status": "active",
+      "group": "native",
+      "emphasis": false,
+      "details": "### 13. Pi panel\n\n**Status:** In progress\n\n**Depends on:** 8\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "id": "14",
+      "type": "task",
+      "label": "14 · Retire bb",
+      "sublabel": "Blocked / approval gate",
+      "status": "blocked",
+      "group": "retire",
+      "emphasis": false,
+      "details": "### 14. Retire bb\n\n**Status:** Blocked / approval gate\n\n**Depends on:** 12\n\n**Unlocks:** None\n\n**Gate:** parity acceptance criteria for 6–12 and your explicit go-ahead. Dependency completion is not approval.\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md",
+      "items": [
+        {
+          "label": "Parity criteria",
+          "status": "todo"
+        },
+        {
+          "label": "Your go-ahead",
+          "status": "todo"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "8",
+      "to": "9",
+      "kind": "depends"
+    },
+    {
+      "from": "8",
+      "to": "10",
+      "kind": "depends"
+    },
+    {
+      "from": "8",
+      "to": "11a",
+      "kind": "depends"
+    },
+    {
+      "from": "8",
+      "to": "11b",
+      "kind": "depends"
+    },
+    {
+      "from": "9",
+      "to": "11b",
+      "kind": "depends"
+    },
+    {
+      "from": "9",
+      "to": "11c",
+      "kind": "depends"
+    },
+    {
+      "from": "9",
+      "to": "12",
+      "kind": "depends"
+    },
+    {
+      "from": "10",
+      "to": "12",
+      "kind": "depends"
+    },
+    {
+      "from": "8",
+      "to": "13",
+      "kind": "depends"
+    },
+    {
+      "from": "12",
+      "to": "14",
+      "kind": "depends"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Actions unlock three branches",
+      "text": "Finishing step 9 unlocks 11b and 11c and removes one dependency of 12.",
+      "focus": ["8", "9", "11b", "11c", "12"]
+    },
+    {
+      "title": "Independent work",
+      "text": "Native todos and the Pi panel depend on landed view events, not actions.",
+      "focus": ["8", "11a", "13"]
+    },
+    {
+      "title": "Retirement stays gated",
+      "text": "Step 14 requires Attention plus parity and explicit user approval.",
+      "focus": ["10", "12", "14"]
+    }
+  ]
+}

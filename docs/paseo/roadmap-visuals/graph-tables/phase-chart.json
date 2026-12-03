@@ -1,0 +1,37 @@
+{
+  "type": "chart",
+  "chart": "bar",
+  "title": "Landed steps by delivery phase",
+  "summary": "Unweighted landed counts; phases are display groups, not a serial schedule.",
+  "x": "phase",
+  "y": ["landed", "remaining"],
+  "stacked": true,
+  "colors": ["#5b9c7b", "#d9d7e3"],
+  "data": [
+    {
+      "phase": "Prepare",
+      "landed": 3,
+      "remaining": 0
+    },
+    {
+      "phase": "Provider",
+      "landed": 4,
+      "remaining": 0
+    },
+    {
+      "phase": "Channel",
+      "landed": 2,
+      "remaining": 2
+    },
+    {
+      "phase": "Native UI",
+      "landed": 0,
+      "remaining": 5
+    },
+    {
+      "phase": "Retire",
+      "landed": 0,
+      "remaining": 1
+    }
+  ]
+}

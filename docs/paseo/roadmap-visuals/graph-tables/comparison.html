@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Roadmaps · custom UI versus Graph & Tables</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f1f0f5;
+        color: #292631;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      .comparison {
+        padding: 32px;
+        max-width: 2200px;
+        margin: auto;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        align-items: end;
+        margin-bottom: 25px;
+      }
+      header > div:first-child {
+        flex: 1;
+        min-width: 0;
+      }
+      .eyebrow {
+        font-size: 12px;
+        letter-spacing: 0.13em;
+        color: #71529c;
+        text-transform: uppercase;
+        font-weight: 650;
+      }
+      h1 {
+        font-size: 32px;
+        letter-spacing: -1px;
+        margin: 7px 0;
+      }
+      p {
+        margin: 0;
+        color: #77717f;
+      }
+      .fixture {
+        font-size: 13px;
+        border: 1px solid #ddd8e6;
+        border-radius: 8px;
+        background: #fbf9ff;
+        padding: 12px 16px;
+        white-space: normal;
+        max-width: 350px;
+        flex-shrink: 0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      figure {
+        margin: 0;
+        background: white;
+        border: 1px solid #ddd9e4;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      figcaption {
+        padding: 16px 20px;
+        border-bottom: 1px solid #e8e5ed;
+      }
+      figcaption b {
+        display: block;
+        font-size: 17px;
+      }
+      figcaption small {
+        color: #817987;
+        font-size: 12px;
+      }
+      .frame {
+        aspect-ratio: 4 / 3;
+        background: white;
+        overflow: auto;
+      }
+      img {
+        width: 100%;
+        display: block;
+      }
+      .takeaway {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        padding-top: 17px;
+        font-size: 14px;
+        color: #645a70;
+      }
+      .takeaway b {
+        color: #453253;
+      }
+      .footer {
+        margin-top: 17px;
+        font-size: 11px;
+        color: #817987;
+        display: flex;
+        justify-content: space-between;
+      }
+      @media (max-width: 700px) {
+        header {
+          display: block;
+        }
+        .fixture {
+          margin-top: 12px;
+          white-space: normal;
+        }
+        .grid,
+        .takeaway {
+          grid-template-columns: 1fr;
+        }
+        .comparison {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="comparison" id="graph">
+      <header>
+        <div>
+          <div class="eyebrow">01 / See dependencies</div>
+          <h1>A custom atlas or an existing graph renderer?</h1>
+          <p>The same roadmap and sample state, shown through two approaches.</p>
+        </div>
+        <div class="fixture">
+          Fictional fixture · 9 / 17 landed · 53%<br />No live implementation progress is implied.
+        </div>
+      </header>
+      <div class="grid">
+        <figure>
+          <figcaption>
+            <b>Earlier concept B · Dependency atlas</b
+            ><small>HTML mockup of a proposed Personal Pi panel</small>
+          </figcaption>
+          <div class="frame">
+            <img
+              src="../atlas.png"
+              alt="Custom atlas concept with explicit step statuses and a fixed inspector"
+            />
+          </div>
+        </figure>
+        <figure>
+          <figcaption>
+            <b>Graph & Tables · Grouped workflow graph</b
+            ><small>Actual plugin screenshot · Paseo 0.18.2 · expanded view</small>
+          </figcaption>
+          <div class="frame">
+            <img src="graph.png" alt="Actual Graph Tables grouped roadmap graph in Paseo" />
+          </div>
+        </figure>
+      </div>
+      <div class="takeaway">
+        <div>
+          <b>Custom UI buys control.</b> Stable summary, domain-specific statuses and a dedicated
+          inspector. We build the graph behavior.
+        </div>
+        <div>
+          <b>The plugin supplies the graph.</b> Groups, auto-layout, node details and walkthroughs
+          already work. We still supply roadmap parsing and status.
+        </div>
+      </div>
+      <div class="footer">
+        <span>Source: docs/roadmaps/2026-12-02-paseo-pi.md · split IDs preserved</span
+        ><span>Graph corner percentage is zoom, not roadmap completion.</span>
+      </div>
+    </section>
+    <section class="comparison" id="table">
+      <header>
+        <div>
+          <div class="eyebrow">02 / Inspect execution</div>
+          <h1>A conversation trail or an interactive ledger?</h1>
+          <p>Graph & Tables can reuse one row per roadmap step.</p>
+        </div>
+        <div class="fixture">
+          Same 17-step fixture<br />Plugin table filtered to 8 remaining steps
+        </div>
+      </header>
+      <div class="grid">
+        <figure>
+          <figcaption>
+            <b>Earlier concept A · Conversation trail</b
+            ><small>HTML mockup · progress in the conversation</small>
+          </figcaption>
+          <div class="frame">
+            <img
+              src="../trail.png"
+              alt="Earlier concept showing an ordered roadmap trail in chat"
+            />
+          </div>
+        </figure>
+        <figure>
+          <figcaption>
+            <b>Graph & Tables · Execution ledger</b
+            ><small>Actual plugin screenshot · Remaining filter</small>
+          </figcaption>
+          <div class="frame">
+            <img
+              src="table.png"
+              alt="Actual plugin table with step IDs, status, dependencies and phases"
+            />
+          </div>
+        </figure>
+      </div>
+      <div class="takeaway">
+        <div>
+          <b>The trail emphasizes the next action.</b> Fewer controls and a tailored explanation;
+          sorting and filtering require more UI work.
+        </div>
+        <div>
+          <b>The ledger is useful immediately.</b> Sort, filter, search and inspect rows.
+          Dependencies are text, so pair it with the graph when structure matters.
+        </div>
+      </div>
+      <div class="footer">
+        <span>Completed steps remain in the fixture; filters do not change the denominator.</span
+        ><span>PR review stays in progress. “Needs you” is separate.</span>
+      </div>
+    </section>
+    <section class="comparison" id="pulse">
+      <header>
+        <div>
+          <div class="eyebrow">03 / Check delivery progress</div>
+          <h1>Phase stations or stats plus a phase chart?</h1>
+          <p>No invented dates, estimates or partial implementation percentages.</p>
+        </div>
+        <div class="fixture">
+          Prepare 3/3 · Provider 4/4 · Channel 2/4<br />Native UI 0/5 · Retire 0/1
+        </div>
+      </header>
+      <div class="grid">
+        <figure>
+          <figcaption>
+            <b>Earlier concept C · Phase stations</b
+            ><small>HTML mockup · phase selection and step drill-down</small>
+          </figcaption>
+          <div class="frame">
+            <img
+              src="../stations.png"
+              alt="Earlier phase stations concept with per-phase completion and drill-down"
+            />
+          </div>
+        </figure>
+        <figure>
+          <figcaption>
+            <b>Graph & Tables · Delivery pulse</b
+            ><small>Actual plugin screenshot · KPI tiles and stacked phase counts</small>
+          </figcaption>
+          <div class="frame">
+            <img
+              src="pulse.png"
+              alt="Actual plugin showing completion tiles and landed versus remaining phase counts"
+            />
+          </div>
+        </figure>
+      </div>
+      <div class="takeaway">
+        <div>
+          <b>Stations explain delivery shape.</b> Phase selection and step detail belong together.
+          That behavior is custom work.
+        </div>
+        <div>
+          <b>Stats and charts cover the overview.</b> The plugin draws the values we provide. It
+          does not infer completion or link these tiles to roadmap steps.
+        </div>
+      </div>
+      <div class="footer">
+        <span
+          >Percentage means unweighted leaf steps landed. Phase grouping adds no dependencies.</span
+        ><span>Recommendation: prototype the graph + table with the plugin first.</span>
+      </div>
+    </section>
+  </body>
+</html>

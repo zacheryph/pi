@@ -240,6 +240,19 @@ preparation and staying in chat matter more than seeing dependencies.
 
 ## Decision
 
+### Follow-up: compare an existing renderer
+
+[Graph & Tables comparisons](../paseo/roadmap-visuals/graph-tables/README.md)
+put these concepts beside actual plugin screenshots using the same fictional
+9/17 fixture: grouped DAG, interactive execution table, and stats plus phase
+counts. Desktop, row/node inspection and phone web captures are included.
+
+This lowers the preparation cost: try the existing plugin for B's graph and
+list/table before building a renderer. It does not remove the need to parse
+the plan, join todos, calculate readiness and supply updates. The detailed
+comparison records its status-mapping, row-preview and phone limitations.
+The earlier custom atlas remains a design option; selection stays open.
+
 **Open.** B is a recommendation, not a selected implementation strategy.
 The source Paseo migration remains chosen and unchanged. There is no
 implementation roadmap here yet because the user requested options.

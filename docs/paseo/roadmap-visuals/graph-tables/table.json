@@ -1,0 +1,234 @@
+{
+  "type": "table",
+  "title": "Roadmap / execution ledger",
+  "summary": "Fictional comparison snapshot: 9 / 17 steps landed (53%). Not live progress. Unweighted delivery completion.",
+  "columns": [
+    {
+      "key": "step",
+      "label": "Step",
+      "width": 65
+    },
+    {
+      "key": "title",
+      "label": "Deliverable",
+      "width": 230
+    },
+    {
+      "key": "status",
+      "label": "Status",
+      "type": "badge",
+      "width": 190
+    },
+    {
+      "key": "depends",
+      "label": "Needs",
+      "width": 95
+    },
+    {
+      "key": "phase",
+      "label": "Phase",
+      "type": "badge",
+      "width": 110
+    }
+  ],
+  "initial": {
+    "pageSize": 25
+  },
+  "controls": [
+    {
+      "id": "scope",
+      "type": "buttons",
+      "options": [
+        {
+          "label": "All 17"
+        },
+        {
+          "label": "Remaining",
+          "where": [
+            {
+              "key": "landed",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "label": "Needs you",
+          "where": [
+            {
+              "key": "step",
+              "op": "eq",
+              "value": "10"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase",
+      "type": "select",
+      "column": "phase",
+      "label": "Phase"
+    },
+    {
+      "id": "search",
+      "type": "search",
+      "placeholder": "Find a step or blocker"
+    }
+  ],
+  "data": [
+    {
+      "step": "1",
+      "title": "Host-neutral registry",
+      "status": "Landed",
+      "depends": "—",
+      "phase": "Prepare",
+      "landed": true,
+      "details": "### 1. Host-neutral registry\n\n**Status:** Landed\n\n**Depends on:** No prerequisites\n\n**Unlocks:** 2, 6a\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "2",
+      "title": "Paseo import mode",
+      "status": "Landed",
+      "depends": "1",
+      "phase": "Prepare",
+      "landed": true,
+      "details": "### 2. Paseo import mode\n\n**Status:** Landed\n\n**Depends on:** 1\n\n**Unlocks:** 4\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "3",
+      "title": "Paseo harness",
+      "status": "Landed",
+      "depends": "—",
+      "phase": "Prepare",
+      "landed": true,
+      "details": "### 3. Paseo harness\n\n**Status:** Landed\n\n**Depends on:** No prerequisites\n\n**Unlocks:** 6a\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "4",
+      "title": "Import provider",
+      "status": "Landed",
+      "depends": "2",
+      "phase": "Provider",
+      "landed": true,
+      "details": "### 4. Import provider\n\n**Status:** Landed\n\n**Depends on:** 2\n\n**Unlocks:** 5\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "5",
+      "title": "Remove adapters",
+      "status": "Landed",
+      "depends": "4",
+      "phase": "Provider",
+      "landed": true,
+      "details": "### 5. Remove adapters\n\n**Status:** Landed\n\n**Depends on:** 4\n\n**Unlocks:** 6a\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "6a",
+      "title": "Sessions & timeline",
+      "status": "Landed",
+      "depends": "1, 3, 5",
+      "phase": "Provider",
+      "landed": true,
+      "details": "### 6a. Sessions & timeline\n\n**Status:** Landed\n\n**Depends on:** 1, 3, 5\n\n**Unlocks:** 6b, 7\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "6b",
+      "title": "Provider parity",
+      "status": "Landed",
+      "depends": "6a",
+      "phase": "Provider",
+      "landed": true,
+      "details": "### 6b. Provider parity\n\n**Status:** Landed\n\n**Depends on:** 6a\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "7",
+      "title": "Private channel",
+      "status": "Landed",
+      "depends": "6a",
+      "phase": "Channel",
+      "landed": true,
+      "details": "### 7. Private channel\n\n**Status:** Landed\n\n**Depends on:** 6a\n\n**Unlocks:** 8\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "8",
+      "title": "Per-view events",
+      "status": "Landed",
+      "depends": "7",
+      "phase": "Channel",
+      "landed": true,
+      "details": "### 8. Per-view events\n\n**Status:** Landed\n\n**Depends on:** 7\n\n**Unlocks:** 9, 10, 11a, 11b, 13\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "9",
+      "title": "Actions & forms",
+      "status": "In progress / PR review",
+      "depends": "8",
+      "phase": "Channel",
+      "landed": false,
+      "details": "### 9. Actions & forms\n\n**Status:** In progress / PR review\n\n**Depends on:** 8\n\n**Unlocks:** 11b, 11c, 12\n\n**Sample evidence:** dismiss and reply verified; questionnaire round-trip remains in review. PR review is still in progress.\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "10",
+      "title": "Session lifecycle",
+      "status": "Needs you",
+      "depends": "8",
+      "phase": "Channel",
+      "landed": false,
+      "details": "### 10. Session lifecycle\n\n**Status:** Needs you\n\n**Depends on:** 8\n\n**Unlocks:** 12\n\n**Sample question:** confirm stopped-session behavior. This is illustrative, not a real pending request.\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "11a",
+      "title": "Native todos & counts",
+      "status": "Ready",
+      "depends": "8",
+      "phase": "Native UI",
+      "landed": false,
+      "details": "### 11a. Native todos & counts\n\n**Status:** Ready\n\n**Depends on:** 8\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "11b",
+      "title": "Subagent sessions",
+      "status": "Blocked",
+      "depends": "8, 9",
+      "phase": "Native UI",
+      "landed": false,
+      "details": "### 11b. Subagent sessions\n\n**Status:** Blocked\n\n**Depends on:** 8, 9\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "11c",
+      "title": "Profiles & questions",
+      "status": "Blocked",
+      "depends": "9",
+      "phase": "Native UI",
+      "landed": false,
+      "details": "### 11c. Profiles & questions\n\n**Status:** Blocked\n\n**Depends on:** 9\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "12",
+      "title": "Attention & push",
+      "status": "Blocked",
+      "depends": "9, 10",
+      "phase": "Native UI",
+      "landed": false,
+      "details": "### 12. Attention & push\n\n**Status:** Blocked\n\n**Depends on:** 9, 10\n\n**Unlocks:** 14\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "13",
+      "title": "Pi panel",
+      "status": "In progress",
+      "depends": "8",
+      "phase": "Native UI",
+      "landed": false,
+      "details": "### 13. Pi panel\n\n**Status:** In progress\n\n**Depends on:** 8\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    },
+    {
+      "step": "14",
+      "title": "Retire bb",
+      "status": "Blocked / approval gate",
+      "depends": "12",
+      "phase": "Retire",
+      "landed": false,
+      "details": "### 14. Retire bb\n\n**Status:** Blocked / approval gate\n\n**Depends on:** 12\n\n**Unlocks:** None\n\n**Gate:** parity acceptance criteria for 6–12 and your explicit go-ahead. Dependency completion is not approval.\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md"
+    }
+  ]
+}

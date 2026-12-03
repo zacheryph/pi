@@ -1,0 +1,24 @@
+{
+  "type": "stats",
+  "title": "Roadmap / delivery pulse",
+  "summary": "Fictional comparison snapshot: 9 / 17 steps landed (53%). Not live progress. Unweighted delivery completion.",
+  "items": [
+    {
+      "label": "Steps landed",
+      "value": "9 / 17"
+    },
+    {
+      "label": "Delivery completion",
+      "value": 53,
+      "unit": "%"
+    },
+    {
+      "label": "In progress",
+      "value": 2
+    },
+    {
+      "label": "Needs you",
+      "value": 1
+    }
+  ]
+}
