@@ -157,7 +157,12 @@ describe("Delivery", () => {
     delivery.suspend();
     delivery.add(item("pending"));
     let sends = 0;
-    delivery.rebind({ isIdle: () => true, send: () => void sends++ });
+    delivery.rebind({
+      isIdle: () => true,
+      send: () => {
+        sends++;
+      },
+    });
     delivery.suspend();
     await new Promise((resolve) => setImmediate(resolve));
     expect(sends).toBe(0);
