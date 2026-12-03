@@ -121,15 +121,8 @@ export function createAttentionScreen(store: AttentionStore, actions: AttentionA
       />
     ) : null;
 
-    if (compact)
-      return (
-        <View
-          style={{ flex: 1, backgroundColor: look.colors.surface0 }}
-          testID="personal-pi-attention"
-        >
-          {pane ?? list}
-        </View>
-      );
+    // Keep the pane in the same place in the React tree when the layout changes, so a
+    // questionnaire's answers and an attention item's reply survive a resize or rotation.
     return (
       <View
         style={{ flex: 1, flexDirection: "row", backgroundColor: look.colors.surface0 }}
@@ -137,14 +130,16 @@ export function createAttentionScreen(store: AttentionStore, actions: AttentionA
       >
         <View
           style={{
-            width: LIST_WIDTH,
-            borderRightWidth: 1,
+            display: compact && pane ? "none" : "flex",
+            flex: compact ? 1 : undefined,
+            width: compact ? undefined : LIST_WIDTH,
+            borderRightWidth: compact ? 0 : 1,
             borderRightColor: look.colors.border,
           }}
         >
           {list}
         </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ display: compact && !pane ? "none" : "flex", flex: 1, minWidth: 0 }}>
           {pane ?? (
             <View style={{ padding: look.inset }}>
               <Message look={look} text={rows.length ? "Choose an item." : ""} />
