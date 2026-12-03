@@ -267,6 +267,9 @@ conflict and interrupted-write tests; registry/package-boundary checks.
 **Rollback:** Unregister plugin; retain its versioned data for recovery.
 **Depends on:** 1 · **Size:** M
 
+**Prepared:** `417b558` · independent review PASS · 15 repository tests, dual
+type checks, root checks and registry/boundary verification passed.
+
 ### 3. Add live validated server operations
 
 **Type:** contract
@@ -284,6 +287,12 @@ saves consistently, with bounded results and no leaked subscriptions.
 **Ships alone:** Yes, as the plugin's tested server surface.
 **Rollback:** Unregister handlers and preserve data.
 **Depends on:** 2 · **Size:** S
+
+**Verification:** Independent review PASS; real Paseo 0.18.2 two-client run
+`306871cb-b90c-4ee7-bb3f-2d3a735683cd` verified create/archive/restore snapshots,
+stale capture/launch draft conflicts, archived pages 10+2, ready host choices,
+registration cleanup 0→1→0 and reconnect revision 31 with acknowledged drafts.
+All 29 plugin tests, dual type checks, root checks and scoped precommit passed.
 
 ### 4. Add idempotent launch and lifecycle reconciliation
 
@@ -408,9 +417,9 @@ this table records their progress, with GitHub status checked directly.
 | ---------------- | ------------------------------------ | ---------- | ----------- |
 | paseo-ideas-1    | Prove host launch and persistence    | —          | completed   |
 | paseo-ideas-2    | Add server-owned repository          | 1          | in progress |
-| paseo-ideas-3    | Add live validated operations        | 2          | pending     |
-| paseo-ideas-4    | Add launch and reconciliation        | 1, 2, 3    | pending     |
-| paseo-ideas-5    | Add capture and lists                | 3          | pending     |
+| paseo-ideas-3    | Add live validated operations        | 2          | in progress |
+| paseo-ideas-4    | Add launch and reconciliation        | 1, 2, 3    | in progress |
+| paseo-ideas-5    | Add capture and lists                | 3          | in progress |
 | paseo-ideas-6    | Add editable launch form             | 4, 5       | pending     |
 | paseo-ideas-7    | Document and verify                  | 6          | pending     |
 | paseo-ideas-done | Update status after every step lands | 1–7        | pending     |
@@ -426,3 +435,13 @@ fresh-client changed-request check and a separate real-daemon run. That run
 1→2 after the second create with lost replies, and 2→2 after restart. It
 confirmed different daemon process ids before/after restart and clean shutdown.
 PR #306 passed all GitHub checks and merged as `f164245`.
+
+Step 2 implementation: `417b558`, worker `/root/ideas_server`, independently
+reviewed PASS by `/root/host_contract_review`. Setup fixture follow-up `4919174`
+passed all 118 script tests. The broad run passed all 4,665 workspace tests,
+170 job tests (2 skipped) and bundle verification.
+
+Step 3 implementation and independent real-daemon review passed. Its operations
+now provide authoritative bounded snapshots and revisioned draft updates. Steps
+4 and 5 can proceed in parallel on separate server/client scopes; all steps
+remain in progress until the combined PR merges.
