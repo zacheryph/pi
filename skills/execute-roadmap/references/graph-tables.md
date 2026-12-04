@@ -14,19 +14,23 @@ shape, table for scale, stats for the pulse**. Generate every payload with
 
 ## Is it present?
 
-Not by default in this repository. As of this writing the plugin lives only
-as a comparison prototype on the `docs/paseo-roadmap-visuals` branch
-(`docs/paseo/roadmap-visuals/graph-tables/`): Paseo 0.18.2, the upstream
-`zminds/paseo-plugin-graph-tables` at `ec28bcd2`, a **fictional 9/17
-snapshot** against `2026-12-02-paseo-pi.md`, with no plugin rendering code
-modified and nothing installed in the user's normal Paseo setup. It is a
-rendering comparison, not a live roadmap integration.
+Yes — in the Paseo host this repository's author uses. The plugin
+`agent-graph-tables` (registry `zminds/graph-tables`, at the same revision
+the prototype compared, `ec28bcd2`) is enabled in
+`~/.paseo/config.json` and its skill is synced to
+`~/.agents/skills/paseo-graph-tables/` and
+`~/.claude/skills/paseo-graph-tables/`. Paseo 0.19.1 satisfies the
+plugin's `>=0.14.0` requirement. The comparison prototype that introduced
+this reference lives on the `docs/paseo-roadmap-visuals` branch
+(`docs/paseo/roadmap-visuals/graph-tables/`); it is not needed again.
 
-Detect it in the running host, in this order:
+Detect it in any Paseo host, in this order:
 
-1. The host's installed-plugin list names `graph-tables`, or a `paseo-view`
-   / `paseo-graph` fence in the conversation renders as an interactive view.
-2. The plugin's documented view tools (`show_view` queries) answer.
+1. The host's plugin config (`~/.paseo/config.json`) enables
+   `agent-graph-tables`, or the synced skill exists at
+   `~/.agents/skills/paseo-graph-tables/SKILL.md`.
+2. A `paseo-view` / `paseo-graph` fence in the conversation renders as an
+   interactive view, or the `show_view` tool is available.
 
 If neither holds, do not emit fences and do not install it just for this.
 The roadmap document and todos are the ledger; the graph is a view of them.
