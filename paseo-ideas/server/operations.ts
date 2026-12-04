@@ -1,3 +1,4 @@
+import type { PaseoApi } from "@getpaseo/client";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import {
@@ -15,6 +16,7 @@ import {
   launchDraftWatch,
   providerChoices,
   workspacesList,
+  workspaceGet,
   type IdeaDetail,
   type IdeaSummary,
   type ListInput,
@@ -23,7 +25,7 @@ import {
   type OperationResult,
 } from "../shared/rpc.ts";
 import type { Idea } from "../shared/models.ts";
-import { ChoicesError, getProviderChoices, listWorkspaces } from "./choices.ts";
+import { ChoicesError, getProviderChoices, listWorkspaces, resolveWorkspace } from "./choices.ts";
 import { DraftConflictError, IdeasError, type IdeasRepository } from "./repository.ts";
 
 export function operationError(error: unknown): OperationError {
@@ -87,53 +89,92 @@ export function listValue(repository: IdeasRepository, input: ListInput): ListVa
 export function serveIdeasOperations(
   server: Pick<PluginServerContext, "handle">,
   ready: Promise<IdeasRepository>,
+  options: {
+    prepare?: (paseo: PaseoApi) => Promise<void>;
+    refreshIdea?: (paseo: PaseoApi, id: string) => Promise<unknown>;
+  } = {},
 ): () => void {
   // Startup may fail before the first caller; handlers still report that same actionable error.
   void ready.catch(() => undefined);
   const stops = new Set<() => void>();
   let closed = false;
-  server.handle(ideasList, (input) => operationResult(async () => listValue(await ready, input)));
-  server.handle(ideasGet, (input) =>
-    operationResult(async () => ideaDetail((await ready).getIdea(input.id))),
+  async function repositoryFor(
+    context: { paseo: PaseoApi },
+    id?: string,
+  ): Promise<IdeasRepository> {
+    const repository = await ready;
+    await options.prepare?.(context.paseo);
+    if (id) await options.refreshIdea?.(context.paseo, id);
+    return repository;
+  }
+  server.handle(ideasList, (input, context) =>
+    operationResult(async () => listValue(await repositoryFor(context), input)),
   );
-  server.handle(ideasCreate, (input) =>
-    operationResult(async () => ideaDetail(await (await ready).createIdea(input))),
-  );
-  server.handle(ideasArchive, (input) =>
-    operationResult(async () => ideaDetail(await (await ready).archiveIdea(input.id))),
-  );
-  server.handle(ideasRestore, (input) =>
-    operationResult(async () => ideaDetail(await (await ready).restoreIdea(input.id))),
-  );
-  server.handle(captureGet, (input) =>
-    operationResult(async () => (await ready).getCaptureDraft(input.key)),
-  );
-  server.handle(captureSave, (input) =>
+  server.handle(ideasGet, (input, context) =>
     operationResult(async () =>
-      (await ready).saveCaptureDraft(input.key, input.expectedRevision, input.draft),
+      ideaDetail((await repositoryFor(context, input.id)).getIdea(input.id)),
     ),
   );
-  server.handle(launchDraftGet, (input) =>
-    operationResult(async () => (await ready).getIdea(input.id).draft),
+  server.handle(ideasCreate, (input, context) =>
+    operationResult(async () => ideaDetail(await (await repositoryFor(context)).createIdea(input))),
   );
-  server.handle(launchDraftSave, (input) =>
+  server.handle(ideasArchive, (input, context) =>
     operationResult(async () =>
-      (await ready).saveLaunchDraft(input.id, input.expectedRevision, input.draft),
+      ideaDetail(await (await repositoryFor(context)).archiveIdea(input.id)),
     ),
   );
-  server.handle(workspacesList, (input, { paseo }) =>
-    operationResult(() => listWorkspaces(paseo, input)),
+  server.handle(ideasRestore, (input, context) =>
+    operationResult(async () =>
+      ideaDetail(await (await repositoryFor(context)).restoreIdea(input.id)),
+    ),
   );
-  server.handle(providerChoices, (input, { paseo }) =>
-    operationResult(() => getProviderChoices(paseo, input)),
+  server.handle(captureGet, (input, context) =>
+    operationResult(async () => (await repositoryFor(context)).getCaptureDraft(input.key)),
+  );
+  server.handle(captureSave, (input, context) =>
+    operationResult(async () =>
+      (await repositoryFor(context)).saveCaptureDraft(
+        input.key,
+        input.expectedRevision,
+        input.draft,
+      ),
+    ),
+  );
+  server.handle(launchDraftGet, (input, context) =>
+    operationResult(async () => (await repositoryFor(context, input.id)).getIdea(input.id).draft),
+  );
+  server.handle(launchDraftSave, (input, context) =>
+    operationResult(async () =>
+      (await repositoryFor(context)).saveLaunchDraft(input.id, input.expectedRevision, input.draft),
+    ),
+  );
+  server.handle(workspaceGet, (input, context) =>
+    operationResult(async () => {
+      await repositoryFor(context);
+      return resolveWorkspace(context.paseo, input.workspaceId);
+    }),
+  );
+  server.handle(workspacesList, (input, context) =>
+    operationResult(async () => {
+      await repositoryFor(context);
+      return listWorkspaces(context.paseo, input);
+    }),
+  );
+  server.handle(providerChoices, (input, context) =>
+    operationResult(async () => {
+      await repositoryFor(context);
+      return getProviderChoices(context.paseo, input);
+    }),
   );
 
   function watch<Event>(
     context: { signal: AbortSignal; push: (event: Event) => Promise<void> },
     snapshot: (repository: IdeasRepository) => Event,
     failure: (error: OperationError) => Event,
+    prepared: Promise<IdeasRepository>,
   ): void {
     const { push, signal } = context;
+    void prepared.catch(() => undefined);
     if (closed || signal.aborted) return;
     let off: (() => void) | undefined;
     let stopped = false;
@@ -168,7 +209,7 @@ export function serveIdeasOperations(
     };
     stops.add(stop);
     signal.addEventListener("abort", stop, { once: true });
-    void ready
+    void prepared
       .then((repository) => {
         if (stopped || closed || signal.aborted) return;
         const report = () => {
@@ -191,6 +232,7 @@ export function serveIdeasOperations(
       context,
       (repository) => ({ type: "snapshot" as const, ...listValue(repository, input) }),
       (error) => ({ type: "error" as const, error }),
+      repositoryFor(context),
     );
   });
   server.handle(captureWatch, (input, context) => {
@@ -202,6 +244,7 @@ export function serveIdeasOperations(
         draft: repository.getCaptureDraft(input.key),
       }),
       (error) => ({ type: "error" as const, error }),
+      repositoryFor(context),
     );
   });
   server.handle(launchDraftWatch, (input, context) => {
@@ -213,6 +256,7 @@ export function serveIdeasOperations(
         draft: repository.getIdea(input.id).draft,
       }),
       (error) => ({ type: "error" as const, error }),
+      repositoryFor(context),
     );
   });
   return () => {

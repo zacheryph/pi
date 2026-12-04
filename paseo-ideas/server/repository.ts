@@ -47,6 +47,10 @@ export interface RepositoryOptions {
   /** Storage boundary: a failure may have happened after rename, so mutations then fail closed. */
   persist?: (file: string, contents: string) => Promise<void>;
 }
+export interface LaunchObservation {
+  presence: "present" | "archived" | "missing" | "workspace-archived";
+  archivedAt?: string;
+}
 export interface IdeaPage {
   ideas: Idea[];
   nextCursor: string | null;
@@ -90,6 +94,12 @@ export interface IdeasRepository {
     agentId: string,
     status: LaunchStatus,
     error?: string | null,
+  ): Promise<LaunchIntent>;
+  observeLaunch(
+    id: string,
+    agentId: string,
+    observation: LaunchObservation,
+    expectedRevision?: number,
   ): Promise<LaunchIntent>;
   watch(listener: (revision: number) => void): () => void;
   flush(): Promise<void>;
@@ -136,12 +146,13 @@ export async function openIdeasRepository(
     if (!idea) throw new IdeasError("not_found", "This idea no longer exists.");
     return idea;
   };
-  function mutate<T>(change: (data: RepositoryState) => T): Promise<T> {
+  function mutate<T>(change: (data: RepositoryState) => T, skipUnchanged = false): Promise<T> {
     if (closing) return Promise.reject(new IdeasError("closed", "The Ideas repository is closed."));
     const result = queue.then(async () => {
       if (fault) throw fault;
       const next = clone(state);
       const value = change(next);
+      if (skipUnchanged && JSON.stringify(next) === JSON.stringify(state)) return clone(value);
       next.revision++;
       const validated = repositoryStateSchema.parse(next);
       try {
@@ -190,6 +201,8 @@ export async function openIdeasRepository(
         );
       const timestamp = now();
       idea.archivedAt = archived ? (idea.archivedAt ?? timestamp) : null;
+      if (!archived) idea.restoredAt = timestamp;
+      if (idea.launch) idea.launch.revision++;
       idea.updatedAt = timestamp;
       return idea;
     });
@@ -256,7 +269,7 @@ export async function openIdeasRepository(
           next.captureDrafts[input.captureKey] = {
             ...emptyCapture(),
             revision: draft.revision + 1,
-            updatedAt: now(),
+            updatedAt: null,
           };
         }
         const timestamp = now();
@@ -269,6 +282,7 @@ export async function openIdeasRepository(
           createdAt: timestamp,
           updatedAt: timestamp,
           archivedAt: null,
+          restoredAt: null,
           launch: null,
           draft: {
             revision: 0,
@@ -327,6 +341,8 @@ export async function openIdeasRepository(
         const timestamp = now();
         idea.launch = {
           ...data,
+          revision: 0,
+          host: { presence: "unknown", agentArchivedAt: null, workspaceArchivedAt: null },
           status: "pending",
           error: null,
           createdAt: timestamp,
@@ -359,12 +375,74 @@ export async function openIdeasRepository(
             "invalid_transition",
             "An attempted launch cannot become unsubmitted again.",
           );
+        if (idea.launch.status === status && idea.launch.error === error) return idea.launch;
+        idea.launch.revision++;
         idea.launch.status = status;
         idea.launch.error = error;
         idea.launch.updatedAt = now();
         idea.updatedAt = idea.launch.updatedAt;
         return idea.launch;
       });
+    },
+    observeLaunch(id, agentId, observation, expectedRevision) {
+      z.object({
+        presence: z.enum(["present", "archived", "missing", "workspace-archived"]),
+        archivedAt: z.string().max(200).optional(),
+      })
+        .strict()
+        .parse(observation);
+      if (expectedRevision !== undefined) revisionSchema.parse(expectedRevision);
+      return mutate((next) => {
+        const idea = find(next, id);
+        const launch = idea.launch;
+        if (!launch || launch.request.agentId !== agentId)
+          throw new IdeasError("conflict", "The observed host identity does not match this idea.");
+        if (expectedRevision !== undefined && launch.revision !== expectedRevision) return launch;
+        const before = JSON.stringify(launch);
+        const timestamp = now();
+        const newerThanRestore = (hostTimestamp: string | undefined) =>
+          idea.restoredAt === null ||
+          (hostTimestamp !== undefined &&
+            Number.isFinite(Date.parse(hostTimestamp)) &&
+            Date.parse(hostTimestamp) > idea.restoredAt);
+        let archive = false;
+        if (observation.presence === "present") {
+          launch.host.presence = "present";
+          launch.status = "started";
+          launch.error = null;
+        } else if (observation.presence === "archived") {
+          const archivedAt = observation.archivedAt ?? "unknown";
+          archive =
+            archivedAt !== launch.host.agentArchivedAt && newerThanRestore(observation.archivedAt);
+          launch.host.agentArchivedAt = archivedAt;
+          launch.host.presence = "archived";
+          launch.status = "started";
+          launch.error = null;
+        } else if (observation.presence === "workspace-archived") {
+          const archivedAt = observation.archivedAt ?? "unknown";
+          archive =
+            archivedAt !== launch.host.workspaceArchivedAt &&
+            newerThanRestore(observation.archivedAt);
+          launch.host.workspaceArchivedAt = archivedAt;
+          launch.host.presence = "archived";
+        } else if (launch.status === "started" || launch.status === "missing") {
+          archive = launch.host.presence !== "missing" && launch.host.presence !== "archived";
+          launch.host.presence = "missing";
+          launch.status = "missing";
+          launch.error = "The linked agent is no longer available.";
+        } else {
+          launch.status = "uncertain";
+          launch.error =
+            "No agent is confirmed yet. Recover this saved launch before trying another request.";
+        }
+        if (archive) idea.archivedAt ??= timestamp;
+        if (JSON.stringify(launch) !== before || archive) {
+          launch.revision++;
+          launch.updatedAt = timestamp;
+          idea.updatedAt = timestamp;
+        }
+        return launch;
+      }, true);
     },
     watch(listener) {
       if (closing) throw new IdeasError("closed", "The Ideas repository is closed.");

@@ -316,6 +316,13 @@ fake adapter and the daemon probe; no newest-N lookup used for absence proof.
 **Rollback:** Disable new launches; retain intents and recover existing agents.
 **Depends on:** 1–3 · **Size:** M
 
+**Checkpoint:** Server launch/recovery and lifecycle reconciliation implemented.
+The actual product probe verified pre-claim validation, concurrent launch 0→1,
+lost replies 1→2 and restart 2→2, plus host archive, stable restore and known-id
+deletion without a replacement. Scoped precommit passes all 63 current plugin
+tests, dual type checks, root checks and all 118 script tests. Final independent
+checkpoint review is in progress; this step is not yet landed.
+
 ### The change
 
 ### 5. Add native capture and Ideas lists
@@ -445,3 +452,8 @@ Step 3 implementation and independent real-daemon review passed. Its operations
 now provide authoritative bounded snapshots and revisioned draft updates. Steps
 4 and 5 can proceed in parallel on separate server/client scopes; all steps
 remain in progress until the combined PR merges.
+
+Push checkpoint requested by the user: preserve separate server step 4 and
+client step 5 commits before proceeding to the native launch form. Both share
+the passing scoped precommit run; final independent checkpoint review continues
+against the unchanged source. Steps 6 and 7 remain unfinished.

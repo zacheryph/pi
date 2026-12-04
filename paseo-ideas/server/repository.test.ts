@@ -118,7 +118,11 @@ describe("server-owned idea repository", () => {
       captureKey: "global",
       captureRevision: 1,
     });
-    expect(repo.getCaptureDraft("global")).toMatchObject({ text: "", revision: 2 });
+    expect(repo.getCaptureDraft("global")).toMatchObject({
+      text: "",
+      revision: 2,
+      updatedAt: null,
+    });
     const updated = await repo.saveLaunchDraft(
       idea.id,
       0,
