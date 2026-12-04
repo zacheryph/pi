@@ -11,6 +11,7 @@ export interface ScreenActions {
   resolveWorkspace: ResolveWorkspace;
   refresh: (id: string) => Promise<IdeaDetail>;
   capture: () => void;
+  review: (id: string) => void;
   archive: (id: string) => Promise<void>;
   restore: (id: string) => Promise<void>;
 }
@@ -170,13 +171,14 @@ function IdeaRow({
   actions: ScreenActions;
   openAgent?: (id: string) => void;
 }) {
-  const workspace = useWorkspace(idea.placement.workspaceId ?? "");
+  const workspaceId = idea.launch?.workspaceId ?? idea.placement.workspaceId;
+  const workspace = useWorkspace(workspaceId ?? "");
   const [workspaceLabel, setWorkspaceLabel] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     setWorkspaceLabel(null);
-    if (idea.placement.workspaceId)
-      void actions.resolveWorkspace(idea.placement.workspaceId).then(
+    if (workspaceId)
+      void actions.resolveWorkspace(workspaceId).then(
         (row) => {
           if (active) setWorkspaceLabel(`${row.projectLabel} · ${row.label}`);
         },
@@ -187,7 +189,7 @@ function IdeaRow({
     return () => {
       active = false;
     };
-  }, [idea.placement.workspaceId, actions]);
+  }, [workspaceId, actions]);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
   const act = async () => {
@@ -207,7 +209,7 @@ function IdeaRow({
     workspaceLabel ??
     (workspace
       ? `${workspace.projectDisplayName} · ${workspace.title ?? workspace.name}`
-      : idea.placement.workspaceId
+      : workspaceId
         ? "Saved workspace — loading details…"
         : idea.placement.projectId
           ? "Project preference — choose a workspace to start"
@@ -243,6 +245,15 @@ function IdeaRow({
           }
           onPress={() => void act()}
         />
+        {idea.archivedAt === null && !linked ? (
+          <Button
+            colors={colors}
+            primary
+            label={idea.launch ? "Review launch" : "Start agent"}
+            testID={`ideas-review-${idea.id}`}
+            onPress={() => actions.review(idea.id)}
+          />
+        ) : null}
         {linked && openAgent ? (
           <Button
             colors={colors}
