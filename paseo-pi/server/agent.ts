@@ -698,9 +698,14 @@ function createPiPaseoExtensionFile({
 
 	  ${
       systemPrompt
-        ? `pi.on("before_agent_start", async (event) => ({
-	    systemPrompt: event.systemPrompt + "\\n\\n" + ${JSON.stringify(systemPrompt)},
-	  }));`
+        ? `// Append through the prompt's inputs: returning systemPrompt would force the whole prompt,
+	  // which stops a main-agent profile from adding its own section.
+	  pi.on("before_agent_start", async (event) => {
+	    const options = event.systemPromptOptions;
+	    options.appendSystemPrompt = [options.appendSystemPrompt, ${JSON.stringify(systemPrompt)}]
+	      .filter(Boolean)
+	      .join("\\n\\n");
+	  });`
         : ""
     }
 
