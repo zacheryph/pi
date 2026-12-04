@@ -272,3 +272,29 @@ export const providerChoices = defineRpc({
   input: choicesInputSchema,
   output: resultSchema(providerChoicesSchema),
 });
+
+/** Launch only the acknowledged server draft at this exact revision. */
+export const ideasLaunch = defineRpc({
+  name: "ideas.launch",
+  input: z.object({ id: z.uuid(), expectedRevision: z.number().int().nonnegative() }).strict(),
+  output: resultSchema(ideaDetailSchema),
+});
+/** Retry the already frozen request/identity; never allocate another on uncertainty. */
+export const ideasRecover = defineRpc({
+  name: "ideas.recover",
+  input: ideaIdInputSchema,
+  output: resultSchema(ideaDetailSchema),
+});
+/** Refresh one known linked id, including archive/deletion that has no hook. */
+export const ideasRefresh = defineRpc({
+  name: "ideas.refresh",
+  input: ideaIdInputSchema,
+  output: resultSchema(ideaDetailSchema),
+});
+
+/** Resolve a remembered selection independently of the current workspace page/search. */
+export const workspaceGet = defineRpc({
+  name: "choices.workspace",
+  input: z.object({ workspaceId: idSchema }).strict(),
+  output: resultSchema(workspaceChoiceSchema),
+});

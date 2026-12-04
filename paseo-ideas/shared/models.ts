@@ -80,7 +80,20 @@ export const launchIntentInputSchema = z
     request: launchRequestSchema,
   })
   .strict();
+export const hostObservationSchema = z
+  .object({
+    presence: z.enum(["unknown", "present", "archived", "missing"]).default("unknown"),
+    agentArchivedAt: z.string().max(200).nullable().default(null),
+    workspaceArchivedAt: z.string().max(200).nullable().default(null),
+  })
+  .strict();
 export const launchIntentSchema = launchIntentInputSchema.extend({
+  revision: z.number().int().nonnegative().default(0),
+  host: hostObservationSchema.default({
+    presence: "unknown",
+    agentArchivedAt: null,
+    workspaceArchivedAt: null,
+  }),
   status: launchStatusSchema,
   error: z.string().max(4_000).nullable(),
   createdAt: z.number().int().nonnegative(),
@@ -96,6 +109,7 @@ export const ideaSchema = z
     createdAt: z.number().int().nonnegative(),
     updatedAt: z.number().int().nonnegative(),
     archivedAt: z.number().int().nonnegative().nullable(),
+    restoredAt: z.number().int().nonnegative().nullable().default(null),
     draft: launchDraftSchema,
     launch: launchIntentSchema.nullable(),
   })
