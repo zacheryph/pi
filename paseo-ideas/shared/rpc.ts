@@ -49,6 +49,7 @@ export const ideaSummarySchema = z
     launch: z
       .object({
         agentId: z.uuid(),
+        workspaceId: idSchema,
         status: launchStatusSchema,
         error: z.string().max(4_000).nullable(),
       })

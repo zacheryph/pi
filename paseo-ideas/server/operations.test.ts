@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -156,6 +157,48 @@ describe("validated Ideas server operations", () => {
     expect(list.revision).toBe(repo.revision);
     expect(list.ideas[0]).not.toHaveProperty("draft");
     expect(JSON.stringify(list).length).toBeLessThan(1_000);
+  });
+
+  it("projects the immutable launch workspace for globally captured ideas in started and archived summaries", async () => {
+    const repo = await repository();
+    const api = harness(Promise.resolve(repo));
+    const idea = value(await api.call(rpc.ideasCreate, { text: "Global capture" }));
+    expect(idea.placement).toEqual({ projectId: null, workspaceId: null });
+    const { revision: _revision, updatedAt: _updatedAt, ...draft } = idea.draft;
+    await api.call(rpc.launchDraftSave, {
+      id: idea.id,
+      expectedRevision: 0,
+      draft: { ...draft, workspaceId: "wks_selected", prompt: "x".repeat(100_000) },
+    });
+    const agentId = randomUUID();
+    await repo.claimLaunch(idea.id, 1, {
+      workspaceId: "wks_selected",
+      request: {
+        agentId,
+        idempotencyKey: "selected-workspace",
+        prompt: "x".repeat(100_000),
+        title: "",
+        config: { provider: "other/vendor/model" },
+        metadata: {},
+      },
+    });
+    await repo.settleLaunch(idea.id, agentId, "started");
+    const started = value(await api.call(rpc.ideasList, { state: "started" }));
+    expect(started.ideas).toMatchObject([
+      {
+        id: idea.id,
+        placement: { projectId: null, workspaceId: null },
+        launch: { agentId, workspaceId: "wks_selected", status: "started" },
+      },
+    ]);
+    expect(started.ideas[0]).not.toHaveProperty("draft");
+    expect(JSON.stringify(started).length).toBeLessThan(1_000);
+    await api.call(rpc.ideasArchive, { id: idea.id });
+    const archived = value(await api.call(rpc.ideasList, { state: "archived" }));
+    expect(archived.ideas[0]?.launch).toEqual(started.ideas[0]?.launch);
+    expect(value(await api.call(rpc.ideasGet, { id: idea.id })).launch?.workspaceId).toBe(
+      "wks_selected",
+    );
   });
 
   it("keeps two subscribers synchronized and reconnects from a current snapshot", async () => {

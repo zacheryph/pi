@@ -1,4 +1,8 @@
-import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import type {
+  PluginClientContext,
+  PluginSidebarItemProps,
+  PluginScreenProps,
+} from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useSyncExternalStore } from "react";
 import type { CaptureDraftInput, Placement } from "./shared/models.ts";
@@ -9,6 +13,13 @@ import {
   ideasArchive,
   ideasCreate,
   ideasList,
+  ideasGet,
+  ideasLaunch,
+  ideasRecover,
+  launchDraftGet,
+  launchDraftSave,
+  launchDraftWatch,
+  providerChoices,
   ideasRestore,
   ideasRefresh,
   ideasWatch,
@@ -20,6 +31,8 @@ import { createDraft, unwrap, type DraftController } from "./client/draft.ts";
 import { createList } from "./client/list.ts";
 import { keepWatching } from "./client/watch.ts";
 import { createIdeasScreen } from "./client/screen.tsx";
+import { createLaunch, type LaunchController } from "./client/launch-state.ts";
+import { LaunchForm, type LaunchActions } from "./client/launch.tsx";
 import type { LoadWorkspaces, ResolveWorkspace } from "./client/ui.tsx";
 
 /** All durable state is read/written through the server; these controllers hold transient views. */
@@ -28,6 +41,8 @@ export default function contribute(client: PluginClientContext) {
   let disposed = false;
   let creating: CaptureSession | null = null;
   const listeners = new Set<() => void>();
+  const launches = new Map<string, LaunchController>();
+  const review = (id: string) => client.openScreen({ screenId: "ideas", params: { idea: id } });
   const drafts = new Map<string, DraftController<CaptureDraftInput>>();
   let stopCapture: (() => void) | undefined;
   const emit = () => {
@@ -119,7 +134,8 @@ export default function contribute(client: PluginClientContext) {
     emit();
     return true;
   };
-  const saveCapture = async () => {
+  const saveCapture = async (reviewAfter = false) => {
+    let createdId: string | undefined;
     const current = session;
     if (!current || creating) return false;
     creating = current;
@@ -127,13 +143,14 @@ export default function contribute(client: PluginClientContext) {
       if (!(await current.controller.flush())) return false;
       const draft = current.controller.get();
       if (!draft.value) return false;
-      unwrap(
+      const created = unwrap(
         await client.rpc(ideasCreate, {
           ...draft.value,
           captureKey: current.key,
           captureRevision: draft.revision,
         }),
       );
+      createdId = created.id;
     } catch (error) {
       current.controller.reject(error);
       return false;
@@ -149,10 +166,46 @@ export default function contribute(client: PluginClientContext) {
       session = null;
       emit();
     }
+    if (reviewAfter && createdId) review(createdId);
     return true;
   };
-  const Screen = createIdeasScreen(lists, {
+  const launchActions: LaunchActions = {
+    loadWorkspaces,
     resolveWorkspace,
+    choices: async (input) => unwrap(await client.rpc(providerChoices, input)),
+    back: () => client.openScreen({ screenId: "ideas" }),
+    controller(id) {
+      let controller = launches.get(id);
+      if (!controller) {
+        controller = createLaunch({
+          getDraft: async () => unwrap(await client.rpc(launchDraftGet, { id })),
+          saveDraft: async (draft, expectedRevision) =>
+            unwrap(await client.rpc(launchDraftSave, { id, expectedRevision, draft })),
+          detail: async () => unwrap(await client.rpc(ideasGet, { id })),
+          refresh: async () => unwrap(await client.rpc(ideasRefresh, { id })),
+          launch: async (expectedRevision) =>
+            unwrap(await client.rpc(ideasLaunch, { id, expectedRevision })),
+          recover: async () => unwrap(await client.rpc(ideasRecover, { id })),
+          watch(event, closed) {
+            return client.subscribe(
+              launchDraftWatch,
+              { id },
+              (value) => {
+                if (value.type === "error") closed(new Error(value.error.message));
+                else event(value.draft);
+              },
+              { onClosed: ({ error }) => closed(error) },
+            );
+          },
+        });
+        launches.set(id, controller);
+      }
+      return controller;
+    },
+  };
+  const ListScreen = createIdeasScreen(lists, {
+    resolveWorkspace,
+    review,
     refresh: async (id) => unwrap(await client.rpc(ideasRefresh, { id })),
     capture: () => openCapture(),
     archive: async (id) => {
@@ -162,6 +215,18 @@ export default function contribute(client: PluginClientContext) {
       unwrap(await client.rpc(ideasRestore, { id }));
     },
   });
+  function Screen(props: PluginScreenProps) {
+    return props.params.idea ? (
+      <LaunchForm
+        key={props.params.idea}
+        id={props.params.idea}
+        actions={launchActions}
+        host={props}
+      />
+    ) : (
+      <ListScreen {...props} />
+    );
+  }
   function Sidebar(props: PluginSidebarItemProps) {
     const current = useSyncExternalStore(listen, () => session);
     return (
@@ -209,6 +274,8 @@ export default function contribute(client: PluginClientContext) {
     stopCapture?.();
     for (const stop of remove) void stop();
     for (const draft of drafts.values()) draft.dispose();
+    for (const launch of launches.values()) launch.dispose();
+    launches.clear();
     drafts.clear();
     listeners.clear();
     lists.stop();

@@ -1,6 +1,6 @@
 # Ideas for Paseo
 
-Status: in progress · Updated: 2026-12-03
+Status: in progress · Updated: 2026-12-04
 
 ## Goal brief
 
@@ -267,7 +267,7 @@ conflict and interrupted-write tests; registry/package-boundary checks.
 **Rollback:** Unregister plugin; retain its versioned data for recovery.
 **Depends on:** 1 · **Size:** M
 
-**Prepared:** `417b558` · independent review PASS · 15 repository tests, dual
+**Prepared:** `868f7e7` · independent review PASS · 15 repository tests, dual
 type checks, root checks and registry/boundary verification passed.
 
 ### 3. Add live validated server operations
@@ -321,7 +321,7 @@ The actual product probe verified pre-claim validation, concurrent launch 0→1,
 lost replies 1→2 and restart 2→2, plus host archive, stable restore and known-id
 deletion without a replacement. Scoped precommit passes all 63 current plugin
 tests, dual type checks, root checks and all 118 script tests. Final independent
-checkpoint review is in progress; this step is not yet landed.
+checkpoint review passed; this step is not yet landed.
 
 ### The change
 
@@ -349,7 +349,7 @@ screenshots and two-client/reconnect check with a preserved active composer.
 Worker browser verification passed desktop/phone composer preservation, two-client
 updates, conflict reload/reapply, reconnect and ten-item pagination. Fourteen
 client model tests and the combined 63-test plugin/scoped precommit run pass.
-Final independent browser review is in progress; no launch form is enabled yet.
+Final independent desktop/phone review passed; the launch form is next.
 
 ### 6. Add the native editable launch form
 
@@ -374,6 +374,13 @@ scenario on scripted Pi, plus other-provider request validation tests.
 **Depends on:** 4–5 · **Size:** M
 
 ### Clean up
+
+**Verification:** Independent review PASS: the native edit/launch flow, cross-client
+conflicts, offline retry, acknowledged draft restart, explicit placement,
+concurrent desktop/phone submission, recovery of a reserved identity and
+archive/restore all passed real Paseo 0.18.2 checks. A focused follow-up verified
+Started/Archived labels use the chosen launch workspace rather than the original
+capture preference. All 73 plugin tests and dual type checks pass.
 
 ### 7. Document and verify the completed plugin
 
@@ -416,54 +423,39 @@ implemented by step 1.
 
 ## Execution ledger
 
-Delivery: one pull request for steps 2–7, as explicitly requested by the user
-after PR #306 merged on 2026-12-03, with at least one commit per step in roadmap
-order. This overrides the skill's per-step PR and merge gates. Each dependent
-step may begin after its prerequisites pass independent review and are committed
-on the shared implementation branch. Steps remain in progress until the combined
-PR merges. Step 1 has landed; deploy not verified: no deployment method exists
-for this source-loaded repository. The execution tools
-`todo_list`, `todo_upsert` and `git_pr_watch` are unavailable in this environment;
-this table records their progress, with GitHub status checked directly.
+Delivery: one pull request for steps 2–7, explicitly requested by the user
+after PR #306 merged, with at least one commit per step. This overrides the
+skill's per-step PR/merge gates. Independent CI/documentation preparation ran
+alongside form verification; final commits remain in roadmap order. Prepared
+steps stay in progress until the combined PR merges.
 
-| Key              | Step                                 | Depends on | State       |
-| ---------------- | ------------------------------------ | ---------- | ----------- |
-| paseo-ideas-1    | Prove host launch and persistence    | —          | completed   |
-| paseo-ideas-2    | Add server-owned repository          | 1          | in progress |
-| paseo-ideas-3    | Add live validated operations        | 2          | in progress |
-| paseo-ideas-4    | Add launch and reconciliation        | 1, 2, 3    | in progress |
-| paseo-ideas-5    | Add capture and lists                | 3          | in progress |
-| paseo-ideas-6    | Add editable launch form             | 4, 5       | pending     |
-| paseo-ideas-7    | Document and verify                  | 6          | pending     |
-| paseo-ideas-done | Update status after every step lands | 1–7        | pending     |
+Draft implementation PR: https://github.com/zacheryph/pi/pull/310. Branch
+`codex/paseo-ideas-implementation` in `/workspace/paseo-ideas-host`, rebased onto
+current main `b38cc19`. Range-diff confirmed unchanged checkpoint behavior.
+The earlier planning PR #304 is superseded by the plan carried here.
 
-The complete task contracts (Does, Done when, Verification and Rollback) are
-the numbered roadmap steps above. Steps 2–7 run in `/workspace/paseo-ideas-host`
-on `codex/paseo-ideas-implementation`, based on `origin/main` (`f164245`).
-Parent owns this ledger and roadmap; workers own the implementation scopes.
+| Key              | Step                      | Depends on | State / evidence                                        |
+| ---------------- | ------------------------- | ---------- | ------------------------------------------------------- |
+| paseo-ideas-1    | Host contract             | —          | completed; PR #306, f164245                             |
+| paseo-ideas-2    | Server repository         | 1          | prepared; 868f7e7 + 9115b34; independent PASS           |
+| paseo-ideas-3    | Live operations           | 2          | prepared; cfb0ff3; independent two-client PASS          |
+| paseo-ideas-4    | Launch/reconciliation     | 1–3        | prepared; fc14be5 + formatter 33ef09d; independent PASS |
+| paseo-ideas-5    | Capture/lists             | 3          | prepared; 75de3d0; independent desktop/phone PASS       |
+| paseo-ideas-6    | Editable launch form      | 4, 5       | independently verified; committed with this update      |
+| paseo-ideas-7    | Docs/check integration    | 6          | in progress; portable probes/assets/final checks        |
+| paseo-ideas-done | Record completed delivery | 1–7        | pending combined PR merge                               |
 
-Step 1 independent review: PASS by `/root/host_contract_review`, including a
-fresh-client changed-request check and a separate real-daemon run. That run
-(`9bb747d2-78af-4f88-9c0f-55ef4f1bb384`) observed 0→1 concurrent agents,
-1→2 after the second create with lost replies, and 2→2 after restart. It
-confirmed different daemon process ids before/after restart and clean shutdown.
-PR #306 passed all GitHub checks and merged as `f164245`.
+The numbered steps hold the complete Does/Done when/Verification/Rollback
+contracts. The Pi todo/watch tools are not callable in this environment; this
+ledger and direct GitHub status checks track the run.
 
-Step 2 implementation: `417b558`, worker `/root/ideas_server`, independently
-reviewed PASS by `/root/host_contract_review`. Setup fixture follow-up `4919174`
-passed all 118 script tests. The broad run passed all 4,665 workspace tests,
-170 job tests (2 skipped) and bundle verification.
+Current verification: 73 plugin tests, both plugin TypeScript projects, scoped
+format/lint and independent real-daemon desktop/phone scenarios pass. The
+earlier broad run passed all 4,665 workspace tests, 170 job tests (2 skipped)
+and bundle verification; all 118 script tests passed after the setup fixture
+was updated. Final current-main precommit and GitHub CI are next.
 
-Step 3 implementation and independent real-daemon review passed. Its operations
-now provide authoritative bounded snapshots and revisioned draft updates. Steps
-4 and 5 can proceed in parallel on separate server/client scopes; all steps
-remain in progress until the combined PR merges.
-
-Push checkpoint requested by the user: preserve separate server step 4 and
-client step 5 commits before proceeding to the native launch form. Both share
-the passing scoped precommit run; final independent checkpoint review continues
-against the unchanged source. Steps 6 and 7 remain unfinished.
-
-Step 4 server checkpoint: `557fc7f`. Step 5 client checkpoint follows as a
-separate commit. The branch is being pushed with both at the user's request;
-the single PR remains a draft until steps 6–7 and final verification finish.
+Step 1 deploy not verified: this source-loaded repository has no deployment
+verification method. No Ideas data depends on browser storage; unacknowledged
+keystrokes remain transient. Graceful restart is tested; power-loss filesystem
+durability is not claimed.

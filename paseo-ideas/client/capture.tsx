@@ -30,7 +30,7 @@ export function Capture({
   loadWorkspaces: LoadWorkspaces;
   resolveWorkspace: ResolveWorkspace;
   onClose: () => Promise<boolean>;
-  onSave: () => Promise<boolean>;
+  onSave: (reviewAfter?: boolean) => Promise<boolean>;
 }) {
   return (
     <Modal
@@ -69,7 +69,7 @@ function CaptureForm({
   loadWorkspaces: LoadWorkspaces;
   resolveWorkspace: ResolveWorkspace;
   onClose: () => Promise<boolean>;
-  onSave: () => Promise<boolean>;
+  onSave: (reviewAfter?: boolean) => Promise<boolean>;
 }) {
   const { controller } = session;
   const draft = useSyncExternalStore(controller.listen, controller.get);
@@ -134,6 +134,13 @@ function CaptureForm({
           testID="ideas-capture-close"
           disabled={busy}
           onPress={() => void action(onClose)}
+        />
+        <Button
+          colors={colors}
+          label="Save and review"
+          testID="ideas-capture-review"
+          disabled={busy || !draft.value?.text.trim() || draft.status === "conflict"}
+          onPress={() => void action(() => onSave(true))}
         />
         <Button
           colors={colors}

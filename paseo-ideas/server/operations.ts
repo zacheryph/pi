@@ -65,6 +65,7 @@ export function ideaSummary(idea: Idea): IdeaSummary {
     launch: idea.launch
       ? {
           agentId: idea.launch.request.agentId,
+          workspaceId: idea.launch.workspaceId,
           status: idea.launch.status,
           error: idea.launch.error,
         }
