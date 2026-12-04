@@ -1,0 +1,221 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  .wrap {
+    font: 14px/1.45 var(--font-sans);
+    color: var(--foreground);
+  }
+  .cap {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 10px;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--background);
+  }
+  .nav {
+    background: var(--surface-recessed);
+    padding: 12px 8px;
+    font-size: 13px;
+    border-right: 1px solid var(--border);
+  }
+  .nav div {
+    padding: 4px 8px;
+    border-radius: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .nav .on {
+    background: var(--accent);
+    font-weight: 600;
+  }
+  .nb {
+    font-size: 11px;
+    background: var(--attention);
+    color: #fff;
+    border-radius: 999px;
+    padding: 0 6px;
+  }
+  .main {
+    padding: 16px;
+  }
+  .top {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  h3 {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 16px;
+  }
+  .sp {
+    flex: 1;
+  }
+  .pill {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12px;
+  }
+  .pill.on {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: var(--primary);
+  }
+  .btn {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 3px 9px;
+    font-size: 12px;
+    background: var(--card);
+  }
+  .btn.p {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: var(--primary);
+  }
+  .sum {
+    margin: 10px 0 12px;
+    color: var(--muted-foreground);
+  }
+  .sum b {
+    color: var(--foreground);
+  }
+  .th {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .thh {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .thh b {
+    font-weight: 600;
+  }
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--secondary);
+    border-radius: 4px;
+    padding: 0 5px;
+  }
+  .mut {
+    color: var(--muted-foreground);
+  }
+  .ok {
+    color: var(--success);
+  }
+  .warn {
+    color: var(--warning-text);
+  }
+  .bad {
+    color: var(--destructive-text);
+  }
+  .att {
+    color: var(--attention);
+  }
+  .rows {
+    margin: 6px 0 0 24px;
+    font-size: 13px;
+    display: grid;
+    grid-template-columns: 80px 1fr;
+    gap: 2px 8px;
+  }
+  .rows .l {
+    color: var(--muted-foreground);
+  }
+  .cb {
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid var(--muted-foreground);
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+  }
+  .cb.on {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .dim {
+    opacity: 0.5;
+  }
+</style>
+<div class="wrap">
+  <div class="app">
+    <div class="nav">
+      <div>Threads</div>
+      <div>Attention <span class="nb">3</span></div>
+      <div class="on">Standup</div>
+      <div>Pi sessions</div>
+      <div>Ideas</div>
+    </div>
+    <div class="main">
+      <div class="top">
+        <h3>Standup</h3>
+        <span class="pill">Today</span><span class="pill on">Since Mon 17:40</span
+        ><span class="pill">Week</span>
+        <span class="sp"></span>
+        <span class="btn">Mark taken</span><span class="btn p">Copy 2 threads</span>
+      </div>
+      <div class="sum">
+        Across 3 threads: <b class="ok">6 done</b> · <b>2 doing</b> ·
+        <b class="warn">1 blocked</b> · <b class="att">3 need you</b> · 2 PRs open
+      </div>
+
+      <div class="th">
+        <div class="thh">
+          <span class="cb on">✓</span><b>Webhook retry queue</b><span class="tag">orchestrate</span
+          ><span class="mut">acme/webhooks · 3m ago</span>
+        </div>
+        <div class="rows">
+          <span class="l att">Needs you</span
+          ><span>Review <u>#212</u> (stale) · pick the staging host</span>
+          <span class="l">Doing</span
+          ><span
+            ><b>worker</b> · agent running · <u>PR #212</u>
+            <span class="bad">checks failing</span></span
+          >
+          <span class="l warn">Blocked</span><span><b>tests</b> ← worker</span>
+          <span class="l ok">Done</span
+          ><span>schema, backoff (<u>PR #214</u> approved), dead-letter</span>
+        </div>
+      </div>
+      <div class="th">
+        <div class="thh">
+          <span class="cb on">✓</span><b>Login rate limit</b><span class="tag">default</span
+          ><span class="mut">acme/web · 1h ago · saved</span>
+        </div>
+        <div class="rows">
+          <span class="l att">Needs you</span><span>Review <u>acme/web#42</u></span>
+          <span class="l ok">Done</span><span>limiter, headers, tests</span>
+        </div>
+      </div>
+      <div class="th dim">
+        <div class="thh">
+          <span class="cb"></span><b>Scratch: try bun</b
+          ><span class="mut">no activity since last standup</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,164 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="theme.css" />
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  .wrap {
+    font: 14px/1.45 var(--font-sans);
+    color: var(--foreground);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .cap {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .pop {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+    padding: 12px;
+    width: min(440px, 100%);
+    margin-left: auto;
+  }
+  .ph {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .verdict {
+    font-weight: 600;
+  }
+  .sp {
+    flex: 1;
+  }
+  .it {
+    display: grid;
+    grid-template-columns: 20px 1fr auto;
+    gap: 8px;
+    padding: 5px 0;
+    border-top: 1px solid var(--border);
+    align-items: baseline;
+  }
+  .mut {
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+  .ok {
+    color: var(--success);
+  }
+  .warn {
+    color: var(--warning-text);
+  }
+  .bad {
+    color: var(--destructive-text);
+  }
+  .lnk {
+    font-size: 12px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    color: var(--muted-foreground);
+  }
+  .act {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 4px 10px;
+    font-size: 12px;
+    background: var(--card);
+  }
+  .btn.p {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: var(--primary);
+  }
+  .ctx {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px;
+    background: var(--card);
+    font-size: 12px;
+  }
+  .segm {
+    padding: 2px 8px;
+    border-radius: 6px;
+    color: var(--muted-foreground);
+  }
+  .segm.on {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+  .comp {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    color: var(--muted-foreground);
+    background: var(--card);
+  }
+</style>
+<div class="wrap">
+  <div class="pop">
+    <div class="ph">
+      <span class="bad">●</span><span class="verdict">Not ready to ship · 3 blockers</span
+      ><span class="sp"></span><span class="mut">feat/retry-worker → main</span>
+    </div>
+    <div class="it">
+      <span class="bad">✗</span
+      ><span
+        >PR #212 checks failing
+        <div class="mut">test (node 24) · 2 failures</div></span
+      ><span class="lnk">Open</span>
+    </div>
+    <div class="it">
+      <span class="bad">✗</span
+      ><span
+        >2 tasks not done
+        <div class="mut">worker in progress · tests blocked ← worker</div></span
+      ><span class="lnk">Todos</span>
+    </div>
+    <div class="it">
+      <span class="bad">✗</span
+      ><span
+        >Review of #212 is stale
+        <div class="mut">head moved after the handoff</div></span
+      ><span class="lnk">Attention</span>
+    </div>
+    <div class="it">
+      <span class="warn">!</span><span>Uncommitted changes in feat/retry-worker</span
+      ><span class="lnk">Pi Git</span>
+    </div>
+    <div class="it">
+      <span class="ok">✓</span><span>No open questions · no running agents waiting on you</span
+      ><span></span>
+    </div>
+    <div class="it">
+      <span class="ok">✓</span><span>Stash: 4 entries, all referenced from tasks</span><span></span>
+    </div>
+    <div class="act">
+      <span class="btn p">Ask the agent to clear blockers</span
+      ><span class="btn">Copy as PR comment</span>
+    </div>
+  </div>
+  <div class="ctx">
+    <span class="segm">↖ parent thread</span
+    ><span class="segm">orchestrate · 3/7 tasks · 2 agents</span
+    ><span class="segm on"><span class="bad">●</span> Ship check · 3</span><span class="sp"></span
+    ><span class="segm">+42 −8 · 5 files</span>
+  </div>
+  <div class="comp">Message the agent…</div>
+</div>

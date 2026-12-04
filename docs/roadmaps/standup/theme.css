@@ -1,0 +1,38 @@
+/* bb's light theme, approximated. Inside bb, bb's own variables replace these. */
+:root {
+  --background: #ffffff;
+  --foreground: #1f1f23;
+  --muted: #f4f4f5;
+  --muted-foreground: #6b6b76;
+  --card: #ffffff;
+  --card-foreground: #1f1f23;
+  --popover: #ffffff;
+  --popover-foreground: #1f1f23;
+  --surface-recessed: #f7f7f8;
+  --secondary: #efeff1;
+  --secondary-foreground: #1f1f23;
+  --accent: #efeff1;
+  --accent-foreground: #1f1f23;
+  --primary: #27272a;
+  --primary-foreground: #ffffff;
+  --border: #e4e4e7;
+  --ring: #a1a1aa;
+  --brand: #3b82f6;
+  --success: #16a34a;
+  --warning: #f59e0b;
+  --warning-text: #c2410c;
+  --destructive-text: #b91c1c;
+  --attention: #ea580c;
+  --radius: 10px;
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.08);
+  --font-sans: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+body {
+  margin: 0;
+  padding: 24px;
+  max-width: 760px;
+  background: var(--background);
+  color: var(--foreground);
+  font: 14px/1.45 var(--font-sans);
+}
