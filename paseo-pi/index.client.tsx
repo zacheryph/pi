@@ -129,7 +129,7 @@ export default function contribute(client: PluginClientContext) {
       button: {
         title: "What this agent needs from you",
         label: "Needs you",
-        icon: "Bell",
+        icon: "Inbox",
         visible: false,
         behavior: {
           kind: "action",
@@ -174,7 +174,7 @@ export default function contribute(client: PluginClientContext) {
   const removeAttentionCommand = client.addCommandCenterItem({
     id: "open-attention",
     title: "Open Attention",
-    icon: "Bell",
+    icon: "Inbox",
     keywords: ["attention", "inbox", "questions", "waiting", "reviews", "pi"],
     context: "global",
     onSelect({ openScreen }) {
@@ -203,7 +203,7 @@ function createSidebarItem(store: AttentionStore) {
     const { colors } = props.theme;
     return (
       <SidebarRow
-        icon="Bell"
+        icon="Inbox"
         label="Attention"
         active={props.currentScreen?.screenId === ATTENTION_SCREEN}
         onPress={() => props.openScreen({ screenId: ATTENTION_SCREEN })}

@@ -1,7 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 600 600" fill="none" stroke="currentColor" stroke-width="44" stroke-linejoin="miter">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
   <title>Personal Pi</title>
-  <!-- Pi's glyph as an outline, so the picker tells it from the built-in Pi -->
-  <path d="M187.29 187.29 H495.36 V378 H378 V495.36 H260.65 V612.72 H187.29 Z" />
-  <path d="M260.65 260.65 V378 H378 V260.65 Z" />
-  <path d="M539.36 422 H612.72 V612.72 H539.36 Z" />
+  <path d="M27.7 17.7A12 12 0 1 1 22 5.6M10 12h13M13 12v10M20 12v7q0 3 3 3" />
+  <circle cx="27" cy="9" r="2.5" />
 </svg>
