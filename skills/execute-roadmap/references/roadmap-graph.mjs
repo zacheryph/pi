@@ -20,12 +20,17 @@
  * `**Prepared:**`/`**Integrated:**`, canceled/dropped from their lines,
  * else ready (deps met) or blocked (deps unmet).
  *
- * This is a snapshot generator, not a live view: re-run it after any step
- * lands, is prepared, or waits on the user, and paste the fresh fence.
+ * graph.json, stats.json and phase-chart.json are snapshots. live-view.json
+ * is different: it is the spec for the run's one explorer view. It is a
+ * source-backed table (title `Roadmap / <slug>`, `refresh: 30`) that reads
+ * its rows from table.json, so re-running this generator into the same
+ * --out directory updates that single view in place — the agent never
+ * calls show_view again for the same run. See graph-tables.md, "The single
+ * explorer view".
  */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const { values } = parseArgs({
@@ -355,9 +360,42 @@ const phaseChart = {
   }),
 };
 
+// --- The single explorer view (source-backed; the agent updates the file) ---
+
+// show_view creates a new store entry on every call and has no update or
+// delete, so a static payload would pile up in Live Views on each progress
+// update. A file source re-executes on refresh under the same view id:
+// the agent re-runs this generator and the explorer view just moves.
+// Only rows refresh — the stored spec (title, columns, controls) does not —
+// so the title is the stable canonical one and the summary carries no
+// counts, which would go stale in the stored spec.
+const tablePath = join(outDir, "table.json");
+const relativeTablePath = relative(process.cwd(), tablePath);
+const liveView = {
+  type: "table",
+  title,
+  summary: `Live view of ${values.roadmap}. The agent regenerates table.json as steps move and this view refreshes from that file; the roadmap document and todos stay the ledger.`,
+  columns: table.columns,
+  initial: table.initial,
+  controls: table.controls,
+  refresh: 30,
+  source: {
+    kind: "file",
+    path: relativeTablePath.startsWith("..") ? tablePath : relativeTablePath,
+    format: "json",
+    rows: "data",
+  },
+};
+
 // --- Write + verify ----------------------------------------------------------
 
-for (const [name, payload] of Object.entries({ graph, table, stats, "phase-chart": phaseChart })) {
+for (const [name, payload] of Object.entries({
+  graph,
+  table,
+  stats,
+  "phase-chart": phaseChart,
+  "live-view": liveView,
+})) {
   writeFileSync(join(outDir, `${name}.json`), `${JSON.stringify(payload, null, 2)}\n`);
 }
 assert.equal(table.data.length, steps.length);
