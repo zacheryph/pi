@@ -185,13 +185,11 @@ export function createLaunchCoordinator(
       await repository.settleLaunch(id, idea.launch.request.agentId, "uncertain", message);
     } catch (error) {
       const current = repository.getIdea(id).launch;
-      if (
-        !(
-          error instanceof IdeasError &&
-          error.code === "invalid_transition" &&
-          (current?.status === "started" || current?.status === "missing")
-        )
-      )
+      if (!(
+        error instanceof IdeasError &&
+        error.code === "invalid_transition" &&
+        (current?.status === "started" || current?.status === "missing")
+      ))
         throw error;
     }
   };
