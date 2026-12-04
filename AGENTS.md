@@ -12,6 +12,7 @@ checkout: there is no build step and nothing is published.
 | `bb-ideas/`                | The Ideas bb plugin (capture, Ideas page, start a thread): own package, no Pi      |
 | `bb-personal-pi/`          | Personal Pi: bb's Pi provider imported as a plugin we own, with its own package    |
 | `paseo-pi/`                | Personal Pi for Paseo: Paseo's Pi provider as a plugin we own, its own package     |
+| `paseo-ideas/`             | Standalone Paseo Ideas app: capture, drafts and agent launch; own package, no Pi   |
 | `scripts/host-plugins.mjs` | The host plugins (bb, Paseo), with the packages each may reach; tooling reads it   |
 | `test/`                    | Bundle scenario tests: behaviour that exists only when extensions run together     |
 | `.agents/skills/`          | Skills for working on this repository (also `.claude/skills/`); not in the bundle  |
@@ -30,7 +31,7 @@ It compares the branch, staged and unstaged edits and untracked files with
 tests, the tests of each workspace you changed (or all of them, after a change
 to `packages/`, `scripts/` or root config; a workspace's Markdown docs alone
 select none), `npm run verify:bundle` whenever a
-workspace is selected, and each bb plugin's own `npm run typecheck` and `npm test`
+workspace is selected, and each host plugin's own `npm run typecheck` and `npm test`
 when it or a package it reaches changed. It runs every step, then lists which failed.
 `--dry-run` lists the steps, `--base <ref>` compares with another ref, `--all`
 runs everything. The single commands still work: `npm run check`,
@@ -61,7 +62,7 @@ docs: explain the commit subject check in CONTRIBUTING.md
 - **type**: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style` or `revert`, in lowercase.
 - **scope**: the workspace or directory you changed, as its directory is named
-  (`pi-git`, `pi-surface`, `bb-plugin`, `bb-ideas`, `bb-personal-pi`, `paseo-pi`, `skills`,
+  (`pi-git`, `pi-surface`, `bb-plugin`, `bb-ideas`, `bb-personal-pi`, `paseo-pi`, `paseo-ideas`, `skills`,
   `scripts`);
   several are comma-separated, and a change across the whole repository has
   none. Add `!` before the colon for a breaking change.
@@ -155,8 +156,9 @@ the agent calls. Reference material (schemas, events, internals) follows. A
 library's README opens with its interface instead: the calls to make, a short
 code sample, and a diagram when data moves through it.
 
-- Images come from `.agents/skills/tui-screenshot/scripts/docs-images.mjs`.
-  When a change alters what an image shows, regenerate it.
+- Terminal images come from `.agents/skills/tui-screenshot/scripts/docs-images.mjs`;
+  native bb and Paseo images use their respective screenshot skills. When a change
+  alters what an image shows, regenerate it in the actual host.
 - When imports between workspaces change, update the root README's "Who
   imports what" table and diagrams.
 - No per-workspace install or development sections: commands live in

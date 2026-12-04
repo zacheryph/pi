@@ -4,7 +4,7 @@ Pi loads the TypeScript source directly: there is no build step and nothing is
 published. Install development dependencies only for checks and tests.
 
 ```bash
-npm run deps           # root workspaces and bb plugins (npm install --ignore-scripts, npm ci)
+npm run deps           # root workspaces and all registered host plugins
 npm run precommit      # what CI runs for the files you changed
 npm run check          # formatting, lint, type checks
 npm test               # every workspace
@@ -32,6 +32,7 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── bb-ideas/             # bb plugin for capturing ideas: its own package and toolchain
 ├── bb-personal-pi/       # Personal Pi, bb's Pi provider as a plugin we own: own package and toolchain
 ├── paseo-pi/             # Personal Pi for Paseo, Paseo's Pi provider as a plugin we own: own package and toolchain
+├── paseo-ideas/          # standalone Paseo Ideas app: own package and toolchain, no Pi dependency
 ├── test/                 # bundle scenario tests (development only)
 ├── docs/                 # images, bb notes, plans and roadmaps
 ├── scripts/              # bundle, CI, changelog and check scripts
@@ -90,12 +91,33 @@ oxfmt or oxlint command to use. `.claude/settings.json` runs it as a Claude Code
 PreToolUse hook and `.pi/extensions/tool-guard.ts` loads it into Pi once the
 project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
-The root `npm run check` formats the host plugins but neither lints nor type-checks
-them: run `npm run typecheck` and `npm test` inside each plugin's directory.
+The root `npm run check` formats all host plugins. Root type-aware lint includes
+`paseo-ideas/`, whose relative TypeScript imports use `.ts`; the older bb plugins
+and `paseo-pi/` are excluded by `.oxlintrc.json`. Each plugin has its own type
+checks and tests; the root TypeScript configuration also reaches the Personal
+Pi provider through bundle scenarios.
 `scripts/host-plugins.mjs` lists the host plugins, each with its host (`"bb"` or
 `"paseo"`) and the packages it may reach; precommit, `npm run deps`, the stats
 and the package boundary read every entry, and `npm run setup:bb` installs those
 whose host is bb, so a new plugin needs one entry there.
+
+### Paseo plugins
+
+Install dependencies with `npm run deps`, then register the desired plugin with
+your installed Paseo CLI. Paseo compiles its source; no plugin build is needed.
+`setup:bb` installs only bb plugins.
+
+```bash
+paseo plugin install /absolute/path/to/checkout/paseo-ideas
+paseo plugin install /absolute/path/to/checkout/paseo-pi
+npm run typecheck --prefix paseo-ideas  # server and native client TypeScript configs
+npm test --prefix paseo-ideas
+npm run typecheck --prefix paseo-pi
+npm test --prefix paseo-pi
+```
+
+Ideas works without Personal Pi. The isolated regression harness uses Paseo
+0.18.2 and a scripted Pi provider with no API key; it never uses your Paseo home.
 
 ## Tests
 
@@ -127,6 +149,10 @@ bundle loads them. Pushes to `main` test everything. Matrix selection is tested 
 `node --test scripts/select-test-extensions.test.mjs`. CI reads its Node.js
 version from `.nvmrc`.
 
+Paseo plugin jobs use a matrix from `scripts/host-plugins.mjs` and run each
+packaged Paseo plugin's type checks and tests. The repository job installs all
+of their SDK dependencies before running root type-aware lint and type checks.
+
 A `Check commit subjects` job runs on pull requests and fails when any commit
 in the pull request has a subject that is not `type(scope): description` (see
 [Commit subjects](#commit-subjects)).
@@ -141,7 +167,7 @@ one fails, and a summary lists the results. `--dry-run` prints the plan,
 
 ## Screenshots
 
-README images are real Pi sessions on the scripted model, rendered to PNG:
+Terminal README images are real Pi sessions on the scripted model, rendered to PNG:
 
 ```bash
 node .agents/skills/tui-screenshot/scripts/docs-images.mjs            # all of docs/images/
@@ -152,7 +178,27 @@ Each image's scenario is in
 [`.agents/skills/tui-screenshot/scenarios/docs/`](.agents/skills/tui-screenshot/scenarios/docs/).
 The [`tui-screenshot`](.agents/skills/tui-screenshot/SKILL.md) skill covers
 one-off terminal shots and [`bb-screenshot`](.agents/skills/bb-screenshot/SKILL.md)
-the bb integration (`docs/images/bb/`).
+the bb integration (`docs/images/bb/`). The
+[`paseo-screenshot`](.agents/skills/paseo-screenshot/SKILL.md) skill captures
+Paseo's actual native web UI (`docs/images/paseo/`), including Ideas desktop and
+phone screens. The TUI image generator does not generate those host screenshots.
+
+Repeatable Ideas server regressions use new, private work directories and stop
+their own daemons even when an assertion fails:
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/ideas-server.mjs --port 38774 --out /tmp/ideas-server.json
+node .agents/skills/paseo-screenshot/scripts/ideas-launch.mjs --port 38775 --out /tmp/ideas-launch.json
+node .agents/skills/paseo-screenshot/scripts/ideas-ui.mjs --port 38774 --out /tmp/ideas-ui.json
+```
+
+All accept `--work <new-directory>` to choose their isolated home and SDK
+install. The launch probe checks concurrent clients, lost replies and recovery
+after a graceful restart; it does not simulate a power failure. Unit tests cover
+storage write failures separately. The UI scenario captures readable desktop
+and phone examples beside its JSON report; `--theme light` selects light mode.
+See the screenshot skill for the baseline host contract probe, browser options
+and cleanup guarantees.
 
 ## Adding an extension
 

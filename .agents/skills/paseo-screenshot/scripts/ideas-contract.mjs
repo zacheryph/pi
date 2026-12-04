@@ -19,21 +19,25 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { MODEL, PASEO_VERSION } from "./paseo-harness.mjs";
+import { assertPortFree, prepareWork, stopHarness } from "./ideas-probe-cleanup.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../..");
 const { values } = parseArgs({
   options: {
-    work: { type: "string", default: join(tmpdir(), "pi-paseo-ideas-contract") },
+    work: { type: "string" },
+    "paseo-install": { type: "string" },
     port: { type: "string", default: "38771" },
     out: { type: "string" },
   },
 });
-const work = resolve(values.work);
+const runId = randomUUID();
+const work = resolve(values.work ?? join(tmpdir(), `pi-paseo-ideas-contract-${runId}`));
 const out = resolve(values.out ?? join(work, "ideas-contract.json"));
 const home = join(work, "paseo-home");
 const connection = `tcp://127.0.0.1:${values.port}`;
-const runId = randomUUID();
+await assertPortFree(values.port);
+await prepareWork(work, values["paseo-install"], PASEO_VERSION);
 const clients = new Set();
 const report = { version: 1, paseoVersion: PASEO_VERSION, runId, cases: {} };
 
@@ -172,10 +176,19 @@ try {
   const probeAgents = async (api) => {
     const all = [];
     let cursor;
+    const cursors = new Set();
     do {
-      const page = await api.agents.list(cursor ? { cursor } : {});
+      const page = await api.agents.list({
+        filter: { includeArchived: true, includeInternal: true, includeBackground: true },
+        // Two created agents force a second page and verify the SDK cursor path.
+        page: { limit: 1, ...(cursor ? { cursor } : {}) },
+      });
       all.push(...page.entries.map(({ agent }) => agent));
       cursor = page.pageInfo.nextCursor;
+      if (cursor) {
+        assert.ok(!cursors.has(cursor), "agent pagination must advance");
+        cursors.add(cursor);
+      }
     } while (cursor);
     return all.filter((agent) => agent.metadata?.["ideas.probe"]?.runId === runId);
   };
@@ -274,7 +287,7 @@ try {
   const beforeRestart = await count();
   await Promise.all([...clients].map((client) => client.close()));
   clients.clear();
-  harness("down");
+  report.restartCleanup = await stopHarness({ work, port: values.port, harness });
   harness("up", "--port", values.port);
   primary = await connect();
   const restored = JSON.parse(await readFile(savedFile, "utf8"));
@@ -312,8 +325,10 @@ try {
 } finally {
   await Promise.all([...clients].map((client) => client.close().catch(() => undefined)));
   try {
-    harness("down");
+    report.cleanup = await stopHarness({ work, port: values.port, harness });
   } catch (error) {
+    report.passed = false;
+    report.cleanupError = String(error);
     console.error(`Could not stop isolated probe daemon: ${error.message}`);
     process.exitCode = 1;
   }

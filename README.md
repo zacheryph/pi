@@ -80,6 +80,7 @@ place.
 | [**bb Ideas**](bb-ideas/README.md)                                | Capture an idea anywhere in bb with ⌘I, keep it on an Ideas page, and start a thread from it in bb's composer, edited first. Needs no Pi.    | [`bb-ideas/`](bb-ideas/README.md)                   |
 | [**Personal Pi**](bb-personal-pi/README.md)                       | bb's Pi provider as our own, beside bb's built-in Pi in the model picker, so how bb runs Pi can change here.                                 | [`bb-personal-pi/`](bb-personal-pi/README.md)       |
 | [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                          | [`paseo-pi/`](paseo-pi/README.md)                   |
+| [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.    | Ideas sidebar, Command Center, New idea             |
 
 ### Skills
 
@@ -184,6 +185,18 @@ flowchart LR
 ```
 
 ### Who imports what
+
+[Paseo Ideas](paseo-ideas/README.md) is a standalone Paseo app alongside the
+Personal Pi provider. Its native screens use its own server operations and
+server file; it imports no bundle libraries and works with Paseo's enabled
+providers independently of Pi or Personal Pi.
+
+```mermaid
+flowchart LR
+  clients["Paseo clients<br/>Ideas screens"] <-->|"live lists + draft operations"| ideas["paseo-ideas<br/>server"]
+  ideas <-->|"durable state"| file["PASEO_HOME<br/>plugin-data/ideas/state.json"]
+  ideas -->|"create + known-agent lookup"| host["Paseo<br/>workspace agents"]
+```
 
 Every extension in the bundle imports
 [pi-foundations](packages/pi-foundations/README.md); pi-git and pi-todo also
