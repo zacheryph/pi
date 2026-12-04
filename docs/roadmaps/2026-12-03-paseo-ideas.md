@@ -345,6 +345,12 @@ screenshots and two-client/reconnect check with a preserved active composer.
 **Rollback:** Remove UI registrations; all ideas remain on server.
 **Depends on:** 3 · **Size:** M
 
+**Checkpoint:** Native capture, live lists and archived pagination implemented.
+Worker browser verification passed desktop/phone composer preservation, two-client
+updates, conflict reload/reapply, reconnect and ten-item pagination. Fourteen
+client model tests and the combined 63-test plugin/scoped precommit run pass.
+Final independent browser review is in progress; no launch form is enabled yet.
+
 ### 6. Add the native editable launch form
 
 **Type:** the change
@@ -457,3 +463,7 @@ Push checkpoint requested by the user: preserve separate server step 4 and
 client step 5 commits before proceeding to the native launch form. Both share
 the passing scoped precommit run; final independent checkpoint review continues
 against the unchanged source. Steps 6 and 7 remain unfinished.
+
+Step 4 server checkpoint: `557fc7f`. Step 5 client checkpoint follows as a
+separate commit. The branch is being pushed with both at the user's request;
+the single PR remains a draft until steps 6–7 and final verification finish.
