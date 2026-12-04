@@ -35,6 +35,13 @@ import { createLaunch, type LaunchController } from "./client/launch-state.ts";
 import { LaunchForm, type LaunchActions } from "./client/launch.tsx";
 import type { LoadWorkspaces, ResolveWorkspace } from "./client/ui.tsx";
 
+/** The seedling marks captured ideas in the sidebar and Command Center. */
+const IDEAS_ICON = {
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M16 28V16M16 22C8 22 5 17 5 10c7 0 11 4 11 12ZM16 16C16 8 20 4 27 4c0 7-4 12-11 12ZM10 28h12" />
+</svg>`,
+};
+
 /** All durable state is read/written through the server; these controllers hold transient views. */
 export default function contribute(client: PluginClientContext) {
   let session: CaptureSession | null = null;
@@ -232,7 +239,7 @@ export default function contribute(client: PluginClientContext) {
     return (
       <>
         <SidebarRow
-          icon="Lightbulb"
+          icon={IDEAS_ICON}
           label="Ideas"
           active={props.currentScreen?.screenId === "ideas"}
           onPress={() => props.openScreen({ screenId: "ideas" })}
@@ -254,7 +261,7 @@ export default function contribute(client: PluginClientContext) {
     client.addCommandCenterItem({
       id: "new-idea",
       title: "Ideas: New idea without a workspace",
-      icon: "Lightbulb",
+      icon: IDEAS_ICON,
       keywords: ["capture", "thought"],
       context: "global",
       onSelect: () => openCapture(),
@@ -262,7 +269,7 @@ export default function contribute(client: PluginClientContext) {
     client.addCommandCenterItem({
       id: "new-workspace-idea",
       title: "Ideas: New idea for this workspace",
-      icon: "Lightbulb",
+      icon: IDEAS_ICON,
       keywords: ["capture", "thought"],
       context: "workspace",
       onSelect: ({ workspace }) =>

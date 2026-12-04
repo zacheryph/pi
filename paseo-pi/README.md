@@ -42,7 +42,7 @@ Paseo agent names: Paseo does not expose rename to plugins.
 
 ## At a glance
 
-- **What you see:** a Personal Pi provider with an outlined Pi icon in Paseo's
+- **What you see:** a Personal Pi provider with an orbit Pi icon in Paseo's
   provider list and agent tabs. An agent on it shows Pi's turns as Paseo's
   own timeline: your messages, assistant text, reasoning, tool calls and
   errors, compactions, each turn's stats and the context meter. Its model and
@@ -59,8 +59,8 @@ Paseo agent names: Paseo does not expose rename to plugins.
   A **Pi** pill above its
   composer opens the [Pi panel](#the-pi-panel): the session's todos,
   subagents, stash, pull requests and worktrees, and any other explorer or
-  detail view the bundle publishes, live while it is open. **Attention** in
-  Paseo's sidebar, with a count (red while a question waits), opens the
+  detail view the bundle publishes, live while it is open. **Attention**, marked
+  by an inbox in Paseo's sidebar, with a count (red while a question waits), opens the
   [Attention screen](#the-attention-screen): what every Personal Pi agent
   needs from you, running or stopped, beside a reading pane where you reply,
   dismiss or answer Pi's questions. An agent that owes you something has a
@@ -376,7 +376,7 @@ pi-subagent's subagents open as Paseo child sessions of the agent that started
 them, so Paseo's "N subagents" chip lists them and opens each one's own
 timeline, with an "Open parent" bar back:
 
-![Left: the chip opened above the composer, listing the "explore" subagent (done) and the "plan" one (working). Right: the explore subagent's own timeline, opened from it](../docs/images/paseo/personal-pi-subagents.png)
+![The subagents chip opened above the composer, listing the working explore and plan agents; each opens its own timeline](../docs/images/paseo/personal-pi-subagents.png)
 
 ```mermaid
 sequenceDiagram
@@ -539,7 +539,7 @@ browses one agent's explorer and detail views:
 
 ### The Attention screen
 
-![The Attention screen: the sidebar's red count, every agent's items with a stopped agent's marked "Pi stopped", and a live agent's question being answered in the reading pane](../docs/images/paseo/attention.png)
+![The Attention screen: the sidebar's inbox icon and count, with a waiting task's detail and reply box beside the list](../docs/images/paseo/attention.png)
 
 A plugin screen (`addScreen`, id `attention`) with every Personal Pi agent's
 items, the way pi-surface's `attentionRows` makes them, from one

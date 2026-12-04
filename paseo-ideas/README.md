@@ -8,7 +8,7 @@ follow you across Paseo clients; the app works independently of Pi or Personal P
 
 ## At a glance
 
-- Open **Ideas** in the sidebar or choose **New idea** on the Ideas screen.
+- Open **Ideas** by its seedling icon in the sidebar or choose **New idea** on the Ideas screen.
 - Use Command Center's **Ideas: New idea without a workspace** for an unassigned
   idea, or **Ideas: New idea for this workspace** to remember the current placement.
 - Capture in a native modal while the active agent's composer stays in place.
