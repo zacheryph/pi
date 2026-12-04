@@ -1,0 +1,144 @@
+{
+  "type": "table",
+  "title": "Roadmap / execution ledger",
+  "summary": "1 / 7 steps landed (14%). Unweighted delivery completion. Snapshot from the roadmap document; re-generate after a step lands, is prepared, or waits on the user.",
+  "columns": [
+    {
+      "key": "step",
+      "label": "Step",
+      "width": 65
+    },
+    {
+      "key": "title",
+      "label": "Deliverable",
+      "width": 260
+    },
+    {
+      "key": "status",
+      "label": "Status",
+      "type": "badge",
+      "width": 220
+    },
+    {
+      "key": "depends",
+      "label": "Needs",
+      "width": 95
+    },
+    {
+      "key": "phase",
+      "label": "Phase",
+      "type": "badge",
+      "width": 130
+    }
+  ],
+  "initial": {
+    "pageSize": 25
+  },
+  "controls": [
+    {
+      "id": "scope",
+      "type": "buttons",
+      "options": [
+        {
+          "label": "All 7"
+        },
+        {
+          "label": "Remaining",
+          "where": [
+            {
+              "key": "landed",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "label": "Needs you",
+          "where": [
+            {
+              "key": "status",
+              "op": "eq",
+              "value": "Needs you"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase",
+      "type": "select",
+      "column": "phase",
+      "label": "Phase"
+    },
+    {
+      "id": "search",
+      "type": "search",
+      "placeholder": "Find a step or blocker"
+    }
+  ],
+  "data": [
+    {
+      "step": "1",
+      "title": "Prove the host launch and persistence contract",
+      "status": "Landed",
+      "depends": "—",
+      "phase": "Make it easy",
+      "landed": true,
+      "details": "### 1. Prove the host launch and persistence contract\n\n**Status:** Landed\n\n**Depends on:** No prerequisites\n\n**Unlocks:** 2, 4\n\n**Landed:** https://github.com/zacheryph/pi/pull/306 · f164245 · 2026-12-03\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 1)"
+    },
+    {
+      "step": "2",
+      "title": "Add the server-owned idea, draft and launch repository",
+      "status": "Prepared — awaiting merge",
+      "depends": "1",
+      "phase": "Make it easy",
+      "landed": false,
+      "details": "### 2. Add the server-owned idea, draft and launch repository\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 1\n\n**Unlocks:** 3, 4\n\n**Prepared:** `868f7e7` · independent review PASS · 15 repository tests, dual\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 2)"
+    },
+    {
+      "step": "3",
+      "title": "Add live validated server operations",
+      "status": "Prepared — awaiting merge",
+      "depends": "2",
+      "phase": "Make it easy",
+      "landed": false,
+      "details": "### 3. Add live validated server operations\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 2\n\n**Unlocks:** 4, 5\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 3)"
+    },
+    {
+      "step": "4",
+      "title": "Add idempotent launch and lifecycle reconciliation",
+      "status": "Prepared — awaiting merge",
+      "depends": "1, 2, 3",
+      "phase": "Make it easy",
+      "landed": false,
+      "details": "### 4. Add idempotent launch and lifecycle reconciliation\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 1, 2, 3\n\n**Unlocks:** 6\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 4)"
+    },
+    {
+      "step": "5",
+      "title": "Add native capture and Ideas lists",
+      "status": "Prepared — awaiting merge",
+      "depends": "3",
+      "phase": "The change",
+      "landed": false,
+      "details": "### 5. Add native capture and Ideas lists\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 3\n\n**Unlocks:** 6\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 5)"
+    },
+    {
+      "step": "6",
+      "title": "Add the native editable launch form",
+      "status": "Prepared — awaiting merge",
+      "depends": "4, 5",
+      "phase": "The change",
+      "landed": false,
+      "details": "### 6. Add the native editable launch form\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 4, 5\n\n**Unlocks:** 7\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 6)"
+    },
+    {
+      "step": "7",
+      "title": "Document and verify the completed plugin",
+      "status": "Prepared — awaiting merge",
+      "depends": "6",
+      "phase": "Clean up",
+      "landed": false,
+      "details": "### 7. Document and verify the completed plugin\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 6\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 7)"
+    }
+  ]
+}

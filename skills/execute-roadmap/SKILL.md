@@ -323,6 +323,20 @@ ones the links name with one `git_pr_status` call: one that merged while
 nothing was watching goes to "After the merge", and an open one is watched
 again.
 
+## Roadmap graph and table (Paseo with graph-tables installed)
+
+Skip this section unless the host has the paseo-graph-tables plugin (see
+`references/graph-tables.md`, _Is it present?_). When it is present, show the
+run as a view of the ledger: a dependency graph for shape, a table for
+steps that touch hundreds of items across several pull requests, and stats
+for the pulse. Generate every payload with
+`references/roadmap-graph.mjs` (it parses the document and the `--status`
+file; never hand-write the JSON), and put the payload in a `paseo-view`
+fence. Re-generate after a step lands, is prepared, or waits on the user: a
+fence is a snapshot, the document and todos stay the ledger. The reference
+carries the templates, the status mapping (the plugin has no `waiting` or
+`ready`), and worked examples from this repository's roadmaps.
+
 ## Rules
 
 - The roadmap document wins. If the ledger and the document disagree, fix the

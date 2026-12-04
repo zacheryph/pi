@@ -1,0 +1,24 @@
+{
+  "type": "stats",
+  "title": "Roadmap / delivery pulse",
+  "summary": "1 / 7 steps landed (14%). Unweighted delivery completion. Snapshot from the roadmap document; re-generate after a step lands, is prepared, or waits on the user.",
+  "items": [
+    {
+      "label": "Steps landed",
+      "value": "1 / 7"
+    },
+    {
+      "label": "Delivery completion",
+      "value": 14,
+      "unit": "%"
+    },
+    {
+      "label": "In progress",
+      "value": 6
+    },
+    {
+      "label": "Needs you",
+      "value": 0
+    }
+  ]
+}

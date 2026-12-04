@@ -1,0 +1,234 @@
+{
+  "type": "table",
+  "title": "Roadmap / execution ledger",
+  "summary": "13 / 17 steps landed (76%). Unweighted delivery completion. Snapshot from the roadmap document; re-generate after a step lands, is prepared, or waits on the user.",
+  "columns": [
+    {
+      "key": "step",
+      "label": "Step",
+      "width": 65
+    },
+    {
+      "key": "title",
+      "label": "Deliverable",
+      "width": 260
+    },
+    {
+      "key": "status",
+      "label": "Status",
+      "type": "badge",
+      "width": 220
+    },
+    {
+      "key": "depends",
+      "label": "Needs",
+      "width": 95
+    },
+    {
+      "key": "phase",
+      "label": "Phase",
+      "type": "badge",
+      "width": 130
+    }
+  ],
+  "initial": {
+    "pageSize": 25
+  },
+  "controls": [
+    {
+      "id": "scope",
+      "type": "buttons",
+      "options": [
+        {
+          "label": "All 17"
+        },
+        {
+          "label": "Remaining",
+          "where": [
+            {
+              "key": "landed",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "label": "Needs you",
+          "where": [
+            {
+              "key": "status",
+              "op": "eq",
+              "value": "Needs you"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase",
+      "type": "select",
+      "column": "phase",
+      "label": "Phase"
+    },
+    {
+      "id": "search",
+      "type": "search",
+      "placeholder": "Find a step or blocker"
+    }
+  ],
+  "data": [
+    {
+      "step": "1",
+      "title": "Make the plugin registry host-neutral",
+      "status": "Landed",
+      "depends": "—",
+      "phase": "Make it easy",
+      "landed": true,
+      "details": "### 1. Make the plugin registry host-neutral\n\n**Status:** Landed\n\n**Depends on:** No prerequisites\n\n**Unlocks:** 2, 6a\n\n**Landed:** 6153fa5 · 2026-12-02\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 1)"
+    },
+    {
+      "step": "2",
+      "title": "Teach the import script to import a Paseo plugin from a source subtree",
+      "status": "Landed",
+      "depends": "1",
+      "phase": "Make it easy",
+      "landed": true,
+      "details": "### 2. Teach the import script to import a Paseo plugin from a source subtree\n\n**Status:** Landed\n\n**Depends on:** 1\n\n**Unlocks:** 4\n\n**Landed:** c8265ae · 2026-12-02 (the existing `--subdir` option takes the\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 2)"
+    },
+    {
+      "step": "3",
+      "title": "Add a Paseo harness skill",
+      "status": "Landed",
+      "depends": "—",
+      "phase": "Make it easy",
+      "landed": true,
+      "details": "### 3. Add a Paseo harness skill\n\n**Status:** Landed\n\n**Depends on:** No prerequisites\n\n**Unlocks:** 6a\n\n**Landed:** be0b992 · 2026-12-02\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 3)"
+    },
+    {
+      "step": "4",
+      "title": "Import Paseo's Pi provider verbatim as `paseo-pi/`",
+      "status": "Landed",
+      "depends": "2",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 4. Import Paseo's Pi provider verbatim as `paseo-pi/`\n\n**Status:** Landed\n\n**Depends on:** 2\n\n**Unlocks:** 5\n\n**Landed:** 51567eb (verbatim, tree `48401dd`), 3d5b411, 22d3193 ·\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 4)"
+    },
+    {
+      "step": "5",
+      "title": "Remove the third-party extension adapters",
+      "status": "Landed",
+      "depends": "4",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 5. Remove the third-party extension adapters\n\n**Status:** Landed\n\n**Depends on:** 4\n\n**Unlocks:** 6a\n\n**Landed:** 0cddb95 · 2026-12-02. Ten adapter directories, not nine; 8,350\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 5)"
+    },
+    {
+      "step": "6a",
+      "title": "Port sessions, turns and the timeline onto `registerProvider`",
+      "status": "Landed",
+      "depends": "1, 3, 5",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 6a. Port sessions, turns and the timeline onto `registerProvider`\n\n**Status:** Landed\n\n**Depends on:** 1, 3, 5\n\n**Unlocks:** 6b, 7\n\n**Landed:** 44a0cdc, 0f2afef, 53d30b8, 0172f67 · 2026-12-02. Server modules\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 6a)"
+    },
+    {
+      "step": "6b",
+      "title": "Reach parity: models, thinking, images, interrupt, compaction, usage",
+      "status": "Landed",
+      "depends": "6a",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 6b. Reach parity: models, thinking, images, interrupt, compaction, usage\n\n**Status:** Landed\n\n**Depends on:** 6a\n\n**Unlocks:** None\n\n**Landed:** 8d68372, ed74f2c, 31b87fb (kill tool process groups when Pi ignores SIGTERM) · 2026-12-02. Through the plugin API, `/compact`\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 6b)"
+    },
+    {
+      "step": "7",
+      "title": "Start Pi with the internal extension and a private channel",
+      "status": "Landed",
+      "depends": "6a",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 7. Start Pi with the internal extension and a private channel\n\n**Status:** Landed\n\n**Depends on:** 6a\n\n**Unlocks:** 8\n\n**Landed:** 1a0cf0d · 2026-12-02. The provider finds `pi/index.ts` through\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 7)"
+    },
+    {
+      "step": "8",
+      "title": "Send one event per changed view",
+      "status": "Landed",
+      "depends": "7",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 8. Send one event per changed view\n\n**Status:** Landed\n\n**Depends on:** 7\n\n**Unlocks:** 9, 10, 11a, 11b, 13\n\n**Landed:** 2cf8e0f, bf0cc20 · 2026-12-02. One todo change sends one message\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 8)"
+    },
+    {
+      "step": "9",
+      "title": "Run actions and answer forms from Paseo",
+      "status": "Landed",
+      "depends": "8",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 9. Run actions and answer forms from Paseo\n\n**Status:** Landed\n\n**Depends on:** 8\n\n**Unlocks:** 11b, 11c, 12\n\n**Landed:** fdbb7f4, 4107d60, 55bba19 · 2026-12-02. Plugin RPC `actions.run`\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 9)"
+    },
+    {
+      "step": "10",
+      "title": "Keep sessions while something is owed, and show it when stopped",
+      "status": "Landed",
+      "depends": "8",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 10. Keep sessions while something is owed, and show it when stopped\n\n**Status:** Landed\n\n**Depends on:** 8\n\n**Unlocks:** 12\n\n**Landed:** d45f3c3 · 2026-12-02. Owed follows pi-surface's `attentionRows`.\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 10)"
+    },
+    {
+      "step": "11a",
+      "title": "Todos, counts and slash commands in Paseo's own displays",
+      "status": "Landed",
+      "depends": "8",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 11a. Todos, counts and slash commands in Paseo's own displays\n\n**Status:** Landed\n\n**Depends on:** 8\n\n**Unlocks:** None\n\n**Landed:** 0d465e0 · 2026-12-02. The todo item is re-sent whole on change\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 11a)"
+    },
+    {
+      "step": "11b",
+      "title": "Subagents as subsessions",
+      "status": "Prepared — awaiting merge",
+      "depends": "8, 9",
+      "phase": "The change",
+      "landed": false,
+      "details": "### 11b. Subagents as subsessions\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 8, 9\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 11b)"
+    },
+    {
+      "step": "11c",
+      "title": "Profiles, single questions and the session name",
+      "status": "Prepared — awaiting merge",
+      "depends": "9",
+      "phase": "The change",
+      "landed": false,
+      "details": "### 11c. Profiles, single questions and the session name\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 9\n\n**Unlocks:** None\n\n**Integrated:** `955feb6`, `1a0c5ed` · native Profile selection and native\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 11c)"
+    },
+    {
+      "step": "12",
+      "title": "The Attention screen and push",
+      "status": "Prepared — awaiting merge",
+      "depends": "9, 10",
+      "phase": "The change",
+      "landed": false,
+      "details": "### 12. The Attention screen and push\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 9, 10\n\n**Unlocks:** 14\n\n**Integrated:** `36acf6e`, `8b05795` · reviewed step-12 implementation and\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 12)"
+    },
+    {
+      "step": "13",
+      "title": "The Pi panel",
+      "status": "Landed",
+      "depends": "8",
+      "phase": "The change",
+      "landed": true,
+      "details": "### 13. The Pi panel\n\n**Status:** Landed\n\n**Depends on:** 8\n\n**Unlocks:** None\n\n**Landed:** c2ab7e9, d3828af · 2026-12-02, ahead of steps 10–12: it depends\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 13)"
+    },
+    {
+      "step": "14",
+      "title": "Retire bb",
+      "status": "Canceled by user",
+      "depends": "12",
+      "phase": "Clean up",
+      "landed": false,
+      "details": "### 14. Retire bb\n\n**Status:** Canceled by user\n\n**Depends on:** 12\n\n**Unlocks:** None\n\n**Canceled by user:** Do not retire any bb components. No retirement change is\n\n**Source:** docs/roadmaps/2026-12-02-paseo-pi.md (step 14)"
+    }
+  ]
+}

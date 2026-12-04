@@ -1,0 +1,151 @@
+{
+  "type": "graph",
+  "title": "Roadmap / paseo-ideas",
+  "summary": "1 / 7 steps landed (14%). Unweighted delivery completion. Snapshot from the roadmap document; re-generate after a step lands, is prepared, or waits on the user.",
+  "nodes": [
+    {
+      "id": "g-0",
+      "type": "group",
+      "label": "Make it easy"
+    },
+    {
+      "id": "g-1",
+      "type": "group",
+      "label": "The change"
+    },
+    {
+      "id": "g-2",
+      "type": "group",
+      "label": "Clean up"
+    },
+    {
+      "id": "1",
+      "type": "task",
+      "label": "1 · Prove the host launch and persistence contract",
+      "sublabel": "Landed",
+      "status": "done",
+      "group": "g-0",
+      "emphasis": false,
+      "details": "### 1. Prove the host launch and persistence contract\n\n**Status:** Landed\n\n**Depends on:** No prerequisites\n\n**Unlocks:** 2, 4\n\n**Landed:** https://github.com/zacheryph/pi/pull/306 · f164245 · 2026-12-03\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 1)"
+    },
+    {
+      "id": "2",
+      "type": "task",
+      "label": "2 · Add the server-owned idea, draft and launch repository",
+      "sublabel": "Prepared — awaiting merge",
+      "status": "review",
+      "group": "g-0",
+      "emphasis": false,
+      "details": "### 2. Add the server-owned idea, draft and launch repository\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 1\n\n**Unlocks:** 3, 4\n\n**Prepared:** `868f7e7` · independent review PASS · 15 repository tests, dual\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 2)"
+    },
+    {
+      "id": "3",
+      "type": "task",
+      "label": "3 · Add live validated server operations",
+      "sublabel": "Prepared — awaiting merge",
+      "status": "review",
+      "group": "g-0",
+      "emphasis": false,
+      "details": "### 3. Add live validated server operations\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 2\n\n**Unlocks:** 4, 5\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 3)"
+    },
+    {
+      "id": "4",
+      "type": "task",
+      "label": "4 · Add idempotent launch and lifecycle reconciliation",
+      "sublabel": "Prepared — awaiting merge",
+      "status": "review",
+      "group": "g-0",
+      "emphasis": false,
+      "details": "### 4. Add idempotent launch and lifecycle reconciliation\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 1, 2, 3\n\n**Unlocks:** 6\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 4)"
+    },
+    {
+      "id": "5",
+      "type": "task",
+      "label": "5 · Add native capture and Ideas lists",
+      "sublabel": "Prepared — awaiting merge",
+      "status": "review",
+      "group": "g-1",
+      "emphasis": false,
+      "details": "### 5. Add native capture and Ideas lists\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 3\n\n**Unlocks:** 6\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 5)"
+    },
+    {
+      "id": "6",
+      "type": "task",
+      "label": "6 · Add the native editable launch form",
+      "sublabel": "Prepared — awaiting merge",
+      "status": "review",
+      "group": "g-1",
+      "emphasis": false,
+      "details": "### 6. Add the native editable launch form\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 4, 5\n\n**Unlocks:** 7\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 6)"
+    },
+    {
+      "id": "7",
+      "type": "task",
+      "label": "7 · Document and verify the completed plugin",
+      "sublabel": "Prepared — awaiting merge",
+      "status": "review",
+      "group": "g-2",
+      "emphasis": false,
+      "details": "### 7. Document and verify the completed plugin\n\n**Status:** Prepared — awaiting merge\n\n**Depends on:** 6\n\n**Unlocks:** None\n\n**Source:** docs/roadmaps/2026-12-03-paseo-ideas.md (step 7)"
+    }
+  ],
+  "edges": [
+    {
+      "from": "1",
+      "to": "2",
+      "kind": "depends"
+    },
+    {
+      "from": "2",
+      "to": "3",
+      "kind": "depends"
+    },
+    {
+      "from": "1",
+      "to": "4",
+      "kind": "depends"
+    },
+    {
+      "from": "2",
+      "to": "4",
+      "kind": "depends"
+    },
+    {
+      "from": "3",
+      "to": "4",
+      "kind": "depends"
+    },
+    {
+      "from": "3",
+      "to": "5",
+      "kind": "depends"
+    },
+    {
+      "from": "4",
+      "to": "6",
+      "kind": "depends"
+    },
+    {
+      "from": "5",
+      "to": "6",
+      "kind": "depends"
+    },
+    {
+      "from": "6",
+      "to": "7",
+      "kind": "depends"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Finish step 2 first",
+      "text": "Step 2 (Add the server-owned idea, draft and launch repository) unlocks 3, 4.",
+      "focus": ["2", "3", "4"]
+    },
+    {
+      "title": "The tail of the roadmap",
+      "text": "Steps 7 are not depended on by any other step.",
+      "focus": ["7"]
+    }
+  ]
+}
