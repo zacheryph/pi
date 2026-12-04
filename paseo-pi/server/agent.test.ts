@@ -180,13 +180,17 @@ async function readRegisteredMcpServers(extensionPath: string): Promise<Record<s
   return servers;
 }
 
+/** Runs the extension's prompt hook on Pi's prompt inputs, as Pi does before each run. */
 async function applyPaseoExtensionSystemPrompt(
   extensionPath: string,
-  systemPrompt: string,
-): Promise<string | undefined> {
+  appendSystemPrompt?: string,
+): Promise<{ appendSystemPrompt?: string; forceSystemPrompt?: string; returned: unknown }> {
   const listeners = await loadPaseoExtensionListeners(extensionPath);
-  const result = await listeners.get("before_agent_start")?.({ systemPrompt });
-  return (result as { systemPrompt?: string } | undefined)?.systemPrompt;
+  const systemPromptOptions: { appendSystemPrompt?: string; forceSystemPrompt?: string } = {
+    ...(appendSystemPrompt === undefined ? {} : { appendSystemPrompt }),
+  };
+  const returned = await listeners.get("before_agent_start")?.({ systemPromptOptions });
+  return { ...systemPromptOptions, returned };
 }
 
 async function flushTurnScheduling(): Promise<void> {
@@ -2070,7 +2074,7 @@ describe("PiRpcAgentSession", () => {
     ]);
   });
 
-  test("appends Paseo's system prompt after Pi's discovered system prompt", async () => {
+  test("appends Paseo's system prompt to Pi's prompt without forcing it", async () => {
     const pi = new FakePi();
     const client = createClient(pi);
 
@@ -2094,9 +2098,19 @@ describe("PiRpcAgentSession", () => {
       actualLaunch.extensionPaths![0],
     ]);
 
+    // Appended through the prompt's inputs, never forced: a main-agent profile still adds its section.
     await expect(
-      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths![0]!, "Pi project prompt"),
-    ).resolves.toBe("Pi project prompt\n\nAgent prompt\n\nDaemon prompt");
+      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths![0]!, "Pi append prompt"),
+    ).resolves.toEqual({
+      appendSystemPrompt: "Pi append prompt\n\nAgent prompt\n\nDaemon prompt",
+      returned: undefined,
+    });
+    await expect(
+      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths![0]!),
+    ).resolves.toEqual({
+      appendSystemPrompt: "Agent prompt\n\nDaemon prompt",
+      returned: undefined,
+    });
 
     await session.close();
   });
@@ -2138,9 +2152,19 @@ describe("PiRpcAgentSession", () => {
       "--extension",
       actualLaunch.extensionPaths![0],
     ]);
+    // Appended through the prompt's inputs, never forced: a main-agent profile still adds its section.
     await expect(
-      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths![0]!, "Pi project prompt"),
-    ).resolves.toBe("Pi project prompt\n\nAgent prompt\n\nDaemon prompt");
+      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths![0]!, "Pi append prompt"),
+    ).resolves.toEqual({
+      appendSystemPrompt: "Pi append prompt\n\nAgent prompt\n\nDaemon prompt",
+      returned: undefined,
+    });
+    await expect(
+      applyPaseoExtensionSystemPrompt(actualLaunch.extensionPaths![0]!),
+    ).resolves.toEqual({
+      appendSystemPrompt: "Agent prompt\n\nDaemon prompt",
+      returned: undefined,
+    });
   });
 
   test("updates model and thinking through Pi runtime commands", async () => {
