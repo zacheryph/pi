@@ -1,41 +1,9 @@
-# Roadmap graphs and tables (when paseo-graph-tables is present)
+# The single roadmap view (paseo-graph-tables)
 
-## When to read this
-
-Only when the Paseo host running this session has the
-[paseo-graph-tables](https://paseo.sh/plugins/zminds/graph-tables) plugin
-installed and enabled (see _Is it present?_ below). Otherwise ignore this
-file: execute-roadmap tracks progress in the roadmap document (`Status:`,
-`Landed:`) and the `todo` ledger, and that stays the plan of record either way.
-
-When it is present, the run gets **one** roadmap view in the explorer, and
-the agent updates that one view as steps move. Generate every payload with
-[`roadmap-graph.mjs`](roadmap-graph.mjs); never hand-write the JSON.
-
-## Is it present?
-
-Yes — in the Paseo host this repository's author uses. The plugin
-`agent-graph-tables` (registry `zminds/graph-tables`, at the same revision
-the prototype compared, `ec28bcd2`) is enabled in
-`~/.paseo/config.json` and its skill is synced to
-`~/.agents/skills/paseo-graph-tables/` and
-`~/.claude/skills/paseo-graph-tables/`. Paseo 0.19.1 satisfies the
-plugin's `>=0.14.0` requirement. The comparison prototype that introduced
-this reference lives on the `docs/paseo-roadmap-visuals` branch
-(`docs/paseo/roadmap-visuals/graph-tables/`); it is not needed again.
-
-Detect it in any Paseo host, in this order:
-
-1. The host's plugin config (`~/.paseo/config.json`) enables
-   `agent-graph-tables`, or the synced skill exists at
-   `~/.agents/skills/paseo-graph-tables/SKILL.md`.
-2. The `show_view` tool is available to this session. If only inline
-   `paseo-view` / `paseo-graph` fences render, the run cannot have an
-   updating explorer view; do not register anything and do not install the
-   plugin just for this.
-
-If neither holds, do not emit views. The roadmap document and todos are the
-ledger; the view is a lens on them.
+The run gets **one** roadmap view in the explorer, and the agent updates
+that one view as steps move. Generate every payload with
+[`roadmap-graph.mjs`](roadmap-graph.mjs); never hand-write the JSON. The
+roadmap document and todos stay the ledger; the view is a lens on them.
 
 ## The single explorer view
 
@@ -257,17 +225,16 @@ can paint "Needs you" green — text is the contract, not color.
   refresh, so anything else would lie after the first move. Counts live in
   the agent's prose.
 
-## Examples
+## Example
 
-Hand-checked snapshots of this repository's roadmaps at their real,
-mid-implementation states (regenerate, don't quote, when they move):
-
-| Roadmap               | State                                        | Files                                            |
-| --------------------- | -------------------------------------------- | ------------------------------------------------ |
-| Personal Pi for Paseo | 13/17 landed, 3 prepared, 1 canceled         | [`examples/paseo-pi/`](examples/paseo-pi/)       |
-| Ideas for Paseo       | 1/7 landed, combined-PR delivery, 6 prepared | [`examples/paseo-ideas/`](examples/paseo-ideas/) |
-
-Each example directory holds the five payloads plus the `--status` file
-used, so re-running the command reproduces it exactly. `live-view.json`'s
-`source.path` points at that directory's own `table.json`: registering it
-from this repository root shows the same single view the run would.
+One snapshot, kept deliberately small — read it only when you need the
+shape, not as a second copy of this file:
+[`examples/paseo-pi/`](examples/paseo-pi/) — Personal Pi for Paseo at
+13/17 landed, 3 prepared, 1 canceled. It holds only the two files the
+single-view flow uses (`live-view.json`, the spec to register once, and
+`table.json`, its file source) plus `status.json`, the override used;
+re-running the generator into that directory reproduces them. The
+`graph.json`, `stats.json` and `phase-chart.json` the generator also
+writes are not kept: they are no longer views. `live-view.json`'s
+`source.path` points at the directory's own `table.json`, so registering
+it from the repository root shows the same single view a run would.

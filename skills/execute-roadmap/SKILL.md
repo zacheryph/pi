@@ -323,49 +323,13 @@ ones the links name with one `git_pr_status` call: one that merged while
 nothing was watching goes to "After the merge", and an open one is watched
 again.
 
-## The single roadmap view (Paseo with graph-tables installed)
+## Roadmap view (Paseo with graph-tables installed)
 
-Skip this section unless the host has the paseo-graph-tables plugin (see
-`references/graph-tables.md`, _Is it present?_). When it is present, the run
-gets **one** view in the explorer's Live Views — a source-backed table
-titled `Roadmap / <slug>` — and that one view is updated in place for the
-whole run. `show_view` creates a new entry on every call and has no update
-or delete, so calling it again as steps move would pile stale copies into
-Live Views; never do that.
-
-1. **Register once, at the start of the run.** Run the generator into a
-   stable directory, then pass `live-view.json` to `show_view` exactly
-   once:
-
-   ```bash
-   node skills/execute-roadmap/references/roadmap-graph.mjs \
-     --roadmap docs/roadmaps/<yyyy-mm-dd>-<slug>.md \
-     --status ./status.json --out ./roadmap-graph/<slug>
-   ```
-
-   `live-view.json` is a table whose rows come from a `file` source on
-   `table.json` with `refresh: 30`. Keep the returned `<<paseo-view:…>>`
-   token and re-emit that same token in later replies.
-
-2. **Update by regenerating the file, never by calling `show_view` again.**
-   After a step lands, is prepared, or waits on the user, update the
-   `--status` file and re-run the generator into the same `--out`. The
-   source re-executes on refresh and the same view id shows the new state;
-   the user sees one roadmap move, not a stack of snapshots. Mention the
-   new counts in prose — the stored spec's summary carries none, because
-   only rows refresh.
-3. **Only one view per run.** No graph, stats or chart `show_view` calls for
-   the same roadmap, and no `paseo-view` fences: an inline graph is for an
-   explicit shape question in that reply, never a second explorer entry.
-   If the daemon store was cleared (restart, plugin reload) the token is
-   dead; register the same `live-view.json` once more and say so.
-
-If file sources are disabled in the host's Graph & Tables settings, the
-view cannot refresh: tell the user to enable them (Settings → Graph &
-Tables) rather than registering static copies. The roadmap document and
-todos stay the ledger either way. The reference carries the templates, the
-status mapping (the plugin has no `waiting` or `ready`), and worked
-examples from this repository's roadmaps.
+If this session has the `show_view` tool, read `references/graph-tables.md`
+and follow it: one source-backed roadmap view, registered once and updated
+by regenerating its file. Otherwise skip it entirely — do not read the
+reference and do not emit views. The roadmap document and todos stay the
+ledger either way.
 
 ## Rules
 
