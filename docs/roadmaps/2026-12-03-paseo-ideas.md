@@ -441,8 +441,8 @@ The earlier planning PR #304 is superseded by the plan carried here.
 | paseo-ideas-3    | Live operations           | 2          | prepared; cfb0ff3; independent two-client PASS          |
 | paseo-ideas-4    | Launch/reconciliation     | 1–3        | prepared; fc14be5 + formatter 33ef09d; independent PASS |
 | paseo-ideas-5    | Capture/lists             | 3          | prepared; 75de3d0; independent desktop/phone PASS       |
-| paseo-ideas-6    | Editable launch form      | 4, 5       | independently verified; committed with this update      |
-| paseo-ideas-7    | Docs/check integration    | 6          | in progress; portable probes/assets/final checks        |
+| paseo-ideas-6    | Editable launch form      | 4, 5       | prepared; 301ade1; independent PASS                     |
+| paseo-ideas-7    | Docs/check integration    | 6          | independently verified; committed with this update      |
 | paseo-ideas-done | Record completed delivery | 1–7        | pending combined PR merge                               |
 
 The numbered steps hold the complete Does/Done when/Verification/Rollback
@@ -453,9 +453,16 @@ Current verification: 73 plugin tests, both plugin TypeScript projects, scoped
 format/lint and independent real-daemon desktop/phone scenarios pass. The
 earlier broad run passed all 4,665 workspace tests, 170 job tests (2 skipped)
 and bundle verification; all 118 script tests passed after the setup fixture
-was updated. Final current-main precommit and GitHub CI are next.
+was updated. Final current-main precommit and GitHub CI results are recorded on PR #310.
 
 Step 1 deploy not verified: this source-loaded repository has no deployment
 verification method. No Ideas data depends on browser storage; unacknowledged
 keystrokes remain transient. Graceful restart is tested; power-loss filesystem
 durability is not claimed.
+
+Step 7 independent review PASS: all four retained real-daemon probes passed
+with verified owned shutdown, including the corrected one-agent SDK pagination.
+Five inspected native desktop/phone images and portable commands document the
+completed plugin. Registry-driven CI checks both Paseo packages and installs
+their SDK dependencies for repository lint/type checking. All implementation
+steps are prepared in separate commits; the combined PR is the delivery gate.

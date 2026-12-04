@@ -20,6 +20,8 @@ jobs:
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
       has-extensions: ${{ steps.select.outputs.has-extensions }}
+      paseo-matrix: ${{ steps.paseo.outputs.matrix }}
+      has-paseo-plugins: ${{ steps.paseo.outputs.has-plugins }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,6 +34,18 @@ jobs:
       - name: Select extensions
         id: select
         run: node scripts/select-test-extensions.mjs
+      - name: Select Paseo plugins
+        id: paseo
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { packagedPlugins } from './scripts/host-plugins.mjs';
+          const include = packagedPlugins().filter(({ host }) => host === 'paseo').map(({ dir }) => ({
+            plugin: dir,
+            name: dir === 'paseo-pi' ? 'Check Personal Pi for Paseo' : dir === 'paseo-ideas' ? 'Check Ideas for Paseo' : `Check ${dir}`,
+          }));
+          appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\nhas-plugins=${include.length > 0}\n`);
+          NODE
 
   test-extensions:
     name: Test (${{ matrix.extension }})
@@ -71,15 +85,30 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
-      # Bundle scenarios import the provider, so the root type check reaches its SDK types.
-      - run: npm ci --ignore-scripts --prefix paseo-pi
+      # Root scenarios and type-aware lint reach the Paseo plugins' own SDK types.
+      - name: Install Paseo plugin dependencies
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { packagedPlugins } from './scripts/host-plugins.mjs';
+          for (const { dir, host } of packagedPlugins()) {
+            if (host === 'paseo') execFileSync('npm', ['ci', '--ignore-scripts', '--prefix', dir], { stdio: 'inherit' });
+          }
+          NODE
       - run: npm run check
       - run: node --test scripts/*.test.mjs
 
   paseo-plugin:
-    name: Check Personal Pi for Paseo
+    name: ${{ matrix.name }}
+    needs: select-extensions
+    if: needs.select-extensions.outputs.has-paseo-plugins == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
+    env:
+      PLUGIN: ${{ matrix.plugin }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-extensions.outputs.paseo-matrix) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -88,11 +117,11 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            paseo-pi/package-lock.json
+            ${{ matrix.plugin }}/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npm ci --ignore-scripts --prefix paseo-pi
-      - run: npm run typecheck --prefix paseo-pi
-      - run: npm test --prefix paseo-pi
+      - run: npm ci --ignore-scripts --prefix "$PLUGIN"
+      - run: npm run typecheck --prefix "$PLUGIN"
+      - run: npm test --prefix "$PLUGIN"
 
   commit-subjects:
     name: Check commit subjects

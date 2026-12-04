@@ -165,4 +165,74 @@ writer exiting before rename leaves the canonical record intact, and reloads
 the request after restart. This demonstrates the storage convention; it is
 not the product repository or a power-loss durability test. The probe requires
 the host's `creationLifecycle` and `entityMetadata` capabilities and stops its
-daemon on exit. Keep its work directory separate from any interactive harness.
+daemon on exit. It uses a fresh private work directory by default and refuses
+an existing `--work` directory. Keep it separate from any interactive harness.
+
+## Regress the Ideas server
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/ideas-server.mjs \
+  --port 38774 --out /tmp/ideas-server.json
+node .agents/skills/paseo-screenshot/scripts/ideas-launch.mjs \
+  --port 38775 --out /tmp/ideas-launch.json
+```
+
+These run the actual `paseo-ideas` plugin on the pinned no-key daemon. Each
+creates a unique private work directory by default; `--work <new-directory>`
+selects one explicitly. An existing directory is refused so a probe cannot
+reload, modify or stop an interactive harness. The SDK loads from that work
+directory's cached Paseo installation. Both close clients and stop their own
+daemon in `finally`, retaining state and JSON evidence for inspection.
+
+`ideas-server.mjs` asserts two-client live updates, acknowledgement after disk
+save, capture and launch draft revision conflicts, bounded list projections,
+validation, archived pagination, host choices, observation release/abort and
+reconnect. `ideas-launch.mjs` asserts pre-claim validation, one agent under a
+two-client race, discarded responses, recovery across a graceful daemon restart,
+manual and host archive behavior, stable restore and known-agent deletion. It
+counts exact identities claimed by this run, including archived agents, rather
+than treating a recent list as evidence of absence. Graceful restart does not
+prove behavior under sudden power loss; repository unit tests inject storage
+failures separately.
+
+## Regress and screenshot the Ideas native UI
+
+```bash
+node .agents/skills/paseo-screenshot/scripts/ideas-ui.mjs \
+  --port 38774 --out /tmp/ideas-ui.json
+```
+
+This owns a fresh private daemon and scripted Pi session. It asserts desktop
+and phone capture with the active composer preserved, live second-client
+updates, capture-to-review, acknowledged launch draft restoration across ideas,
+reloads, clients and a graceful daemon restart, explicit conflict reload/reapply,
+offline save failure and retry, missing workspace selection, phone overflow,
+duplicate submission, confirmed host navigation, second-client read-only state
+and archive/restore/Open agent with the same identity. It captures readable
+example screens beside the JSON report. Use `--theme light` for light mode,
+`--browser <chromium-path>` to select Chromium, or `--work <new-directory>` to
+choose the private home. Playwright resolves locally or from the global npm
+installation, as in `paseo-shot.mjs`. Without `--browser`, the probe uses
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, system Chromium when available, or
+Playwright's bundled browser. npm's cache defaults inside the private work
+directory; `npm_config_cache` can select an existing dependency cache.
+
+The product probes and baseline contract probe accept `--paseo-install <inactive-harness>/paseo`
+to reuse a pinned CLI/SDK installation without another large package download.
+The version is checked and the install is linked into the new work directory;
+the daemon home, plugin data, repository and agent sessions remain new. Use an
+inactive test installation, since the harness patches its idle timeout. The
+private probe config disables dictation and voice to avoid unrelated speech
+model downloads.
+
+The probe closes actual test-instrumented WebSockets while the browser is
+offline: Playwright offline mode alone leaves existing sockets connected. It
+filters host-retained hidden screen instances and asserts the unique submitted
+prompt in the opened host agent rather than assuming its canonical URL. Server
+launch recovery after a lost response is covered by `ideas-launch.mjs`; the UI
+probe exercises a confirmed launch and the resulting cross-client lock.
+
+All product probes bind-check their port before starting. Cleanup checks that
+the owned daemon listener closes and its recorded supervisor exits. An exited
+Linux supervisor can remain an unreaped zombie; that state is reported and
+accepted only with the listener closed. Other cleanup failures fail the probe.
