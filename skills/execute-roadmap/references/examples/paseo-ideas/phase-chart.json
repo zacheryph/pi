@@ -1,0 +1,27 @@
+{
+  "type": "chart",
+  "chart": "bar",
+  "title": "Landed steps by phase",
+  "summary": "Unweighted landed counts; phases are display groups, not a serial schedule.",
+  "x": "phase",
+  "y": ["landed", "remaining"],
+  "stacked": true,
+  "colors": ["#5b9c7b", "#d9d7e3"],
+  "data": [
+    {
+      "phase": "Make it easy",
+      "landed": 1,
+      "remaining": 3
+    },
+    {
+      "phase": "The change",
+      "landed": 0,
+      "remaining": 2
+    },
+    {
+      "phase": "Clean up",
+      "landed": 0,
+      "remaining": 1
+    }
+  ]
+}
