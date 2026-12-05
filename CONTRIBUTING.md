@@ -266,3 +266,5 @@ The workflow needs **Settings → Actions → General → Workflow permissions �
 Allow GitHub Actions to create and approve pull requests**. It uses
 `GITHUB_TOKEN`; GitHub may ask you to approve workflows on the generated PR
 before its checks run.
+
+<!-- dummy PR: safe to close -->
