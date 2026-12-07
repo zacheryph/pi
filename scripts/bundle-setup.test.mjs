@@ -38,6 +38,7 @@ void test("setup skips repeat installs, retries bb failures and reports when Pi 
   write("bb-personal-pi/package.json", { name: "personal-pi-plugin" });
   write("paseo-pi/package.json", { name: "paseo-plugin-personal-pi" });
   write("paseo-ideas/package.json", { name: "paseo-plugin-ideas" });
+  write("paseo-now-playing/package.json", { name: "paseo-plugin-now-playing" });
 
   // npm creates the hidden lock, Pi persists the registration and bb registers a built plugin.
   const tool = `#!${process.execPath}
@@ -119,6 +120,7 @@ export const SettingsManager = { create: (_, agentDir) => ({
     "npm bb-personal-pi",
     "npm paseo-pi",
     "npm paseo-ideas",
+    "npm paseo-now-playing",
     "pi install",
     "bb install bb-plugin",
     "bb install bb-ideas",

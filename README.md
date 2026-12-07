@@ -81,6 +81,7 @@ place.
 | [**Personal Pi**](bb-personal-pi/README.md)                       | bb's Pi provider as our own, beside bb's built-in Pi in the model picker, so how bb runs Pi can change here.                                 | [`bb-personal-pi/`](bb-personal-pi/README.md)       |
 | [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                          | [`paseo-pi/`](paseo-pi/README.md)                   |
 | [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.    | Ideas sidebar, Command Center, New idea             |
+| [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.         | Sidebar footer **Now Playing**                      |
 
 ### Skills
 
@@ -263,3 +264,5 @@ from `@gotgenes/pi-github-tools` and keeps its MIT notice in the file.
 The Personal Pi bb provider is bb's Pi provider and keeps bb's MIT license:
 [bb-personal-pi](bb-personal-pi/LICENSE). The Personal Pi Paseo provider is
 Paseo's Pi provider and keeps its Apache-2.0 license: [paseo-pi](paseo-pi/LICENSE).
+Now Playing for Paseo is ported from `bb-plugin-now-playing` and keeps its MIT
+license: [paseo-now-playing](paseo-now-playing/LICENSE).

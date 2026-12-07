@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": []
+  },
+  "include": ["index.client.tsx", "client"],
+  "exclude": ["**/*.test.ts"]
+}

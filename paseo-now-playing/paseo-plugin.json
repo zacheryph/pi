@@ -1,0 +1,6 @@
+{
+  "id": "now-playing",
+  "name": "Now Playing",
+  "description": "Control Spotify, Apple Music or another music player on the Paseo server from a small player in the sidebar.",
+  "requirements": { "paseo": ">=0.19.1" }
+}
