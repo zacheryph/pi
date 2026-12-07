@@ -33,6 +33,7 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── bb-personal-pi/       # Personal Pi, bb's Pi provider as a plugin we own: own package and toolchain
 ├── paseo-pi/             # Personal Pi for Paseo, Paseo's Pi provider as a plugin we own: own package and toolchain
 ├── paseo-ideas/          # standalone Paseo Ideas app: own package and toolchain, no Pi dependency
+├── paseo-now-playing/    # Paseo sidebar music player, ported from a bb plugin: own package and toolchain
 ├── test/                 # bundle scenario tests (development only)
 ├── docs/                 # images, bb notes, plans and roadmaps
 ├── scripts/              # bundle, CI, changelog and check scripts
@@ -92,7 +93,7 @@ PreToolUse hook and `.pi/extensions/tool-guard.ts` loads it into Pi once the
 project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
 The root `npm run check` formats all host plugins. Root type-aware lint includes
-`paseo-ideas/`, whose relative TypeScript imports use `.ts`; the older bb plugins
+`paseo-ideas/` and `paseo-now-playing/`, whose relative TypeScript imports use `.ts`; the older bb plugins
 and `paseo-pi/` are excluded by `.oxlintrc.json`. Each plugin has its own type
 checks and tests; the root TypeScript configuration also reaches the Personal
 Pi provider through bundle scenarios.
@@ -110,11 +111,20 @@ your installed Paseo CLI. Paseo compiles its source; no plugin build is needed.
 ```bash
 paseo plugin install /absolute/path/to/checkout/paseo-ideas
 paseo plugin install /absolute/path/to/checkout/paseo-pi
+paseo plugin install /absolute/path/to/checkout/paseo-now-playing
 npm run typecheck --prefix paseo-ideas  # server and native client TypeScript configs
 npm test --prefix paseo-ideas
 npm run typecheck --prefix paseo-pi
 npm test --prefix paseo-pi
+npm run typecheck --prefix paseo-now-playing
+npm test --prefix paseo-now-playing
 ```
+
+Now Playing's Linux tests run the real backend against
+`server/backends/test/fake-playerctl.mjs`, which plays from a JSON file. Put a
+`playerctl` wrapper for it first on `PATH`, with `FAKE_PLAYERCTL_STATE` naming
+the file, when you start the `paseo-screenshot` harness to see the player in
+Paseo with no desktop session.
 
 Ideas works without Personal Pi. The isolated regression harness uses Paseo
 0.18.2 and a scripted Pi provider with no API key; it never uses your Paseo home.

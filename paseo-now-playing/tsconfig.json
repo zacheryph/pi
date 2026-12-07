@@ -4,31 +4,14 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "jsx": "react-jsx",
-    "lib": [
-      "ES2022",
-      "DOM"
-    ],
-    "types": [
-      "node"
-    ],
-    "paths": {
-      "@/*": [
-        "./*"
-      ]
-    },
+    "lib": ["ES2024"],
+    "esModuleInterop": true,
     "noEmit": true,
-    "skipLibCheck": false
+    "skipLibCheck": true,
+    "types": ["node"],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowImportingTsExtensions": true
   },
-  "include": [
-    "server.ts",
-    "shared.ts",
-    "player-schema.ts",
-    "backends",
-    "app.tsx",
-    "ui",
-    "components",
-    "lib",
-    "hooks"
-  ]
+  "include": ["index.server.ts", "server", "shared", "client/**/*.test.ts", "vitest.config.ts"]
 }

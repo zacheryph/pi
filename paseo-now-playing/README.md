@@ -1,63 +1,79 @@
-# bb-plugin-now-playing
+# Now Playing for Paseo
 
-A bb plugin that controls the music player on the bb server from a small
-panel in the sidebar footer. It works on macOS, Linux, and Windows.
+Control the music on the computer that runs Paseo from a small player in
+Paseo's sidebar: Spotify or Apple Music on macOS, and any MPRIS or Windows
+media player on Linux and Windows.
 
-- `server.ts` — exposes the player RPC methods (`player_state`,
-  `player_control`, `player_artwork`), the appearance methods
-  (`appearance_get`, `appearance_set`), the `app` setting, and the
-  `bb music` CLI command. It picks a backend for the server's platform.
-- `backends/macos.ts` — runs JavaScript for Automation
-  (`osascript -l JavaScript`) against Spotify or Music. Music library artwork
-  comes from AppleScript as raw bytes; the server shrinks it with `sips` and
-  sends it as a data URL. Streamed Music tracks have no artwork in
-  scripting, so the server looks up the cover with the iTunes Search API
-  (artist and title only). The `artworkLookup` setting turns that off.
-- `backends/linux.ts` — controls any MPRIS player (Spotify, browsers, VLC,
-  and others) with `playerctl`.
-- `backends/windows.ts` — controls any app in the Windows media overlay
-  through the System Media Transport Controls. One PowerShell process runs
-  the WinRT calls and stops after 30 seconds with no request.
-- `player-schema.ts` — the player state and controls that each backend
-  returns.
-- `app.tsx` — registers a sidebar-footer disclosure and a "Player style"
-  section on the plugin's settings page. The panel polls the player once a
-  second while it is open and the page is visible.
-- `ui/styles/` — the seven player styles: Default, Minimal, Cover, Hi-Fi,
-  Terminal, Pocket, and bb-amp. The style and the accent colors are stored
-  in the plugin's key-value storage, so every bb window shows the same look.
-- `ui/theme.ts` — reads bb's canvas, ink, and primary colors and mixes the
-  style colors from them, so each style fits light and dark themes. An
-  accent that does not reach 4.5:1 contrast on its surface is adjusted.
-- `styles.css` and `fonts.css` — the skin CSS and three pixel fonts
-  (Silkscreen, VT323, Doto; SIL OFL 1.1, see `assets/fonts/OFL.txt`). The
-  fonts are embedded as data URLs, so they load with no network call. Run
-  `npm run fonts` after you change a file in `assets/fonts`.
-- `skills/now-playing/SKILL.md` — tells agents how to use `bb music`.
-- `assets/music.svg` — the plugin icon and the footer glyph (`now-playing/music`).
+![The Now Playing player open above its sidebar row in Paseo](../docs/images/paseo/now-playing.png)
 
-## Install
+## At a glance
 
+- **Now Playing** sits in the sidebar footer. Press it to open the player:
+  album art, track, artist and app, a seek bar, shuffle, previous,
+  play/pause, next, repeat and volume.
+- Tap or drag the seek bar and the volume bar. Repeat cycles through the
+  modes the player has (Spotify has no "repeat one").
+- The player follows whichever app is playing. **Settings > Plugins > Now
+  Playing** can lock it to Spotify or Apple Music, and turns the album-art
+  lookup for streamed Apple Music tracks off.
+- When nothing is playing it says so; with Spotify installed but closed it
+  offers **Open Spotify**.
+- On a phone or a narrow window the player opens as a bottom sheet.
+
+![The player as a bottom sheet in Paseo's phone layout](../docs/images/paseo/now-playing-phone.png)
+
+This is the Default style of
+[`bb-plugin-now-playing`](CHANGELOG.md#initial-import), ported from bb to
+Paseo; its other styles and its `bb music` command are not part of it. Do not
+install the bb plugin's package into Paseo as well.
+
+## How it works
+
+The plugin drives the music app on the computer that runs the Paseo daemon,
+whichever client you open it from. It needs no account link or API key.
+
+| Platform | How                                                                                                                                | Needs                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS    | JavaScript for Automation (`osascript`) against Spotify or Music. Library artwork comes from Music and is shrunk with `sips`.      | The Spotify desktop app or Apple Music. macOS asks once to let Paseo control each app (System Settings → Privacy & Security → Automation).                            |
+| Linux    | MPRIS through `playerctl`: Spotify, browsers, VLC, Rhythmbox and others.                                                           | `playerctl` (`sudo apt install playerctl`), and a daemon that reaches the desktop session's D-Bus. Without `DBUS_SESSION_BUS_ADDRESS` it tries `/run/user/<uid>/bus`. |
+| Windows  | The System Media Transport Controls, the same as the media overlay. One PowerShell process serves calls and exits after 30 s idle. | Windows 10 1809 or later with Windows PowerShell. The media controls have no volume, so the player shows none.                                                        |
+
+Streamed Apple Music tracks share no artwork with scripting, so the daemon
+asks Apple's public iTunes Search API for the cover, sending only the artist
+and title, and accepts only a result by the same artist. The setting turns
+this off; library tracks use their own art.
+
+```mermaid
+flowchart LR
+  panel["Paseo client<br/>sidebar player"] <-->|"now-playing.player.watch<br/>pushes each change"| core["plugin daemon<br/>server/player.ts"]
+  panel -->|"control, artwork"| core
+  core -->|"one 1 s poll<br/>while any player is open"| backend["server/backends/<br/>osascript, playerctl, PowerShell"]
+  backend --> app["music app"]
 ```
-bb plugin install git:https://github.com/chrisabra-co/bb-plugin-now-playing.git@^0.3.0
-```
 
-## Requirements
+An open player subscribes to `now-playing.player.watch`. The daemon polls the
+backend once a second while at least one player is open, in any client, and
+pushes only changes; a control's result goes to every open player at once, and
+a poll that started before a newer control is dropped. `now-playing.player.artwork`
+serves only artwork keys the player reported, from a small cache.
 
-- macOS: Spotify (desktop app) or Apple Music. bb needs Automation
-  permission for each app. macOS asks on the first call. To change it later,
-  open System Settings → Privacy & Security → Automation.
-- Linux: `playerctl` (for example `sudo apt install playerctl`). The bb
-  server must reach the desktop session's D-Bus. If
-  `DBUS_SESSION_BUS_ADDRESS` is not set, the server tries
-  `/run/user/<uid>/bus`.
-- Windows: Windows 10 1809 or later, with Windows PowerShell. Windows media
-  controls have no volume, so the panel hides the volume control.
+## Limits
 
-## Develop
+- Spotify needs its desktop app. The plugin cannot search or start a playlist:
+  pick music in the app.
+- Some Linux and Windows players report no shuffle or repeat; those buttons
+  then do nothing visible.
+- When the iTunes Search API has no match by the same artist, a streamed Apple
+  Music track shows a music note.
 
-```
-npm install --include=dev
-bb plugin install .
-bb plugin dev
-```
+## Files
+
+| Path               | What it holds                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------- |
+| `index.server.ts`  | Settings, the watch subscription and the control and artwork RPCs                             |
+| `server/player.ts` | The core: backend calls, the shared poll loop, the artwork cache                              |
+| `server/backends/` | macOS, Linux and Windows backends; `test/fake-playerctl.mjs` plays from a JSON file for tests |
+| `server/itunes.ts` | The iTunes Search cover lookup                                                                |
+| `shared/`          | The player schema, RPC contracts and settings                                                 |
+| `index.client.tsx` | The sidebar footer row and the settings screen                                                |
+| `client/`          | The popover, the Default player, the slider and the plain helpers they share                  |
