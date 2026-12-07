@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through 0706a2f528663630b5e15090e8ab97719753c832 -->
 
+- 2026-12-01: feat\(pi-git\): describe a review request's pull request in full ([#293](https://github.com/zacheryph/pi/pull/293))
 - 2026-11-29: fix\(pi-git\): point worktree details at handoff.worktree instead of cwd ([1a7fe52](https://github.com/zacheryph/pi/commit/1a7fe52d055e87579febaecff6a4e70f2e0143ec))
 - 2026-11-29: feat\(pi-git\): retire worktrees on their own once their pull requests have merged ([84c04b3](https://github.com/zacheryph/pi/commit/84c04b34ba47e1ec41f5eb4946bcecaa51d4c91a))
 - 2026-11-29: feat\(pi-git\): join pull requests to worktrees and announce PR links to the agents working on them ([7cda431](https://github.com/zacheryph/pi/commit/7cda43147eca333d8a865da3eee66b0ede59bdc5))

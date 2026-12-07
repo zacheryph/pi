@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through 0706a2f528663630b5e15090e8ab97719753c832 -->
 
+- 2026-12-01: feat\(pi-todo\): send a waiting task's whole message and its history to attention ([#291](https://github.com/zacheryph/pi/pull/291))
 - 2026-11-29: feat\(pi-todo\): drop the claim badge when a task's links already name its agent ([4db686a](https://github.com/zacheryph/pi/commit/4db686a082b8d0b117e9b517540a5220baf0df66))
 - 2026-11-29: feat\(pi-subagent,skills\): delegate in one call with handoff.worktree and keep coordination out of task messages ([050e2b7](https://github.com/zacheryph/pi/commit/050e2b7eafc9619d7de14196911f49ae8d0db019))
 - 2026-11-29: fix\(pi-todo\): stop writing an "agent ended" message into handed-off tasks ([897d182](https://github.com/zacheryph/pi/commit/897d18221b6e668386bfd76d09ed091ede08d6a0))

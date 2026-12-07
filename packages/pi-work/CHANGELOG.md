@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through 0706a2f528663630b5e15090e8ab97719753c832 -->
 
+- 2026-12-03: fix\(pi-work,skills\): replace meaningless void operators flagged by oxlint 1.96 ([#302](https://github.com/zacheryph/pi/pull/302))
 - 2026-11-27: feat\(pi-work,pi-subagent,pi-job\): show readable summaries instead of raw notifications for wake messages in bb ([32df7f6](https://github.com/zacheryph/pi/commit/32df7f62e3539a07640fbe9a6cb8211254177d7b))
 - 2026-11-27: feat\(pi-todo\): show tasks waiting on the user as attention items that take a reply ([31ab908](https://github.com/zacheryph/pi/commit/31ab908357e9e8f0d6d5511efe8767f16bfab288))
 - 2026-11-13: feat\(pi-dashboard,pi-work\): /dashboard and /work:wake answer without a terminal ([#171](https://github.com/zacheryph/pi/pull/171))
