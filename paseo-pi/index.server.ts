@@ -4,7 +4,6 @@ import { createAttentionPruner, serveAttention } from "./server/attention.js";
 import { createAttentionFiles } from "./server/attention-files.js";
 import { consoleLogger } from "./server/logger.js";
 import { createPersonalPiProvider } from "./server/provider.js";
-import { createBlockingPush } from "./server/push.js";
 import { reopenAgent } from "./server/reopen.js";
 import { createViewStore, serveViews } from "./server/views.js";
 
@@ -23,11 +22,4 @@ export default function contribute(server: PluginServerContext) {
   serveAttention(server, views, attention, {
     prune: createAttentionPruner(views, attention, { logger }),
   });
-  // One notification for each question a session opens for you.
-  const push = createBlockingPush({
-    send: (input) => server.notifications.send(input),
-    store: views,
-    logger,
-  });
-  return () => push.stop();
 }

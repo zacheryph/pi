@@ -393,6 +393,101 @@ describe("the session's channel", () => {
     expect(calls).toHaveLength(3);
   });
 
+  test("shows a questionnaire in the agent as a question card, answered from there or elsewhere", async () => {
+    const router = createActionRouter();
+    const { connection, events, env } = await openSession("/plugin/pi/index.ts", undefined, router);
+    const bus = testBus();
+    const calls: unknown[] = [];
+    let open = ["call-1"];
+    const actions = actionRegistry(bus);
+    for (const id of ["ask.submit", "ask.cancel"])
+      actions.define({
+        id,
+        title: id,
+        handler: (args) => {
+          calls.push([id, args]);
+          open = open.filter((questionnaire) => questionnaire !== (args as { id: string }).id);
+          views.changed("ask.questions");
+          return { status: id === "ask.submit" ? "answered" : "cancelled" };
+        },
+      });
+    const ref = (action: string, id: string) => ({ action, args: { id } });
+    const views = viewRegistry(bus);
+    views.define({
+      id: "ask.questions",
+      kind: "form",
+      title: "Questions",
+      model: () => ({
+        questionnaires: open.map((id) => ({
+          id,
+          questions: [
+            {
+              question: "Which limit?",
+              header: "Limit",
+              options: [{ label: "5" }, { label: "8" }],
+            },
+            {
+              question: "Which checks?",
+              header: "Checks",
+              multiSelect: true,
+              options: [{ label: "Lint" }, { label: "Tests" }],
+            },
+          ],
+          submit: ref("ask.submit", id),
+          cancel: ref("ask.cancel", id),
+        })),
+      }),
+    });
+    router.answerForms({ agentId: "agent-1" });
+    const extension = runExtension(env, bus);
+    onTestFinished(() => extension.quit());
+    const permissions = () =>
+      events.flatMap((event) => (event.type === "session.permission" ? [event.request.id] : []));
+    const resolved = () =>
+      events.flatMap((event) =>
+        event.type === "session.permission_resolved" ? [event.permissionId] : [],
+      );
+
+    await vi.waitFor(() => expect(permissions()).toEqual(["pi-ask:call-1"]));
+    const card = events.find((event) => event.type === "session.permission");
+    expect(card).toMatchObject({
+      sessionId: "session-1",
+      request: { kind: "question", title: "Questions (2)" },
+    });
+
+    // Answered from the card: Pi hears it as the form's answer, and the card resolves once.
+    await connection.send({
+      type: "session.permission",
+      sessionId: "session-1",
+      permissionId: "pi-ask:call-1",
+      response: {
+        behavior: "allow",
+        updatedInput: { answers: { Limit: "8", Checks: "Tests, Lint" } },
+      },
+    });
+    await vi.waitFor(() => expect(resolved()).toEqual(["pi-ask:call-1"]));
+    expect(calls).toEqual([
+      [
+        "ask.submit",
+        {
+          id: "call-1",
+          answers: [
+            { questionIndex: 0, optionIndexes: [1] },
+            { questionIndex: 1, optionIndexes: [1, 0] },
+          ],
+        },
+      ],
+    ]);
+
+    // Answered elsewhere (the Attention screen): the card in the agent resolves.
+    open = ["call-2"];
+    views.changed("ask.questions");
+    await vi.waitFor(() => expect(permissions()).toEqual(["pi-ask:call-1", "pi-ask:call-2"]));
+    expect(await router.answer({ agentId: "agent-1" }, "call-2", null)).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(resolved()).toEqual(["pi-ask:call-1", "pi-ask:call-2"]));
+    expect(permissions()).toHaveLength(2);
+  });
+
   /** A subagent's session file: its task and its answer. */
   async function subagentFile() {
     const dir = await mkdtemp(path.join(tmpdir(), "paseo-subagent-"));
