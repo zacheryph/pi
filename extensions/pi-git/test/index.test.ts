@@ -12,12 +12,10 @@ import {
 } from "#src/attention";
 import type { GitSnapshot } from "#src/snapshot";
 import {
-  collectDelivery,
   dispatchAction,
   isViewModel,
   listActions,
   listViews,
-  settleSnapshot,
   type AttentionModel,
   onViewChanged,
   readView,
@@ -2258,15 +2256,9 @@ describe("review requests", () => {
     expect(listActions(h.pi.events)).toEqual([]);
   });
 
-  it("shows a recorded request in a snapshot, and in a settled one without its action", async () => {
+  it("shows a recorded request in the view", async () => {
     const { h } = await withGh([requestEntry(500, A, { draft: true, reason: "Retry policy" })]);
-    const delivered = collectDelivery(h.pi.events, {
-      id: "1",
-      budget: { maxBytes: 64_000, framingBytes: 64 },
-    });
-    if (!delivered.ok) throw new Error(delivered.error);
-    const entry = delivered.snapshot.views.find((view) => view.id === GIT_ATTENTION_VIEW);
-    expect(entry?.model).toEqual({
+    expect(model(h)).toEqual({
       items: [
         {
           id: ID,
@@ -2292,14 +2284,6 @@ describe("review requests", () => {
       ],
       total: 1,
     });
-    const settled = settleSnapshot(delivered.snapshot, 10_000);
-    const kept = settled.views.find((view) => view.id === GIT_ATTENTION_VIEW)?.model as
-      | AttentionModel
-      | undefined;
-    expect(kept?.items).toEqual([
-      expect.objectContaining({ id: ID, link: expect.objectContaining({ label: "acme/web#42" }) }),
-    ]);
-    expect(kept?.items[0]?.dismiss).toBeUndefined();
   });
 
   it("follows the PR's facts live, and replay reaches the same rows at each step", async () => {

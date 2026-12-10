@@ -7,7 +7,6 @@ import {
   isViewModel,
   onViewChanged,
   readView,
-  settleViews,
   type ActionBus,
   type ExplorerModel,
   type SummaryModel,
@@ -77,7 +76,7 @@ it("carries the main agent's profile with no subagents, and follows it across /t
   expect(summary().profile?.name).toBe("reviewer");
 }, 30_000);
 
-it("settles a saved snapshot's running subagents and leaves the tasks as they were", async () => {
+it("marks a running subagent live, leaves the tasks unmarked, and drops the marks once it finishes", async () => {
   let bus: ActionBus | undefined;
   const h = await startParent({
     tools: TODO_TOOLS,
@@ -104,61 +103,34 @@ it("settles a saved snapshot's running subagents and leaves the tasks as they we
 
   const live = collectViews(bus!);
   for (const entry of live) expect(isViewModel(entry.kind, entry.model)).toBe(true);
-  const settled = settleViews(live, Date.now());
   const find = (views: ViewEntry[], viewId: string) =>
     views.find((entry) => entry.id === viewId)?.model;
 
-  // Tasks are persisted: their summary and widget settle unchanged, the task in progress too.
+  // Tasks are persisted: nothing in their summary or widget is process-bound.
   for (const viewId of ["todo.summary", "todo.widget"])
-    expect(find(settled, viewId)).toEqual(find(live, viewId));
-  expect((find(settled, "todo.summary") as SummaryModel).active).toEqual({
+    expect(JSON.stringify(find(live, viewId))).not.toContain('"live"');
+  expect((find(live, "todo.summary") as SummaryModel).active).toEqual({
     id: "1",
     label: "Write the collector",
   });
 
-  // The running subagent was this process's: its count reads 0, finished history stays.
+  // The running subagent is this process's: its count and active item are marked live.
   const liveSummary = find(live, SUBAGENT_SUMMARY_VIEW) as SummaryModel;
   expect(counts(liveSummary)).toMatchObject({ running: 1, total: 1 });
   expect(liveSummary.active).toMatchObject({ id, live: true });
-  const settledSummary = find(settled, SUBAGENT_SUMMARY_VIEW) as SummaryModel;
-  expect(counts(settledSummary)).toEqual({
-    running: 0,
-    queued: 0,
-    waiting: 0,
-    completed: 0,
-    failed: 0,
-    stopped: 0,
-    // Less the live counts, the agent that stopped with the process reads as finished.
-    total: 1,
-  });
-  expect(settledSummary.active).toBeUndefined();
+  expect(liveSummary.counts.filter((count) => count.live).map((count) => count.key)).toContain(
+    "running",
+  );
 
-  // The widget's heading goes idle and its row reads "stopped", its clock stopped where it was.
+  // The widget's heading is active, and its row carries the live mark.
   const liveWidget = find(live, "subagent.widget") as WidgetModel;
-  const widget = find(settled, "subagent.widget") as WidgetModel;
   expect(liveWidget.active).toBe(true);
-  expect(widget.active).toBe(false);
-  expect(widget.meta).toEqual([]);
-  expect(widget.rows).toHaveLength(1);
-  const [row] = widget.rows;
-  expect(row).toMatchObject({
-    lead: { text: (liveWidget.rows[0]!.lead as { text: string }).text, tone: "dim" },
-    left: liveWidget.rows[0]!.left,
-    right: [
-      [
-        { text: "■", tone: "dim", icon: "stopped" },
-        { text: " stopped", tone: "dim" },
-      ],
-    ],
-    group: "stopped",
-  });
-  expect(row!.lead).not.toHaveProperty("since");
-  expect(JSON.stringify(widget)).not.toContain('"live"');
-  expect(isViewModel("widget", widget)).toBe(true);
+  expect(liveWidget.rows).toHaveLength(1);
+  expect(liveWidget.rows[0]!.live).toBeDefined();
 
-  // The explorer's badge reads "stopped".
-  expect((find(settled, "subagent.explorer") as ExplorerModel).items).toMatchObject([
-    { id, badge: { text: "stopped", tone: "dim" } },
+  // The explorer's badge is live too.
+  expect((find(live, "subagent.explorer") as ExplorerModel).items).toMatchObject([
+    { id, badge: { live: expect.anything() } },
   ]);
 
   child.release();
@@ -166,16 +138,12 @@ it("settles a saved snapshot's running subagents and leaves the tasks as they we
   await h.session.waitForIdle();
   // A finished agent is history: nothing about it is process-bound.
   const after = collectViews(bus!);
-  const afterSettled = settleViews(after, Date.now());
-  expect(counts(find(afterSettled, SUBAGENT_SUMMARY_VIEW) as SummaryModel)).toEqual(
-    counts(find(after, SUBAGENT_SUMMARY_VIEW) as SummaryModel),
-  );
   expect(counts(find(after, SUBAGENT_SUMMARY_VIEW) as SummaryModel)).toMatchObject({
     running: 0,
     completed: 1,
   });
-  expect(find(afterSettled, "subagent.widget")).toEqual(find(after, "subagent.widget"));
-  expect((find(afterSettled, "subagent.explorer") as ExplorerModel).items).toMatchObject([
+  expect(find(after, "subagent.widget")).toBeUndefined();
+  expect((find(after, "subagent.explorer") as ExplorerModel).items).toMatchObject([
     { id, badge: { text: "done", tone: "success" } },
   ]);
 }, 30_000);

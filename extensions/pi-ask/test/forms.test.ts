@@ -12,7 +12,7 @@ import { delegated, harness, params } from "#test/harness";
 
 afterEach(() => resetSessionTree());
 
-/** An RPC session with a consumer that can answer forms, as dashboard or Paseo advertise. */
+/** An RPC session with a consumer that can answer forms, as Paseo advertises. */
 async function rpcWithConsumer() {
   const h = harness({ mode: "rpc" });
   await h.start();

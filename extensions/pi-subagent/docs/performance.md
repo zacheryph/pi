@@ -10,7 +10,7 @@ A slow-looking launch can be time spent in three different places:
    and extension binding happen before the child's first prompt.
 3. **The child's model turn and its display.** A ready session can still be waiting
    for the provider, thinking, or generating its first tool call. The TUI polls live
-   activity every 80 ms (fullscreen) or 250 ms (regular). Paseo and the dashboard send
+   activity every 80 ms (fullscreen) or 250 ms (regular). Paseo sends
    announced view changes in 250 ms batches; browser rendering is additional.
 
 ## Measured example
@@ -43,13 +43,13 @@ subprocess failed DNS resolution; live-model evidence came from actual
 
 The investigation found a separate, real responsiveness defect: child tool and
 text events updated the in-memory record but did not announce changes to the
-published views. The terminal's polling renderer could see activity while Paseo and
-the dashboard retained `thinking…` until another lifecycle event arrived.
+published views. The terminal's polling renderer could see activity while Paseo
+retained `thinking…` until another lifecycle event arrived.
 
 Activity now travels through the existing observer chain to view announcements,
 without appending lifecycle records or starting parent turns. Text changes are
 announced throughout streaming, since the widget shows the text itself, not a
-boolean writing indicator. Paseo's and the dashboard's existing batching coalesces
+boolean writing indicator. Paseo's existing batching coalesces
 those announcements into deliveries; there is no new polling timer or per-token
 socket send.
 

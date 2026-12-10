@@ -2,7 +2,6 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import { fakeEventBus } from "#test-helpers";
 import {
-  batchViews,
   collectViews,
   defineView,
   listViews,
@@ -132,29 +131,5 @@ describe("view lifecycle announcements", () => {
     expect(() => remove()).not.toThrow();
     expect(() => removeOwned()).not.toThrow();
     expect(() => views.dispose()).not.toThrow();
-  });
-
-  it("an adapter's batcher hears a removal and its next flush leaves the view out", () => {
-    const bus = createEventBus();
-    const remove = defineView(bus, {
-      id: "todo.widget",
-      kind: "widget",
-      title: "T",
-      model: () => widget,
-    });
-    const sent: string[][] = [];
-    let fire: (() => void) | undefined;
-    const batcher = batchViews(bus, {
-      delayMs: 10,
-      flush: () => sent.push(collectViews(bus).map((view) => view.id)),
-      timers: {
-        setTimeout: (callback) => (fire = callback),
-        clearTimeout: () => (fire = undefined),
-      },
-    });
-    remove();
-    fire?.();
-    expect(sent).toEqual([["todo.widget"], []]);
-    batcher.dispose();
   });
 });

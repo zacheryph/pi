@@ -18,10 +18,8 @@ import {
   listViews,
   onViewChanged,
   readView,
-  settleViews,
   type ExplorerModel,
   type SummaryModel,
-  type ViewEntry,
 } from "#surface";
 import { stashExplorerView } from "#src/ui/browser";
 import {
@@ -446,11 +444,8 @@ describe("pi-stash in a real AgentSession (offline faux provider)", () => {
       "store-bytes": store.usage().bytes,
     });
 
-    // Stash metadata is persisted: a saved summary settles unchanged.
-    const saved: ViewEntry[] = [
-      { id: "stash.summary", kind: "summary", title: "Stash", model: summary() },
-    ];
-    expect(settleViews(saved, Date.now())).toEqual(saved);
+    // Stash metadata is persisted: nothing in its summary is process-bound.
+    expect(JSON.stringify(summary())).not.toContain('"live"');
 
     const announced: string[] = [];
     onViewChanged(h.bus, (id) => announced.push(id));

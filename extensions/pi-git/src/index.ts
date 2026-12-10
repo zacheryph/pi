@@ -1790,7 +1790,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       label: "Git PR Request Review",
       description:
         "Hand a pull request to the user for review at the head commit you checked. Reads it from GitHub once and records the request only if it is open at exactly that head; never writes to GitHub. " +
-        "The user sees it as waiting on them (Paseo, the dashboard, /attention) until they approve it, mark it ready for review (when it was a draft), merge or close it, or dismiss it. A push after the request marks it stale: request again at the new head once it is ready. " +
+        "The user sees it as waiting on them (Paseo, /attention) until they approve it, mark it ready for review (when it was a draft), merge or close it, or dismiss it. A push after the request marks it stale: request again at the new head once it is ready. " +
         "Asking again for the same head while it waits records nothing. It does not watch the pull request: its result says when no git_pr_watch keeps the request current. Main session only.",
       promptSnippet: "Hand a pull request to the user for review at the head you checked.",
       promptGuidelines: [

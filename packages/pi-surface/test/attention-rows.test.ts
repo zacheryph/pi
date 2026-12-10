@@ -2,11 +2,9 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
   attentionRows,
-  settleSnapshot,
   type AttentionItem,
   type AttentionList,
   type AttentionModel,
-  type DeliverySnapshot,
   type FormModel,
   type FormQuestionnaire,
   type SessionModel,
@@ -209,45 +207,6 @@ describe("attentionRows", () => {
     expect(keys(list)).toEqual(["system.session/waiting", "todo.attention/findings"]);
   });
 
-  it("keeps only owed rows of a settled snapshot, with links and no actions", () => {
-    const live: DeliverySnapshot = {
-      id: "thread-1",
-      views: [
-        attentionView("git.attention", [
-          item("pr:42", T, {
-            link: { url: "https://github.com/acme/web/pull/42", label: "acme/web#42" },
-            dismiss: { action: "git.attention-dismiss", args: { id: "pr:42" } },
-            reply: { action: "todo.unblock", args: { key: "a" } },
-          }),
-          item("run", T + 1, { live: true }),
-        ]),
-        formView(questionnaire("call-1", T)),
-        sessionView({ kind: "waiting", since: T }),
-      ],
-    };
-    expect(attentionRows(live)).toMatchObject({ blocking: 1, owed: 2 });
-    const settled = attentionRows(settleSnapshot(live, T + 60_000));
-    expect(settled).toEqual({
-      rows: [
-        {
-          key: "git.attention/pr:42",
-          kind: "owed",
-          viewId: "git.attention",
-          itemId: "pr:42",
-          category: "review",
-          title: "Review pr:42",
-          state: "ready",
-          since: T,
-          link: { url: "https://github.com/acme/web/pull/42", label: "acme/web#42" },
-        },
-      ],
-      blocking: 0,
-      owed: 1,
-      more: 0,
-      failed: [],
-    });
-  });
-
   it("copies an item's detail and its loader onto the row", () => {
     const detail = [{ heading: "Question" }, { text: "SQS or Redis?" }];
     const loadDetail = { action: "todo.attention-detail", args: { key: "a" } };
@@ -265,18 +224,6 @@ describe("attentionRows", () => {
     expect(list.rows[1]!.detail).toBe("");
     expect("detail" in list.rows[2]!).toBe(false);
     expect("loadDetail" in list.rows[2]!).toBe(false);
-
-    const settled = attentionRows(
-      settleSnapshot(
-        {
-          id: "1",
-          views: [attentionView("todo.attention", [item("a", T, { detail, loadDetail })])],
-        },
-        T + 60_000,
-      ),
-    );
-    expect(settled.rows[0]!.detail).toEqual(detail);
-    expect("loadDetail" in settled.rows[0]!).toBe(false);
   });
 
   it("drops a link that is not https, keeping the row", () => {
@@ -303,7 +250,7 @@ describe("attentionRows", () => {
   });
 
   it("works the same embedded as source, with nothing from this module in scope", () => {
-    // A fresh realm, as the dashboard page's inline script is: only the source and URL.
+    // A fresh realm, as a renderer that embeds the source is: only the source and URL.
     const embedded = runInNewContext(`${attentionRows.toString()}\nattentionRows;`, {
       URL,
     }) as typeof attentionRows;

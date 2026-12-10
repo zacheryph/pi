@@ -1,9 +1,8 @@
 // Display text for summary counts, shared by every renderer so a count reads the
-// same in the dashboard, Paseo and anywhere else.
+// same in Paseo and anywhere else.
 //
 // Each function is self-contained: it uses no module-level value and calls only
-// the others here by name, so a renderer that cannot import modules (the
-// dashboard page's inline script) can embed their source with
+// the others here by name, so a renderer that cannot import modules can embed their source with
 // `Function.prototype.toString` and get the same output.
 
 import type { SummaryCount } from "#src/summary";

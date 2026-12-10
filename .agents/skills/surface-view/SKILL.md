@@ -1,14 +1,14 @@
 ---
 name: surface-view
-description: Publish an extension's state as a pi-surface view (widget, explorer, detail, summary, form or attention) and its behaviour as named actions, so the dashboard, Paseo and any other renderer show it with no change of their own. Covers choosing the kind, ids, live marks for process-bound state, wiring on session_start/session_shutdown, announcing changes, size limits, the places Paseo's plugin names views, tests and checking the result in the dashboard and Paseo. Use when an extension's state should appear outside the terminal, when adding counts to a dashboard card or Paseo's Pi panel, when a view is missing or stale in the dashboard or Paseo, or when adding an action a remote UI should be able to run.
+description: Publish an extension's state as a pi-surface view (widget, explorer, detail, summary, form or attention) and its behaviour as named actions, so Paseo and any other renderer show it with no change of their own. Covers choosing the kind, ids, live marks for process-bound state, wiring on session_start/session_shutdown, announcing changes, size limits, the places Paseo's plugin names views, tests and checking the result in Paseo. Use when an extension's state should appear outside the terminal, when adding counts to Paseo's Pi panel, when a view is missing or stale in Paseo, or when adding an action a remote UI should be able to run.
 ---
 
 # Publish a view
 
-The terminal draws what an extension hands pi-ui directly. Everything else (the
-dashboard, Paseo) draws only what the extension publishes on its
+The terminal draws what an extension hands pi-ui directly. Everything else
+(Paseo) draws only what the extension publishes on its
 session's bus with [pi-surface](../../../packages/pi-surface/README.md): JSON
-views, and actions referenced by id. The dashboard and the Paseo plugin know no
+views, and actions referenced by id. The Paseo plugin knows no
 extension, so a well-formed view shows up there by itself.
 
 ```mermaid
@@ -16,22 +16,21 @@ flowchart LR
   state["Extension state"] --> model["model(): JSON"]
   model --> view["views.define({ id, kind, model })"]
   view --> bus(("pi.events"))
-  bus --> dash["Dashboard: widgets left,<br/>explorers and details right,<br/>summary counts on the card"]
   bus --> paseo["Paseo: Pi panel,<br/>Git panel, pills"]
-  dash & paseo -- "dispatchAction(ref.action, args)" --> bus
+  paseo -- "dispatchAction(ref.action, args)" --> bus
 ```
 
 ## 1. Pick the kind and ids
 
-| Kind        | Model            | Shows up as                                                                             |
-| ----------- | ---------------- | --------------------------------------------------------------------------------------- |
-| `widget`    | `WidgetModel`    | Dashboard left column                                                                   |
-| `explorer`  | `ExplorerModel`  | Dashboard right column and Paseo's Pi panel; details load through `loadDetail`          |
-| `detail`    | `DetailModel`    | Dashboard right column, one standalone detail                                           |
-| `summary`   | `SummaryModel`   | Counts on the dashboard card and header; Paseo's count rows read specific keys (step 5) |
-| `form`      | `FormModel`      | Open questionnaires a consumer can answer (pi-ask's `ask.questions` is the example)     |
-| `attention` | `AttentionModel` | What the session owes the user (`<extension>.attention`), on Paseo's Attention screen   |
-| `session`   | `SessionModel`   | Owned by pi-system-insights (`system.session`); do not publish another                  |
+| Kind        | Model            | Shows up as                                                                           |
+| ----------- | ---------------- | ------------------------------------------------------------------------------------- |
+| `widget`    | `WidgetModel`    | Not drawn by Paseo yet                                                                |
+| `explorer`  | `ExplorerModel`  | Paseo's Pi panel; details load through `loadDetail`                                   |
+| `detail`    | `DetailModel`    | A standalone detail                                                                   |
+| `summary`   | `SummaryModel`   | Paseo's count rows read specific keys (step 5)                                        |
+| `form`      | `FormModel`      | Open questionnaires a consumer can answer (pi-ask's `ask.questions` is the example)   |
+| `attention` | `AttentionModel` | What the session owes the user (`<extension>.attention`), on Paseo's Attention screen |
+| `session`   | `SessionModel`   | Owned by pi-system-insights (`system.session`); do not publish another                |
 
 - View ids are `<extension>.<view>` (`stash.explorer`, `todo.summary`), action ids
   `<extension>.<verb>` (`stash.inspect`, `git.worktree.remove`): lowercase, the
@@ -50,12 +49,10 @@ flowchart LR
   `onOpen`, `marker.onClear`, a form's `submit` and `cancel`.
 - Text is untrusted plain text with a semantic `tone`; renderers pick colours.
 - Put heavy content (history, file contents) behind `loadDetail`, never in the
-  list. A view over `MAX_VIEW_BYTES` (256 KiB) becomes an error entry, and the
-  dashboard delivery drops the largest views first when a snapshot is
-  over its limit.
+  list. A view over `MAX_VIEW_BYTES` (256 KiB) becomes an error entry.
 - Mark state that exists only while this Pi process runs with `live` (a
   running agent, a ticking clock via `since`, a count of running things), so a
-  saved session settles it to stopped. State kept in the session file (a
+  consumer showing saved state can tell it is gone. State kept in the session file (a
   task's status, review marks, records) is never `live`. The table under
   "Process-bound state" in the pi-surface README lists what each mark does.
 
@@ -104,9 +101,9 @@ views.changed("example.summary");
   when there is nothing to show. It must not announce or change anything.
 - Announce after each change, including `restore` on `session_tree`. Consumers
   batch announcements (250 ms), so announcing often is fine. Missing one leaves
-  the dashboard and Paseo stale until something else changes.
-- An action's `parse` must reject bad input with a clear error; the dashboard
-  and Paseo send whatever the view referenced, plus `{ id }` or `{ ids }`.
+  Paseo stale until something else changes.
+- An action's `parse` must reject bad input with a clear error; Paseo
+  sends whatever the view referenced, plus `{ id }` or `{ ids }`.
 - `stash` (`extensions/pi-stash/src/index.ts`, `summary.ts`) and `git`
   (`extensions/pi-git/src/view.ts`, `summary.ts`) are compact examples.
 
@@ -138,7 +135,7 @@ and every `live` mark. If Paseo reads the counts (step 5), cover the reader in
 
 ## 5. The places that name views
 
-The dashboard names none. Personal Pi for Paseo names a few, on purpose:
+Personal Pi for Paseo names a few views, on purpose:
 
 | File                          | What it names                                                   | Change it when…                                        |
 | ----------------------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
@@ -149,10 +146,6 @@ Changing `paseo-pi/` means running its own `npm run typecheck` and `npm test`.
 
 ## 6. Look at it
 
-- **Dashboard:** add the state to `.agents/skills/tui-screenshot/scenarios/docs/dashboard.ts`
-  if it belongs in the README images, then
-  `node .agents/skills/tui-screenshot/scripts/docs-images.mjs dashboard dashboard-detail`
-  and open both PNGs. A view whose provider failed shows its error in place.
 - **Paseo:** the `paseo-screenshot` skill runs a live session with the plugin;
   check the Pi panel section or count row it should appear in.
 - **Docs:** list the views and actions in the extension README's reference
