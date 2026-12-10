@@ -1,5 +1,3 @@
-import { readDeliverySnapshot, type DeliverySnapshot } from "#src/delivery";
-
 // Byte ceilings and the receiving side's size check. Sizes are UTF-8 bytes as
 // they travel, never `String.length`: one "é" is 2 bytes, one emoji 4.
 
@@ -66,20 +64,4 @@ export function decodeJson(data: string | Uint8Array, maxBytes: number): Decoded
 
 function tooLarge(bytes: number, maxBytes: number, atLeast = false): string {
   return `Message too large: ${atLeast ? "at least " : ""}${bytes} bytes, over ${maxBytes}.`;
-}
-
-/**
- * A received message that is exactly one encoded `DeliverySnapshot`: checked
- * against `maxBytes`, parsed, then read with `readDeliverySnapshot`, which
- * tolerates a newer producer's view kinds. A transport whose message wraps the
- * snapshot in its own envelope uses `decodeJson` and reads the snapshot field.
- */
-export function decodeDeliverySnapshot(
-  data: string | Uint8Array,
-  maxBytes: number,
-): Decoded<DeliverySnapshot> {
-  const decoded = decodeJson(data, maxBytes);
-  if (!decoded.ok) return decoded;
-  const snapshot = readDeliverySnapshot(decoded.value);
-  return snapshot ? { ok: true, value: snapshot } : { ok: false, error: "Malformed snapshot." };
 }

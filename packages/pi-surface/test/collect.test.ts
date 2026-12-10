@@ -5,10 +5,10 @@ import {
   collectDelivery,
   collectViews,
   DASHBOARD_LINE_BYTES,
-  decodeDeliverySnapshot,
   decodeJson,
   defineView,
   isDeliverySnapshot,
+  readDeliverySnapshot,
   MAX_VIEW_BYTES,
   MAX_VIEW_ERROR,
   utf8Bytes,
@@ -205,10 +205,7 @@ describe("collectDelivery", () => {
     expect(result.bytes).toBe(new TextEncoder().encode(result.json).byteLength);
     expect(result.evicted).toEqual([]);
     expect(result.snapshot.host).toEqual(host);
-    expect(decodeDeliverySnapshot(result.json, budget.maxBytes)).toEqual({
-      ok: true,
-      value: result.snapshot,
-    });
+    expect(readDeliverySnapshot(JSON.parse(result.json))).toEqual(result.snapshot);
   });
 
   it("replaces the largest models with error entries until the envelope fits", () => {
@@ -328,10 +325,7 @@ describe("receiving side", () => {
       ok: false,
       error: "Message is not UTF-8.",
     });
-    expect(decodeDeliverySnapshot('{"views":[]}', 100)).toEqual({
-      ok: false,
-      error: "Malformed snapshot.",
-    });
+    expect(readDeliverySnapshot({ views: [] })).toBeUndefined();
     // A newer producer's kind is tolerated; a malformed known model becomes an error entry.
     const raw = JSON.stringify({
       id: "1",
@@ -340,12 +334,10 @@ describe("receiving side", () => {
         { id: "todo.widget", kind: "widget", title: "T", model: { rows: "no" } },
       ],
     });
-    expect(decodeDeliverySnapshot(raw, DASHBOARD_LINE_BYTES)).toEqual({
-      ok: true,
-      value: {
-        id: "1",
-        views: [{ id: "todo.widget", kind: "widget", title: "T", error: "Malformed widget view." }],
-      },
+    expect(decodeJson(raw, DASHBOARD_LINE_BYTES)).toEqual({ ok: true, value: JSON.parse(raw) });
+    expect(readDeliverySnapshot(JSON.parse(raw))).toEqual({
+      id: "1",
+      views: [{ id: "todo.widget", kind: "widget", title: "T", error: "Malformed widget view." }],
     });
   });
 });

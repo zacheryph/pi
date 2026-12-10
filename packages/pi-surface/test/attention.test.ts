@@ -4,7 +4,6 @@ import {
   ATTENTION_VIEW_SUFFIX,
   collectDelivery,
   DASHBOARD_LINE_BYTES,
-  decodeDeliverySnapshot,
   defineView,
   isAttentionModel,
   isAttentionUrl,
@@ -215,10 +214,7 @@ describe("attention views in a delivery", () => {
       { id: "git.attention", kind: "attention", title: "Git", model: attention },
     ]);
     expect(isDeliverySnapshot(result.snapshot)).toBe(true);
-    expect(decodeDeliverySnapshot(result.json, budget.maxBytes)).toEqual({
-      ok: true,
-      value: result.snapshot,
-    });
+    expect(readDeliverySnapshot(JSON.parse(result.json))).toEqual(result.snapshot);
   });
 
   it("send a malformed or over-bound model as an error entry, leaving the other views", () => {

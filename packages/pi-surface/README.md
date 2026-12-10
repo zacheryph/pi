@@ -468,9 +468,8 @@ possibly newer producer: it returns `undefined` only for a malformed envelope,
 leaves out entries of unknown kinds or without an id or title, turns a known
 kind's malformed model into an error entry, and keeps the first entry for an id.
 
-`ActionRequest` (`{ action, args? }`) and `ActionResult` (`{ ok: true, value? }`
-or `{ ok: false, error }`) are the generic shapes for running an action from a
-receiver, checked by `isActionRequest` and `isActionResult`.
+`ActionRequest` (`{ action, args? }`) is the generic shape for running an action
+from a receiver, checked by `isActionRequest`.
 
 pi-dashboard's reporter sends these to its hub (protocol 7). It builds its
 snapshots with the functions below and runs every incoming `ActionRequest`
@@ -523,9 +522,9 @@ id and a malformed host throw.
 
 On the receiving side, `decodeJson(data, maxBytes)` checks one complete message
 or line (a string, measured as UTF-8, or bytes) against the ceiling before
-parsing it, and `decodeDeliverySnapshot(data, maxBytes)` also reads it with
-`readDeliverySnapshot`. Both return `{ ok: true, value }` or
-`{ ok: false, error }` and never throw. `utf8Bytes(text)` measures a string.
+parsing it, and returns `{ ok: true, value }` or `{ ok: false, error }`; it never
+throws. A snapshot in its envelope is then read with `readDeliverySnapshot`.
+`utf8Bytes(text)` measures a string.
 
 ## Batching announcements
 
