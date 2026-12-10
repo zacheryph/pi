@@ -35,9 +35,12 @@ leaves the selection alone. Choose an available physical model manually if
 needed. This requires Pi's `agent_settled` event; older Pi versions without it
 do not automatically hand off.
 
-A single pi-ask question uses Paseo's native question prompt, even while an
-Attention client is connected. Questionnaires and multi-select questions stay
-on the Attention screen. Pi session names currently remain separate from
+Every pi-ask question shows in the agent as Paseo's native question card, so
+the agent's status says it waits on you: a single question as one of Pi's
+dialogs, even while an Attention client is connected, and a questionnaire
+(several questions, or a multi-select) as one card with every question in it,
+which the Attention screen also lists (see
+[Questionnaires in the agent](#questionnaires-in-the-agent)). Pi session names currently remain separate from
 Paseo agent names: Paseo does not expose rename to plugins.
 
 ## At a glance
@@ -68,7 +71,8 @@ Paseo agent names: Paseo does not expose rename to plugins.
   needs from you, running or stopped, beside a reading pane where you reply,
   dismiss or answer Pi's questions. An agent that owes you something has a
   pill above its composer ("1 question", "2 need you") that opens it there,
-  and a new question pushes one notification.
+  and a question waits in the agent itself as Paseo's question card, which
+  Paseo alerts for.
 - **What you type:** messages with images (sent to Pi as images when the
   model takes them, as file paths when it does not), a message while a turn
   runs (Pi takes it into the turn), Stop, and slash commands: the `/` menu
@@ -594,8 +598,7 @@ items, the way pi-surface's `attentionRows` makes them, from one
 - **Where it opens:** the **Attention** row at the top of Paseo's sidebar
   (`addSidebarHeaderItem`), whose badge counts what is owed (99+ past 99) and
   turns red while anything blocks; an agent's composer pill, which opens its
-  first item; **Open Attention** in the Command Center; and a question's
-  notification, which opens that question.
+  first item; and **Open Attention** in the Command Center.
 - **The list:** blocking items first (pi-ask's open questions), then the
   owed ones (tasks waiting on you, review requests), newest last within each,
   as one list across agents. A row has the item's icon, title and state, and
@@ -621,20 +624,36 @@ items, the way pi-surface's `attentionRows` makes them, from one
 only while some client holds `forms.watch`, and asks through Pi's dialogs
 otherwise. The client holds it for every agent for as long as it runs, not
 only while the screen is open: a question sent to Paseo then always shows in
-the sidebar's count, the agent's pill, the screen and a notification, and
-with no Paseo client running, Pi's dialog shows in the agent as a permission
-request instead. A question is never left where nobody sees it.
+the sidebar's count, the agent's pill, the screen and the agent's question
+card, and with no Paseo client running, Pi's dialog shows in the agent as a
+permission request instead. A question is never left where nobody sees it.
 
-**Notifications** (`server/push.ts`): each new open question sends one
-notification (`notifications.send`): "Pi asks: …", the question, and an
-`open` target for its agent, which a tap opens on the screen. Tasks and
-reviews are owed, not blocking, and send none; a dialog shows in Paseo as a
-permission request, which alerts on its own. The plugin keeps the questions it
-pushed, by agent, view and questionnaire id, in
-`$PASEO_HOME/plugin-data/personal-pi/notified.json` for seven days (at most
-1000), so a reconnect, a reopen or a plugin restart that sends the same open
-question again does not push it twice. A push Paseo rate-limits is tried again
-7 s later while the question is still open.
+### Questionnaires in the agent
+
+![A Personal Pi agent waiting on a questionnaire: Paseo's question card with a tab per question, the multi-select Alerts tab open with two options checked](../docs/images/paseo/personal-pi-questionnaire.png)
+
+`server/questionnaires.ts` raises each open questionnaire of a session as a
+`session.permission` of kind `question`, id `pi-ask:<questionnaireId>`, with
+every question in it, so it shows in the agent as Paseo's question card,
+Paseo marks the agent as waiting on you, and alerts for it as it does for a
+dialog. Tasks and reviews are owed, not blocking, and never alert.
+
+- **The card** has one question per pi-ask question: its header (made unique,
+  "Question N" where it has none, "Response" for a lone one), its options with
+  their descriptions, multi-select where pi-ask's is, and always a field for
+  your own words, as pi-ask takes. Its title is the questionnaire's, the lone
+  question's first line, or "Questions (N)".
+- **Answered from the card,** the answer goes to Pi as `form.answer`, the
+  same as the Attention screen's: a label is that option, other words are
+  typed text, and a multi-select's checked labels come first, then any typed
+  text (Paseo joins them with ", ", so a multi-select's labels lose theirs).
+  Declining the card declines the questionnaire. An answer Pi refuses, or one
+  that leaves a question unanswered, puts the card back.
+- **Answered elsewhere:** once the questionnaire leaves the form (answered or
+  declined on the Attention screen, cancelled in Pi, or its Pi gone), the card
+  resolves.
+- **A message instead:** a message you send while the card waits declines the
+  questionnaire, as it does Pi's dialogs, and the turn goes on with it.
 
 ### What is owed
 
@@ -792,8 +811,9 @@ screen's rows, checked against pi-surface's `attentionRows`, counts,
 selection, what a row offers and answers) and `client/attention-store.test.ts`;
 `client/model.test.ts` and `client/attention-model.test.ts` also check at
 compile time that the client's copies of pi-surface's types still match
-them. `server/push.test.ts` covers which items push, one push per question,
-and no second push across a reconnect, a reopen or a restart. `npm run typecheck`
+them. `server/questionnaires.test.ts` covers the question card a
+questionnaire becomes, reading its answers back, and raising, resolving,
+answering and declining cards as the form changes. `npm run typecheck`
 checks the client with its own `tsconfig.client.json`, against React Native's
 types. The other tests are Paseo's own
 tests of the core, kept with it. To see it in a real Paseo, use the

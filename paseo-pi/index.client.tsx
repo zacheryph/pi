@@ -35,9 +35,9 @@ export default function contribute(client: PluginClientContext) {
   );
   // This client answers pi-ask's questionnaires, on the Attention screen, so it holds
   // `forms.watch` for every agent for as long as it runs, not only while the screen is open:
-  // while any client does, questionnaires come to Paseo (counted in the sidebar, pushed, and on
-  // the screen); once none does, pi-ask asks through Pi's dialogs, which Paseo shows as
-  // permission requests in the agent. Either way somebody shows them.
+  // while any client does, questionnaires come to Paseo (counted in the sidebar, on the screen,
+  // and as a question card in the agent); once none does, pi-ask asks through Pi's dialogs,
+  // which Paseo shows as permission requests in the agent. Either way somebody shows them.
   const stopAnswering = keepWatching(
     (_onEvent, onClosed) =>
       client.subscribe(formsWatch, {}, () => undefined, {
@@ -64,15 +64,6 @@ export default function contribute(client: PluginClientContext) {
     id: ATTENTION_SCREEN,
     title: "Attention",
     Component: createSidebarItem(attention),
-  });
-  // A tap on a question's push opens it on the screen; anything else opens its agent.
-  const removeOpen = client.onNotificationOpen(({ event, navigation, openScreen }) => {
-    const data = event.data ?? {};
-    if (data.kind === "question" && typeof data.key === "string")
-      openScreen({ screenId: ATTENTION_SCREEN, params: { item: data.key } });
-    else if (typeof data.agentId === "string") navigation.openAgent({ agentId: data.agentId });
-    // Not ours to read: Paseo falls back to the notification's own target.
-    else throw new Error("Personal Pi does not know this notification");
   });
 
   // An agent panel opens only through `openPanel`: Paseo lists agent panels in no menu.
@@ -267,7 +258,6 @@ export default function contribute(client: PluginClientContext) {
     git.stop();
     removeGitPanel();
     removePanel();
-    removeOpen();
     removeSidebarItem();
     removeScreen();
     stopAnswering();
