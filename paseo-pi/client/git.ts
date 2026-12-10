@@ -25,8 +25,6 @@ export interface GitSection {
   view: PanelView | undefined;
   /** What the section says when the session has no such view. */
   missing: string;
-  /** A line under the section's heading: where its worktrees live. */
-  note?: string;
 }
 
 const SECTIONS: Record<string, { label: string; missing: string }> = {
@@ -36,31 +34,17 @@ const SECTIONS: Record<string, { label: string; missing: string }> = {
 
 /**
  * The Git panel's sections in order, each with the session's view of it, if it has one. The
- * worktrees read by state rather than place: each one's path is cut to `…/branch/repo`, and the
- * directory they share goes under the heading.
+ * worktrees read by state rather than place: their labels lose their paths, which their details
+ * keep.
  */
 export function gitSections(views: readonly PanelView[]): GitSection[] {
   return GIT_PANEL_VIEWS.map((id) => {
     const section: GitSection = { id, ...SECTIONS[id]!, view: views.find((v) => v.id === id) };
     const { view } = section;
     if (id !== "git.worktrees" || !view || !isExplorerModel(view.model)) return section;
-    const short = shortWorktrees(view.model);
-    return {
-      ...section,
-      view: { ...view, model: short.model },
-      ...(short.root ? { note: `Under ${short.root}` } : {}),
-    };
+    return { ...section, view: { ...view, model: withoutPaths(view.model) } };
   });
 }
-
-// ---------------------------------------------------------------------------------------------
-// Worktree paths
-// ---------------------------------------------------------------------------------------------
-
-/** A path's separator: `\` for a Windows path with no `/`, else `/`. */
-const separator = (path: string) => (path.includes("/") || !path.includes("\\") ? "/" : "\\");
-
-const segments = (path: string) => path.split(separator(path));
 
 /** An item's own path: the `Path` field of its details, as pi-git's worktree items carry it. */
 export function worktreePath(item: ExplorerItem): string | undefined {
@@ -74,57 +58,28 @@ export function worktreePath(item: ExplorerItem): string | undefined {
   return undefined;
 }
 
-/**
- * A worktree's path as its last two parts, the branch's directory and the repository
- * (pi-git keeps a worktree at `<root>/<session>/<branch>/<repo>`): `…/feat-backoff/api`. A path
- * that short already stays whole.
- */
-export function shortPath(path: string): string {
-  const sep = separator(path);
-  const parts = segments(path).filter(Boolean);
-  return parts.length > 2 ? `…${sep}${parts.slice(-2).join(sep)}` : path;
-}
+/** What is left of a span once its path is gone: nothing when only a separator remains. */
+const SEPARATOR_ONLY = /^[\s—–-]*$/;
+/** The dash a label put before its path: `web @ main — `. */
+const TRAILING_DASH = /\s*[—–]?\s*$/;
 
 /**
- * The directory every path's branch directory sits in, compared part by part: the session's
- * directory when they share one, the worktree root when they span sessions. Undefined when
- * they share nothing but the filesystem's root.
+ * pi-git's worktree explorer with each item's path taken out of its label (`api @ feat/x —
+ * /path` reads `api @ feat/x`), so its repository, branch and state are what it shows. Items
+ * without a `Path` are left as they are; their details keep the path.
  */
-export function commonRoot(paths: readonly string[]): string | undefined {
-  if (!paths.length) return undefined;
-  const sep = separator(paths[0]!);
-  const parents = paths.map((path) => segments(path).slice(0, -2));
-  let shared = parents[0]!;
-  for (const parts of parents.slice(1)) {
-    let n = 0;
-    while (n < shared.length && n < parts.length && shared[n] === parts[n]) n += 1;
-    shared = shared.slice(0, n);
-  }
-  const root = shared.join(sep);
-  return shared.filter(Boolean).length ? root : undefined;
-}
-
-/**
- * pi-git's worktree explorer with each item's path, wherever its label shows it, cut to
- * `shortPath`, and the directory they share (`commonRoot`). Items without a `Path` are left as
- * they are; their details keep the whole path.
- */
-export function shortWorktrees(model: ExplorerModel): {
-  model: ExplorerModel;
-  root: string | undefined;
-} {
-  const paths: string[] = [];
+export function withoutPaths(model: ExplorerModel): ExplorerModel {
   const items = model.items.map((item) => {
     const path = worktreePath(item);
     if (!path) return item;
-    paths.push(path);
-    const short = shortPath(path);
-    const label = spans(item.label).map((span) =>
-      span.text.includes(path) ? { ...span, text: span.text.split(path).join(short) } : span,
-    );
-    return { ...item, label };
+    const label = spans(item.label).flatMap((span) => {
+      if (!span.text.includes(path)) return [span];
+      const text = span.text.split(path).join("");
+      return SEPARATOR_ONLY.test(text) ? [] : [{ ...span, text: text.replace(TRAILING_DASH, "") }];
+    });
+    return label.length ? { ...item, label } : item;
   });
-  return { model: { ...model, items }, root: commonRoot(paths) };
+  return { ...model, items };
 }
 
 /** Whether the session publishes any of the Git panel's views: none without pi-git. */
