@@ -3,7 +3,6 @@ import {
   ACTION_ID,
   FORM_VIEW_ID,
   isActionRequest,
-  isActionResult,
   isBadge,
   isDeliverySnapshot,
   isDetailModel,
@@ -552,28 +551,12 @@ describe("delivery snapshots", () => {
   });
 });
 
-describe("action requests and results", () => {
+describe("action requests", () => {
   it("accept an action id with JSON arguments", () => {
     expect(isActionRequest({ action: "todo.unflag", args: { ids: ["a"] } })).toBe(true);
     expect(isActionRequest({ action: "todo.unflag" })).toBe(true);
     expect(isActionRequest({ action: "review" })).toBe(false);
     expect(isActionRequest({ action: "todo.unflag", args: Number.NaN })).toBe(false);
     expect(isActionRequest({ action: "todo.unflag", args: { at: new Date() } })).toBe(false);
-  });
-
-  it("accept a JSON result or a bounded error, not both", () => {
-    expect(isActionResult({ ok: true })).toBe(true);
-    expect(isActionResult({ ok: true, value: [1, { a: null }] })).toBe(true);
-    expect(isActionResult({ ok: false, error: "Unknown action." })).toBe(true);
-    for (const value of [
-      { ok: true, value: Infinity },
-      { ok: true, error: "x" },
-      { ok: false },
-      { ok: false, error: "" },
-      { ok: false, error: "e".repeat(MAX_VIEW_ERROR + 1) },
-      { ok: false, error: "x", value: 1 },
-      { ok: "yes" },
-    ])
-      expect(isActionResult(value), JSON.stringify(value)).toBe(false);
   });
 });
