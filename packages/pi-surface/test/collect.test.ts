@@ -2,7 +2,6 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { fakeEventBus } from "#test-helpers";
 import {
-  BB_MESSAGE_BYTES,
   collectDelivery,
   collectViews,
   DASHBOARD_LINE_BYTES,
@@ -42,7 +41,7 @@ const form: FormModel = {
     },
   ],
 };
-const budget = { maxBytes: BB_MESSAGE_BYTES, framingBytes: 64 };
+const budget = { maxBytes: DASHBOARD_LINE_BYTES, framingBytes: 64 };
 
 function ok(result: DeliveryResult) {
   if (!result.ok) throw new Error(`expected a snapshot: ${result.error}`);
@@ -290,8 +289,7 @@ describe("collectDelivery", () => {
     ).toThrow("whole bytes");
   });
 
-  it("names the transports' current ceilings", () => {
-    expect(BB_MESSAGE_BYTES).toBe(2 * 1024 * 1024);
+  it("names the transport's current ceilings", () => {
     expect(DASHBOARD_LINE_BYTES).toBe(1024 * 1024);
     expect(MAX_VIEW_BYTES).toBe(256 * 1024);
   });

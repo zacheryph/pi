@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Import a third-party Pi extension into extensions/<pi-name>/, or a host
-// plugin (a bb or Paseo plugin) into <bb-name>/ or <paseo-name>/ at the
-// repository root.
+// plugin (a Paseo plugin) into <paseo-name>/ at the repository root.
 //
 // 1. Commits upstream's tree exactly as it is at one commit, and refuses to
 //    commit unless the imported directory's Git tree hash equals upstream's.
@@ -14,7 +13,7 @@
 //    the extension in the root package.json, or the host plugin in
 //    scripts/host-plugins.mjs.
 //
-//   node .agents/skills/import-extension/scripts/import.mjs <pi-name | bb-name | paseo-name> \
+//   node .agents/skills/import-extension/scripts/import.mjs <pi-name | paseo-name> \
 //     --source <git url or local repository> [--ref <commit, tag or branch>] \
 //     [--subdir <directory>] [--after <pi-name>] [--allow-license] \
 //     [--trailer "<Key: value>"]... [--no-install] [--dry-run]
@@ -71,7 +70,7 @@ const REVIEW = [
   ".vscode",
 ];
 const LICENSE_FILE = /^(licen[cs]e|copying)(\.[a-z]+)?$/i;
-const HOST_NAMES = { bb: "bb", paseo: "Paseo" };
+const HOST_NAMES = { paseo: "Paseo" };
 
 function fail(message) {
   console.error(`import: ${message}`);
@@ -94,18 +93,15 @@ const { values, positionals } = parseArgs({
 
 const [name] = positionals;
 if (!name || positionals.length > 1)
-  fail(
-    "give exactly one name, e.g. pi-notes for an extension, bb-notes for a bb plugin or paseo-notes for a Paseo plugin",
-  );
-const kind = /^(pi|bb|paseo)-[a-z0-9]+(-[a-z0-9]+)*$/.exec(name)?.[1];
-if (!kind)
-  fail(`"${name}" must look like pi-<topic>, bb-<topic> or paseo-<topic> (lowercase, hyphenated)`);
+  fail("give exactly one name, e.g. pi-notes for an extension or paseo-notes for a Paseo plugin");
+const kind = /^(pi|paseo)-[a-z0-9]+(-[a-z0-9]+)*$/.exec(name)?.[1];
+if (!kind) fail(`"${name}" must look like pi-<topic> or paseo-<topic> (lowercase, hyphenated)`);
 /**
  * The app a host plugin is for, or undefined for a Pi extension. A host plugin
  * is its own package and toolchain at the repository root, not a workspace.
- * @type {"bb" | "paseo" | undefined}
+ * @type {"paseo" | undefined}
  */
-const host = kind === "pi" ? undefined : /** @type {"bb" | "paseo"} */ (kind);
+const host = kind === "pi" ? undefined : /** @type {"paseo"} */ (kind);
 if (host && values.after) fail(`--after orders pi.extensions; a ${host} plugin is not in it`);
 const source = values.source?.trim();
 if (!source) fail("--source is required (a git URL or a local repository path)");
@@ -210,7 +206,7 @@ function nearestAbove(matches) {
 }
 
 const top = (path) => files.find((file) => file.path === path);
-// An extension or bb plugin is a package. A Paseo plugin may be any source
+// An extension is a package. A Paseo plugin may be any source
 // subtree; its provenance then comes from the package that encloses it.
 const ownPackage = top("package.json");
 const enclosingPackage =
@@ -222,10 +218,7 @@ const pkg = packageFile
   ? JSON.parse(gitBytes(["cat-file", "blob", packageFile.oid], upstream).toString("utf8"))
   : {};
 const entries = host ? [] : pkg.pi?.extensions;
-if (host === "bb") {
-  if (typeof pkg.bb !== "object" || pkg.bb === null)
-    fail("upstream package.json has no bb manifest, so this is not a bb plugin package");
-} else if (!host && (!Array.isArray(entries) || entries.length === 0))
+if (!host && (!Array.isArray(entries) || entries.length === 0))
   fail("upstream package.json has no pi.extensions, so this is not a Pi extension package");
 
 // The directory's own license file, or the nearest one above it. One from above
@@ -458,7 +451,7 @@ if (!host)
   );
 else if (ownPackage)
   notes.push(
-    `Make its own toolchain work standalone like bb-plugin/: \`npm run typecheck\` and \`npm test\`, which precommit runs${host === "bb" ? ", and a `build` script (`bb plugin build .`)" : ""}.`,
+    `Make its own toolchain work standalone like paseo-pi/: \`npm run typecheck\` and \`npm test\`, which precommit runs.`,
   );
 else
   notes.push(

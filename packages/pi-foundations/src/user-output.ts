@@ -5,7 +5,7 @@ import { sanitizeText } from "#ui/text";
  * "Show this text to the user" for slash commands.
  *
  * In Pi's terminal UI the text goes to `ctx.ui.notify`, as before. Everywhere
- * else it is a displayed custom message: an RPC host such as bb drops `notify`
+ * else it is a displayed custom message: an RPC host such as Paseo may drop `notify`
  * but renders a message with `display: true` in its timeline.
  *
  * Delivery: the message is sent with `triggerTurn: false`, so it never starts a

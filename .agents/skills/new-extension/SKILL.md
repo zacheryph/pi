@@ -89,7 +89,7 @@ after the handlers that rebuild it. To offer a service to other sessions, use
 `treeService(pi, name, api)` from the same package; `tree.parent(fn)` calls the
 parent's copy.
 
-**Showing state elsewhere.** The dashboard and bb draw only `pi-surface` views
+**Showing state elsewhere.** The dashboard and Paseo draw only `pi-surface` views
 and actions, as pi-todo and pi-stash publish them: define a widget, explorer or
 summary view and the actions it references (the `surface-view` skill). Keep
 `<name>:<event>` bus events for lifecycle signals other extensions react to

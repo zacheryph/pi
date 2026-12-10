@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue } from "#src/json";
 
 // Every model type is a type alias, not an interface, so models are assignable to `JsonValue`.
-// This module has no runtime imports: the bb plugin loads it directly for its guards.
+// This module has no runtime imports: host plugins load it directly for their guards.
 
 /**
  * Process-bound state, explained once for every `live` field in these models.
@@ -112,7 +112,7 @@ export type Hint = { keys: string; action?: string; priority?: number };
 export type WidgetRow = {
   /**
    * A short column before the row's text, such as an elapsed clock. The terminal
-   * draws it two spaces before `left`; bb draws it after the row's state icon.
+   * draws it two spaces before `left`; a graphical renderer may draw it after the row's state icon.
    */
   lead?: Line;
   left: Line;

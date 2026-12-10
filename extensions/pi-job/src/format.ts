@@ -76,7 +76,7 @@ export function formatNotification(job: JobSnapshot, tail: Tail, now = Date.now(
 export const SUMMARY_TAIL_LINES = 12;
 
 /**
- * The completion as a person reads it where the transcript is shown as text (bb): a headline with
+ * The completion as a person reads it where the transcript is shown as text (an RPC host): a headline with
  * the outcome, exit and duration, then the end of the output in a code block.
  */
 export function formatSummary(job: JobSnapshot, tail: Tail, now = Date.now()): string {

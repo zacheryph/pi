@@ -213,7 +213,7 @@ child agents, trusted extensions, or nested/virtual model routing.
 
 ### `PI_MAIN_AGENT`: choosing the agent from the environment
 
-A host that starts Pi for you and cannot pass `--agent`, such as bb, can set
+A host that starts Pi for you and cannot pass `--agent` can set
 `PI_MAIN_AGENT=<profile>` instead. The profile's instructions and tool defaults
 apply as with `--agent`, with these differences:
 
@@ -233,23 +233,15 @@ apply as with `--agent`, with these differences:
   start, are also written to the transcript as a displayed message, because such
   hosts drop notifications and status. The model never sees that message.
 
-With bb, set it for every project, or for one:
-
-```bash
-printf orchestrate | bb machine env set PI_MAIN_AGENT
-printf orchestrate | bb machine env set PI_MAIN_AGENT --project <project-id>
-```
-
-New Pi processes pick it up; a thread that already has a profile keeps it.
+New Pi processes pick it up; a session that already has a profile keeps it.
 
 ### Agents as models: `agent/<name>`
 
 Every profile that can run as the main agent is also offered as a virtual model
 under the provider `agent`: `agent/orchestrate`, `agent/implement`, and so on,
 shown as `Agent · <name>`. A host that lists Pi's models gets a way to pick an
-agent without `--agent` or an environment variable. In bb the agents appear in
-the model picker as `agent/<name>`; the thread's reasoning picker offers the
-usual levels.
+agent without `--agent` or an environment variable. In Paseo the agents appear in
+the model picker as `agent/<name>`, with the usual reasoning levels.
 
 ```bash
 pi --provider agent --model orchestrate      # at startup
@@ -476,8 +468,8 @@ Hosts that do not list Pi's commands run the same switch through two
 lists `{ profiles: [{ name, label?, description?, running }] }`, and
 `subagent.switch` takes `{ profile, keep? }`, refuses an unknown or running
 profile or a session mid-turn, and answers `{ switching }` as soon as the
-compaction starts, since that takes a model call. bb's composer offers them as a
-popup ([bb plugin](../../bb-plugin/README.md)).
+compaction starts, since that takes a model call. Paseo's Pi panel offers them as a
+profile picker.
 
 ### `/subagent:sessions`
 
@@ -573,7 +565,7 @@ Nested delegation needs nothing more: the agents a child starts are items in the
 ## Startup and responsiveness
 
 A streaming launch card, a ready child session and the child's first model response
-are different milestones. BB and the dashboard receive live activity changes in
+are different milestones. Paseo and the dashboard receive live activity changes in
 250 ms batches; the TUI polls them directly. See [startup measurements and tuning](docs/performance.md)
 for the measured breakdown and ways to make quick lookup agents respond sooner.
 
@@ -658,7 +650,7 @@ A branch that started no agents gets no card.
 ## Views
 
 From session start to shutdown pi-subagent defines three views on the session's bus (see
-[`pi-surface`](../../packages/pi-surface/README.md)), so pi-dashboard and bb draw the widget,
+[`pi-surface`](../../packages/pi-surface/README.md)), so pi-dashboard and Paseo draw the widget,
 the roster and their counts. The explorer and the summary are built from one complete roster
 of the current branch, an empty one included: the same agents, states and ordering as
 `subagent_get`, from saved branch records with live records overriding their state, plus

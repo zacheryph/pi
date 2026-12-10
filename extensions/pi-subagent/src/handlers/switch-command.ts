@@ -165,7 +165,7 @@ export async function switchProfile(
   );
 }
 
-/** Lists the profiles a session can switch to, for hosts without slash commands (bb). */
+/** Lists the profiles a session can switch to, for hosts without slash commands (Paseo). */
 export const PROFILES_ACTION = "subagent.profiles";
 /** `/subagent:switch` as an action: `{ profile, keep? }`. */
 export const SWITCH_ACTION = "subagent.switch";

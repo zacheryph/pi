@@ -1,5 +1,5 @@
-// One list of what needs the user in a session, shared by every consumer so bb's
-// Attention page, its context card and the dashboard show the same rows in the
+// One list of what needs the user in a session, shared by every consumer so Paseo's
+// Attention screen and the dashboard show the same rows in the
 // same order.
 //
 // `attentionRows` is self-contained: it uses no module-level value and no

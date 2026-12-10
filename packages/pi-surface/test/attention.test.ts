@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { fakeEventBus } from "#test-helpers";
 import {
   ATTENTION_VIEW_SUFFIX,
-  BB_MESSAGE_BYTES,
   collectDelivery,
+  DASHBOARD_LINE_BYTES,
   decodeDeliverySnapshot,
   defineView,
   isAttentionModel,
@@ -57,7 +57,7 @@ const attention: AttentionModel = {
 };
 
 const widget: WidgetModel = { title: "Tasks", rows: [{ left: "write tests" }] };
-const budget = { maxBytes: BB_MESSAGE_BYTES, framingBytes: 64 };
+const budget = { maxBytes: DASHBOARD_LINE_BYTES, framingBytes: 64 };
 
 /** A deep copy with one path changed: `set(model, ["a", 0, "b"], value)`. */
 function set(value: unknown, path: readonly (string | number)[], next: unknown): unknown {

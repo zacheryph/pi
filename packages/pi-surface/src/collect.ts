@@ -92,7 +92,7 @@ export function collectViews(bus: ActionBus, options: CollectOptions = {}): View
 }
 
 export interface DeliveryBudget {
-  /** The transport's ceiling for one complete message, in UTF-8 bytes, e.g. `BB_MESSAGE_BYTES`. */
+  /** The transport's ceiling for one complete message, in UTF-8 bytes, e.g. `DASHBOARD_LINE_BYTES`. */
   maxBytes: number;
   /**
    * Bytes the adapter adds around the snapshot's JSON: its message envelope,

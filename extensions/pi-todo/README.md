@@ -120,7 +120,7 @@ or `in_progress` itself.
 
 The user can also answer where they see what needs them. Each waiting task is an
 item in `todo.attention`, with the message as its reason and a **Reply**
-(`todo.unblock`): bb's Attention page and the dashboard's Needs you panel offer
+(`todo.unblock`): Paseo's Attention screen and the dashboard's Needs you panel offer
 it while the session runs, and `/attention` lists it in the terminal. A reply
 is recorded on the task as the user's, sets it `pending`, and wakes the session
 with one message:
@@ -452,7 +452,7 @@ UX and explicit model control keep extensions composable and independently loada
 Other extensions and remote surfaces read tasks without coupling to the journal
 format: from session start to shutdown pi-todo defines views and actions on the
 session's bus (see [`pi-surface`](../../packages/pi-surface/README.md)), so
-pi-dashboard and bb draw the widget, the browser and the counts and act on them.
+pi-dashboard and Paseo draw the widget, the browser and the counts and act on them.
 Each subagent has its own bus, so a consumer sees only its own session's tasks.
 
 | Id               | Kind      | What it does                                                                                                                                    |

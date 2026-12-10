@@ -22,7 +22,7 @@ function readJson(path) {
 export function readSetupState(root) {
   const state = readJson(statePath(root));
   if (state?.version === 1) return state;
-  return { version: 1, dependencies: {}, pi: {}, bb: {} };
+  return { version: 1, dependencies: {}, pi: {} };
 }
 
 export function writeSetupState(root, state) {

@@ -106,7 +106,7 @@ export function ensureWorkHost(pi: ExtensionAPI): WorkAccess {
   const output = userOutput(pi, "work:output");
   // Registers the `context` handler that keeps the summaries (`outputMessage`) from the model.
   userOutput(pi, WORK_SUMMARY);
-  /** Pi runs under a host that shows custom messages as text (bb runs it in RPC mode). */
+  /** Pi runs under a host that shows custom messages as text (an RPC host). */
   const textHost = () => ctxRef?.mode === "rpc";
   let sessionId: string | undefined;
   let ctxRef: Context | undefined;
@@ -236,7 +236,7 @@ export function ensureWorkHost(pi: ExtensionAPI): WorkAccess {
     send: (items, mode) => {
       // Under a text host a message with a summary is written hidden, for the model, and its
       // summary is displayed after it, kept from the model. The summary comes second so that on a
-      // wake it is the message that starts the run: bb shows a message only inside a run.
+      // wake it is the message that starts the run: such a host shows a message only inside a run.
       const summarize = textHost();
       const messages = items.flatMap(({ payload }) => {
         const { customType, content, details, summary } = payload;

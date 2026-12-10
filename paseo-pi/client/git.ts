@@ -1,6 +1,6 @@
 /**
  * What the Git panel and the Git pill show, from pi-git's views: the panel's sections (its pull
- * requests, then its worktrees, as bb's Pi Git tab has them) and the pill's text, from the
+ * requests, then its worktrees) and the pill's text, from the
  * `git.summary` counts of every agent, which one `views.watch` subscription (`{ ids }`) keeps in
  * a store for as long as the plugin runs in this client. Plain code with no React.
  */

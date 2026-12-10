@@ -62,7 +62,7 @@ export function subscribeSubagentObserver(
     if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
       state.appendResponseText(event.assistantMessageEvent.delta);
       // The widget shows response text, not just a writing flag. Announce each change;
-      // bb and the dashboard already coalesce these into bounded 250 ms deliveries.
+      // the dashboard and Paseo already coalesce these into bounded 250 ms deliveries.
       if (event.assistantMessageEvent.delta.length > 0) options?.onActivityChange?.();
     }
 

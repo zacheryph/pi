@@ -3,7 +3,7 @@
 // extension would tie every consumer of that package to the extension's
 // internals (the way pi-presentation once knew pi-todo, pi-stash, pi-git,
 // pi-subagent and pi-ask). The clients outside Pi follow the same rule: each host
-// plugin reaches only the packages scripts/host-plugins.mjs lists for it (bb-plugin:
+// plugin reaches only the packages scripts/host-plugins.mjs lists for it (paseo-pi:
 // pi-surface's portable models), and the dashboard's standalone hub only pi-surface.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -263,7 +263,7 @@ export function clientProblems(root, client) {
 
 /**
  * This repository's clients outside Pi. Each host plugin builds only against the
- * packages it declares it reaches (bb-plugin: pi-surface's models), except an inert
+ * packages it declares it reaches (paseo-pi: pi-surface's models), except an inert
  * one, whose imported source still names files of its upstream; the dashboard
  * hub runs under plain Node, so it reaches only its own hub and protocol modules,
  * pi-surface and Node's built-ins.

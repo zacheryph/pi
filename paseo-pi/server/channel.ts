@@ -2,11 +2,10 @@
  * The provider's end of the private channel to the Pi extension it starts Pi
  * with (`pi/index.ts`; protocol in `shared/channel-protocol.ts`). One channel
  * per session: a local socket only this session's Pi is told about, and a
- * token in Pi's environment. bb-personal-pi's bridge channel is the model;
- * this one keeps listening after the first connection, because a reload or a
- * session switch inside Pi starts a new copy of the extension in the same
- * process, which connects again with the token the provider's `hello` handed
- * its predecessor, and the daemon may start a successor Pi process whose
+ * token in Pi's environment. It keeps listening after the first connection,
+ * because a reload or a session switch inside Pi starts a new copy of the
+ * extension in the same process, which connects again with the token the
+ * provider's `hello` handed its predecessor, and the daemon may start a successor Pi process whose
  * environment still holds a token an earlier connection already presented.
  *
  * Every connection answers its `hello` with the next token for its successor,
