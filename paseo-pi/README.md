@@ -545,7 +545,7 @@ browses one agent's explorer and detail views:
 
 ### The Git panel
 
-![A Personal Pi agent's "1 PR" pill above its composer, and the Git panel it opened in the Explorer sidebar: the pull request with its status and Open, then the session's two worktrees](../docs/images/paseo/git-panel.png)
+![A Personal Pi agent's "1 PR" pill above its composer, and the Git panel it opened in the Explorer sidebar: the pull request with its status and Open, then the session's two worktrees with their states, under the directory they share](../docs/images/paseo/git-panel.png)
 
 An agent panel in the Explorer sidebar (`addAgentPanel`, id `git`, its tab
 titled **Git**) with the agent's pull requests and worktrees, the explorers
@@ -557,8 +557,11 @@ bb's Pi Git tab shows (`client/git-panel.tsx`):
   place into its details: branch, head, when its status was seen, its watch
   and the tool calls that touched it.
 - **Worktrees** next: `git.worktrees` with its tabs (This session, Removed,
-  Other), each worktree's branch and path, and its state (clean, uncommitted
-  changes, commits not pushed) as its badge.
+  Other), each worktree's repository and branch, its state (clean,
+  uncommitted changes, commits not pushed) beneath, and its path cut to
+  `…/branch/repo`. The directory they share (the session's under pi-git's
+  worktree root, or the root itself when they span sessions) is one line
+  under the heading; an item's details keep its whole path.
 - **Open** shows on an item whose own details have a bare `https:` URL field,
   and opens it in the browser.
 - **Live** as the Pi panel is: one `views.watch` subscription for the agent,
@@ -773,7 +776,8 @@ session's end, and removed once a reply answers it. The client has
 `client/model.test.ts` (which views the panel lists and how, tabs, counts,
 details, loaded details and their failures, live events, and which subagents
 offer Stop and how a stop's answer reads, which items have a link),
-`client/git.test.ts` (the Git panel's sections, the Git pill's text, each
+`client/git.test.ts` (the Git panel's sections, worktree paths and their
+shared root, the Git pill's text, each
 agent's pill from its newest session, and the store's restart) and
 `client/agents.test.ts` (which agents get the pills, removals before the
 list arrives, every page of it), `client/live.test.ts` (resubscribing after a

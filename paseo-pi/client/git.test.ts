@@ -3,15 +3,18 @@ import type { SummaryModel } from "pi-surface/summary";
 
 import {
   applyGitSummaryEvent,
+  commonRoot,
   createGitPillStore,
   gitPillText,
   gitSections,
   hasGitViews,
   NO_GIT_PILLS,
+  shortPath,
+  shortWorktrees,
   type GitSummaryEvent,
 } from "./git.js";
 import type { LiveSubscription } from "./live.js";
-import type { PanelView } from "./model.js";
+import type { ExplorerItem, PanelView } from "./model.js";
 
 const summary = (counts: Record<string, number>, error?: string): PanelView => {
   const model: SummaryModel = {
@@ -157,5 +160,79 @@ describe("each agent's Git pill", () => {
     subscriptions[1]!.emit(views("s2", "a1", 1));
     expect(store.text("a1")).toBe("1 PR");
     store.stop();
+  });
+});
+
+const ROOT = "/home/me/.pi/agent/worktrees";
+const worktree = (session: string, branch: string, repo: string): ExplorerItem => {
+  const path = `${ROOT}/${session}/${branch}/${repo}`;
+  return {
+    id: path,
+    label: [
+      { text: `${repo} @ ${branch}`, tone: "accent" },
+      { text: ` — ${path}`, tone: "muted" },
+    ],
+    badge: { text: "uncommitted changes", tone: "warning" },
+    detail: [
+      {
+        fields: [
+          ["Path", path],
+          ["Branch", branch],
+        ],
+      },
+    ],
+  };
+};
+
+describe("worktree paths", () => {
+  it("are cut to the branch's directory and the repository", () => {
+    expect(shortPath(`${ROOT}/s1/feat-backoff/api`)).toBe("…/feat-backoff/api");
+    expect(shortPath("C:\\wt\\s1\\feat-x\\api")).toBe("…\\feat-x\\api");
+    expect(shortPath("/api")).toBe("/api");
+    expect(shortPath("feat/api")).toBe("feat/api");
+  });
+
+  it("share the session's directory, or the root when they span sessions", () => {
+    expect(commonRoot([`${ROOT}/s1/a/api`, `${ROOT}/s1/b/api`])).toBe(`${ROOT}/s1`);
+    expect(commonRoot([`${ROOT}/s1/a/api`, `${ROOT}/s2/b/web`])).toBe(ROOT);
+    expect(commonRoot([`${ROOT}/s1/a/api`])).toBe(`${ROOT}/s1`);
+    expect(commonRoot(["C:\\wt\\s1\\a\\api", "C:\\wt\\s1\\b\\web"])).toBe("C:\\wt\\s1");
+    expect(commonRoot(["/a/b/r", "/c/d/r"])).toBeUndefined();
+    expect(commonRoot([])).toBeUndefined();
+  });
+
+  it("read short in the Git panel's worktrees, with the shared root under the heading", () => {
+    const model = {
+      title: "Git worktrees",
+      items: [
+        worktree("s1", "feat-backoff", "api"),
+        worktree("s1", "feat-dlq", "api"),
+        { id: "odd", label: "no details" },
+      ],
+    };
+    const short = shortWorktrees(model);
+    expect(short.root).toBe(`${ROOT}/s1`);
+    expect(short.model.items.map((item) => item.label)).toEqual([
+      [
+        { text: "api @ feat-backoff", tone: "accent" },
+        { text: " — …/feat-backoff/api", tone: "muted" },
+      ],
+      [
+        { text: "api @ feat-dlq", tone: "accent" },
+        { text: " — …/feat-dlq/api", tone: "muted" },
+      ],
+      "no details",
+    ]);
+    // The details keep the whole path; the badge is untouched.
+    expect(short.model.items[0]!.detail).toEqual(model.items[0]!.detail);
+    expect(short.model.items[0]!.badge).toEqual(model.items[0]!.badge);
+
+    const [prs, worktrees] = gitSections([
+      { id: "git.worktrees", kind: "explorer", title: "Worktrees", model },
+      explorer("git.prs"),
+    ]);
+    expect(prs!.note).toBeUndefined();
+    expect(worktrees!.note).toBe(`Under ${ROOT}/s1`);
+    expect(worktrees!.view?.model).toEqual(short.model);
   });
 });
