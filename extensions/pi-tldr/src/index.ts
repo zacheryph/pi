@@ -49,7 +49,7 @@ export default function piTldr(pi: ExtensionAPI): void {
     config = tldrSettings.load(ctx.cwd);
   };
 
-  /** A person is behind the session: the terminal, or an app such as bb over RPC. Print-mode children are not. */
+  /** A person is behind the session: the terminal, or an app such as Paseo over RPC. Print-mode children are not. */
   const namesSessions = (ctx: ExtensionContext): boolean =>
     ctx.hasUI && (ctx.mode === "tui" || ctx.mode === "rpc");
 

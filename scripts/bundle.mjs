@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HOST_PLUGINS, packagedPlugins, pluginsFor } from "./host-plugins.mjs";
+import { HOST_PLUGINS, packagedPlugins } from "./host-plugins.mjs";
 import {
   dependencyInputs,
   installedDependencies,
@@ -42,12 +42,6 @@ const piInstall = (root, node) => ({
   cwd: root,
 });
 
-const bbInstall = (root, plugin) => ({
-  file: "bb",
-  args: ["plugin", "install", join(root, plugin.dir), "--yes"],
-  cwd: root,
-});
-
 /**
  * Every dependency in the repository: the root workspaces and each host plugin, which are
  * not ones. An inert plugin has no package to install.
@@ -59,18 +53,8 @@ export function dependencyCommands(root = repositoryRoot, plugins = HOST_PLUGINS
   ];
 }
 
-export function installCommands(
-  target,
-  root = repositoryRoot,
-  node = process.execPath,
-  plugins = HOST_PLUGINS,
-) {
-  if (!["pi", "bb"].includes(target)) throw new Error("Expected install target pi or bb");
-  const commands = [rootDependencies(root), piInstall(root, node)];
-  if (target === "bb")
-    for (const plugin of pluginsFor("bb", plugins))
-      commands.push(pluginDependencies(root, plugin), bbInstall(root, plugin));
-  return commands;
+export function installCommands(root = repositoryRoot, node = process.execPath) {
+  return [rootDependencies(root), piInstall(root, node)];
 }
 
 function run(command, capture = false) {
@@ -89,8 +73,8 @@ function run(command, capture = false) {
   return result.stdout;
 }
 
-export function installBundle(target, root = repositoryRoot, plugins = HOST_PLUGINS) {
-  for (const command of installCommands(target, root, process.execPath, plugins)) run(command);
+export function installBundle(root = repositoryRoot) {
+  for (const command of installCommands(root, process.execPath)) run(command);
 }
 
 export function installDependencies(root = repositoryRoot) {
@@ -161,45 +145,6 @@ async function setupPi(root, state, manifest, rootDependenciesChanged, report) {
   return registrationChanged || rootDependenciesChanged || sourceChanged || dependenciesChanged;
 }
 
-function setupBb(root, state, report) {
-  const { plugins } = JSON.parse(
-    run({ file: "bb", args: ["plugin", "list", "--json"], cwd: root }, true),
-  );
-  for (const plugin of pluginsFor("bb")) {
-    const directory = realpathSync(join(root, plugin.dir));
-    const current = plugins.find((item) => item.rootDir === directory);
-    const files = [plugin.dir, ...reachedPackages(plugin)].flatMap((path) =>
-      sourceFiles(root, path),
-    );
-    const inputs = fingerprint(root, files, [state.dependencies[plugin.dir].installed]);
-    const artifacts = () => sourceFiles(root, join(plugin.dir, "dist"));
-    const builtFiles = artifacts();
-    const previous = state.bb[plugin.dir];
-    if (
-      ["running", "disabled"].includes(current?.status) &&
-      previous?.inputs === inputs &&
-      previous.app === current.app?.bundle?.hash &&
-      builtFiles.length &&
-      previous.build === fingerprint(root, builtFiles)
-    )
-      continue;
-
-    const command = bbInstall(root, plugin);
-    const { plugin: installed } = JSON.parse(
-      run({ ...command, args: [...command.args, "--json"] }, true),
-    );
-    state.bb[plugin.dir] = {
-      inputs,
-      build: fingerprint(root, artifacts()),
-      app: installed.app?.bundle?.hash,
-    };
-    writeSetupState(root, state);
-    report(`Built and installed ${installed.id} for bb.`);
-    if (plugin.reaches.includes("pi-surface"))
-      console.log("  Restart an open bb Pi thread to pick up the plugin changes.");
-  }
-}
-
 async function setupBundle(root) {
   const lock = join(root, ".pi", "bundle-setup.lock");
   mkdirSync(join(root, ".pi"), { recursive: true });
@@ -221,7 +166,6 @@ async function setupBundle(root) {
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     const rootDependenciesChanged = setupDependencies(root, state, manifest.workspaces, report);
     reload = await setupPi(root, state, manifest, rootDependenciesChanged, report);
-    setupBb(root, state, report);
     if (!changed) console.log("No installation changes.");
   } finally {
     rmSync(lock, { recursive: true, force: true });
@@ -248,13 +192,13 @@ export async function main(argv) {
     console.log("Installed the dependencies of the root workspaces and the host plugins.");
     return;
   }
-  if (action === "setup:pi" || action === "setup:bb") {
-    if (args.length) throw new Error(`${action} takes no arguments`);
-    installBundle(action.slice(6));
-    console.log("Installed this checkout. Reload Pi or restart its bb thread to pick up changes.");
+  if (action === "setup:pi") {
+    if (args.length) throw new Error("setup:pi takes no arguments");
+    installBundle();
+    console.log("Installed this checkout. Reload Pi to pick up changes.");
     return;
   }
-  throw new Error(`Unknown command: ${action}; expected setup, deps, setup:pi or setup:bb`);
+  throw new Error(`Unknown command: ${action}; expected setup, deps or setup:pi`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

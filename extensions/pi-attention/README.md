@@ -13,19 +13,19 @@ footer while anything is owed, and `/attention` to open, print or dismiss it.
 - **You type** `/attention` for the list. Enter opens the row's link in your
   browser, or prints the URL where there is no browser to open (over SSH, or
   without a display); a row without a link runs its producer's open action.
-  `d` dismisses a row. Outside the terminal (bb, RPC hosts) the command prints
+  `d` dismisses a row. Outside the terminal (RPC hosts) the command prints
   the rows instead.
 - **The agent calls** nothing here. Items come from the extensions that raise
   them, each through its own tool: pi-git's review handoff
   (`git_pr_request_review`) and pi-todo's `waiting` tasks. Answer a waiting task
-  in chat; bb and the dashboard also offer a Reply box.
+  in chat; Paseo and the dashboard also offer a Reply box.
 
 ## What counts
 
 pi-attention reads the `attention` views other extensions publish on the
 session's own bus (see [pi-surface](../../packages/pi-surface/README.md#attention))
 and derives rows with `attentionRows`, so the terminal shows the same rows in
-the same order as bb and the dashboard. It publishes nothing itself.
+the same order as Paseo and the dashboard. It publishes nothing itself.
 
 | Row      | Shown here | Why                                                                                     |
 | -------- | :--------: | --------------------------------------------------------------------------------------- |

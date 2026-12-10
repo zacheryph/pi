@@ -19,7 +19,7 @@ into eight PRs with dependencies and completion checks.
 - A bb thread can start with a chosen agent as its root session.
 
 Non-goals: replacing the terminal UI, our own chat client, a fork of bb's Pi
-provider (see [provider size](../bb/pi-provider-size.md)), and sharing
+provider (see provider size), and sharing
 keyboard-driven views such as the subagent watch overlay. Those keep one
 component per surface over shared state.
 
@@ -35,7 +35,7 @@ extension ── ctx.ui.*, tools, pi.events ──► pi
                                             └─ rpc mode ─► JSONL ─► bb's Pi bridge ─► bb
 ```
 
-What survives RPC mode is in [provider launch](../bb/pi-provider-launch.md).
+What survives RPC mode is in provider launch.
 In short: dialogs and displayed custom messages arrive; widgets, status,
 notifications and `ctx.ui.custom()` do not. Anything richer than a dialog
 therefore needs our own channel into a bb plugin:

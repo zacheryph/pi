@@ -22,10 +22,7 @@ media player on Linux and Windows.
 
 ![The player as a bottom sheet in Paseo's phone layout](../docs/images/paseo/now-playing-phone.png)
 
-This is the Default style of
-[`bb-plugin-now-playing`](CHANGELOG.md#initial-import), ported from bb to
-Paseo; its other styles and its `bb music` command are not part of it. Do not
-install the bb plugin's package into Paseo as well.
+Where it came from is recorded in the [Initial import](CHANGELOG.md#initial-import) entry.
 
 ## How it works
 

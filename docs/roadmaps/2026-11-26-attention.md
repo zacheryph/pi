@@ -86,15 +86,15 @@ current session.
 
 ## Answers
 
-| Question                                                 | Answer                                                                    | Source                                                                                                                          |
-| -------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Is attention Git-specific?                               | No. One contract; pi-git is the first producer.                           | User, 2026-11-26                                                                                                                |
-| What shows per session, and what across sessions?        | Context card: Owed. Attention page: Owed and Blocking, every session.     | User, 2026-11-26                                                                                                                |
-| Does pi-ask publish questions as attention items?        | No. Consumers derive Blocking from `form` views and session status.       | Decided 2026-11-26                                                                                                              |
-| Can the agent raise an arbitrary item?                   | Not yet. Domain tools only; `attention_raise` is described for later.     | Decided 2026-11-26                                                                                                              |
-| Attention page or a section above Pi sessions?           | Its own page; the waiting badge moves there from Pi sessions.             | Decided 2026-11-26                                                                                                              |
-| Cross-session view in the terminal?                      | The dashboard. `/attention` stays per session.                            | Decided 2026-11-26                                                                                                              |
-| Why not an explorer view, as PR links are carried today? | Settling strips explorer actions and bb scrapes links from detail fields. | [`settle.ts`](../../packages/pi-surface/src/settle.ts#L131), [`thread-context.tsx`](../../bb-plugin/ui/thread-context.tsx#L112) |
+| Question                                                 | Answer                                                                    | Source                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Is attention Git-specific?                               | No. One contract; pi-git is the first producer.                           | User, 2026-11-26                                                                  |
+| What shows per session, and what across sessions?        | Context card: Owed. Attention page: Owed and Blocking, every session.     | User, 2026-11-26                                                                  |
+| Does pi-ask publish questions as attention items?        | No. Consumers derive Blocking from `form` views and session status.       | Decided 2026-11-26                                                                |
+| Can the agent raise an arbitrary item?                   | Not yet. Domain tools only; `attention_raise` is described for later.     | Decided 2026-11-26                                                                |
+| Attention page or a section above Pi sessions?           | Its own page; the waiting badge moves there from Pi sessions.             | Decided 2026-11-26                                                                |
+| Cross-session view in the terminal?                      | The dashboard. `/attention` stays per session.                            | Decided 2026-11-26                                                                |
+| Why not an explorer view, as PR links are carried today? | Settling strips explorer actions and bb scrapes links from detail fields. | [`settle.ts`](../../packages/pi-surface/src/settle.ts#L131), `thread-context.tsx` |
 
 ## Inputs
 
@@ -105,7 +105,7 @@ current session.
 | Persistence                     | Session entries, replayed across `/tree`                                                                         | A versioned `git:attention` entry for each request and dismissal, replayed with the ledger. Session-wide, like the PR ledger. Children contribute facts, never requests.            |
 | Owed items for display          | None                                                                                                             | `attention` view kind in pi-surface (contract below), one view per producer: `git.attention`, later `todo.attention`.                                                               |
 | Blocking items for display      | `ask.questions` form view; `system.session` status                                                               | `attentionRows(snapshot)` in pi-surface derives them. No producer change.                                                                                                           |
-| Cross-session aggregation       | bb [`sessions()`](../../bb-plugin/server.ts#L129) RPC; dashboard hub records                                     | bb: a new `attention()` RPC over live, saved and fixture sessions. Dashboard: the same `attentionRows`, embedded in the page as `format.ts` is.                                     |
+| Cross-session aggregation       | bb `sessions()` RPC; dashboard hub records                                                                       | bb: a new `attention()` RPC over live, saved and fixture sessions. Dashboard: the same `attentionRows`, embedded in the page as `format.ts` is.                                     |
 | Dismissal from a stopped thread | None                                                                                                             | bb keeps it in `bb.storage.kv` under `threadId/viewId/itemId@rev`, hides the row, and runs the item's `dismiss` action when Pi reconnects. An unknown item on reconnect is dropped. |
 
 ### The contract
@@ -174,8 +174,8 @@ stateDiagram-v2
 **Prior art:** [`git:prs` and `git:refresh`](../../extensions/pi-git/src/index.ts#L1170)
 for viewing and refreshing; `readLedger` and `recordPr` for durable facts and
 observation; pi-surface's view registry, `collectDelivery` and `settleSnapshot`;
-the bb sessions store, [saved snapshots](../../bb-plugin/archive.ts) and
-[`useSessionsBadge`](../../bb-plugin/ui/sessions.tsx#L54); the dashboard's
+the bb sessions store, saved snapshots and
+`useSessionsBadge`; the dashboard's
 ["Waiting on you" panel](../../extensions/pi-dashboard/src/hub/page.ts#L762);
 `setStatus` hints, as pi-subagent uses.
 

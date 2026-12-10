@@ -1,5 +1,5 @@
 /**
- * Every slash command in a host that runs Pi over RPC (bb): `ctx.mode` is "rpc", dialogs work,
+ * Every slash command in a host that runs Pi over RPC: `ctx.mode` is "rpc", dialogs work,
  * `ctx.ui.notify` is dropped and `ctx.ui.custom()` returns undefined. Each command must answer with
  * a displayed custom message (or a dialog), and none of those messages may reach the model.
  */
@@ -14,7 +14,7 @@ import {
   untilMessages,
 } from "#test/support/session";
 
-/** An RPC host's UI: dialogs answer, notifications are recorded (bb drops them), custom() is undefined. */
+/** An RPC host's UI: dialogs answer, notifications are recorded (an RPC host may drop them), custom() is undefined. */
 function rpcUi() {
   const dialogs: string[] = [];
   const ui = {
@@ -126,15 +126,14 @@ it("answers every command with a displayed message in RPC mode, and keeps them f
     expect(messages.at(-1), command).toMatch(text);
   }
   expect(pi.requests()).toHaveLength(turns);
-  // bb drops notifications, so nothing a command said depends on them.
+  // An RPC host may drop notifications, so nothing a command said depends on them.
   expect(host.notify).not.toHaveBeenCalled();
   expect(host.spies.custom).not.toHaveBeenCalled();
   expect(host.dialogs).toEqual(
     expect.arrayContaining(["New task subject", "Clear task list?", "Task settings", "Settings"]),
   );
 
-  // pi-tldr names the session from its first prompt, with no terminal: bb's plugin copies the name
-  // onto the thread's title.
+  // pi-tldr names the session from its first prompt, with no terminal.
   expect(pi.entries().filter((entry) => entry.type === "session_info")).toEqual([
     expect.objectContaining({ name: "scripted" }),
   ]);

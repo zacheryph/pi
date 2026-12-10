@@ -1,11 +1,11 @@
 import type { DeliverySnapshot } from "#src/index";
 
-// The stale-running bb card (docs/plans/views-only-snapshot.md, "Current
-// duplication"): a thread's last snapshot, saved while subagents were running,
-// restored after Pi stopped. bb settles its older agent section, but the shared
+// The stale-running card (docs/plans/views-only-snapshot.md, "Current
+// duplication"): a session's last snapshot, saved while subagents were running,
+// restored after Pi stopped. a receiver settled the older agent section, but the shared
 // views below kept their running clocks and active icons. The views are shaped
 // as pi-subagent, pi-todo, pi-ask and pi-system-insights build them (see
-// extensions/pi-subagent/src/ui/widget-renderer.ts and bb-plugin/fixture.ts),
+// extensions/pi-subagent/src/ui/widget-renderer.ts),
 // with the `live` marks the producers are to add.
 
 /** When the snapshot was saved; Pi stopped right after. */

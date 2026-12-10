@@ -263,7 +263,7 @@ export interface ViewRegistry {
    * `session_shutdown`, and from `session_start` before defining again. The
    * session is ending or about to define its views anew, so an announcement
    * would only make a consumer send a snapshot with the views missing, and a
-   * receiver that saves its last snapshot (bb) would keep that empty one.
+   * receiver that saves its last snapshot would keep that empty one.
    */
   dispose(): void;
 }

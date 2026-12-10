@@ -39,7 +39,7 @@ const model = <T>(snapshot: DeliverySnapshot, id: string) =>
 
 const SETTLED_AT = SAVED_AT + 60_000;
 
-describe("settleSnapshot: the stale-running bb card", () => {
+describe("settleSnapshot: the stale-running card", () => {
   const saved = deepFreeze(structuredClone(staleRunningCard) as DeliverySnapshot);
   const before = structuredClone(saved);
   const settled = settleSnapshot(saved, SETTLED_AT);

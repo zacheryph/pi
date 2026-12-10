@@ -16,7 +16,7 @@ import type { SummaryModel } from "#src/summary";
 import { isViewKind } from "#src/views";
 
 // Saved-state normalization: a snapshot as it should be shown once the Pi
-// process that produced it has gone, e.g. a thread bb restores from its saved
+// process that produced it has gone, e.g. a session the dashboard restores from its saved
 // record. Every rule acts on an explicit `live` mark (see `#src/model`), never
 // on an icon, tone or text, so persisted state survives unchanged.
 

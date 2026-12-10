@@ -1,7 +1,7 @@
 /**
  * The extension's half of step 9: the provider's requests, run on the session's bus.
  *
- * - `action` runs a pi-surface action with `dispatchAction`, as pi-bb does for bb.
+ * - `action` runs a pi-surface action with `dispatchAction`.
  * - `form.answer` answers one open questionnaire. The session's questionnaires reach the
  *   provider as views of kind `form` (pi-ask's `ask.questions`); the extension finds the
  *   questionnaire by id in the form views it reads now and runs its `submit` with the answer,
@@ -90,7 +90,7 @@ export function answerQuestionnaire(
   if (!isFormAnswer(value))
     return Promise.reject(new Error("The answer is not a well-formed form answer."));
   const { action, args } = questionnaire.submit;
-  // The questionnaire's own arguments, then the answer's fields, as bb's forms send them.
+  // The questionnaire's own arguments, then the answer's fields, as a form sends them.
   return dispatchAction(bus, action, { ...args, ...value } as JsonObject);
 }
 

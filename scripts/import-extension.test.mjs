@@ -214,7 +214,7 @@ void test("refuses an unreviewed license and staged changes without writing anyt
   assert.equal(existsSync(join(repo, "extensions/pi-fixture")), false);
 });
 
-void test("imports a bb plugin to the repository root and lists it in host-plugins.mjs", async (t) => {
+void test("imports a Paseo plugin package to the repository root and lists it in host-plugins.mjs", async (t) => {
   const base = fixture(t);
   const upstream = join(base, "upstream");
   mkdirSync(upstream);
@@ -222,12 +222,11 @@ void test("imports a bb plugin to the repository root and lists it in host-plugi
   write(upstream, {
     LICENSE: "MIT License\n",
     "plugins/fixture/package.json": JSON.stringify({
-      name: "bb-plugin-fixture",
+      name: "paseo-plugin-fixture",
       version: "0.1.0",
       private: true,
       scripts: { test: "vitest run" },
-      bb: { name: "Fixture", server: "./server.ts" },
-      dependencies: { "@get-bb/plugin-sdk": "workspace:*" },
+      dependencies: { "@getpaseo/plugin-sdk": "workspace:*" },
     }),
     "plugins/fixture/server.ts": "export default {};\n",
     "plugins/fixture/tsconfig.json": "{}\n",
@@ -246,7 +245,7 @@ void test("imports a bb plugin to the repository root and lists it in host-plugi
     process.execPath,
     [
       ".agents/skills/import-extension/scripts/import.mjs",
-      "bb-fixture",
+      "paseo-fixture",
       "--source",
       upstream,
       "--subdir",
@@ -258,25 +257,25 @@ void test("imports a bb plugin to the repository root and lists it in host-plugi
   assert.equal(result.status, 0, result.stderr);
 
   assert.equal(
-    git(repo, ["rev-parse", "HEAD:bb-fixture"]),
+    git(repo, ["rev-parse", "HEAD:paseo-fixture"]),
     git(upstream, ["rev-parse", "HEAD:plugins/fixture"]),
   );
-  assert.match(git(repo, ["log", "-1", "--format=%s"]), /^chore\(bb-fixture\): import /);
+  assert.match(git(repo, ["log", "-1", "--format=%s"]), /^chore\(paseo-fixture\): import /);
 
   // Its own toolchain stays; foreign lockfiles go; nothing joins the root workspaces.
-  const dir = join(repo, "bb-fixture");
+  const dir = join(repo, "paseo-fixture");
   assert.ok(existsSync(join(dir, "tsconfig.json")));
   assert.ok(existsSync(join(dir, "vitest.config.ts")));
   assert.equal(existsSync(join(dir, "pnpm-lock.yaml")), false);
   assert.equal(readFileSync(join(dir, "LICENSE"), "utf8"), "MIT License\n");
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   assert.deepEqual(pkg.scripts, { test: "vitest run" });
-  assert.match(readFileSync(join(dir, "CHANGELOG.md"), "utf8"), /bb installs it as a plugin/);
+  assert.match(readFileSync(join(dir, "CHANGELOG.md"), "utf8"), /Paseo installs it as a plugin/);
   const manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
   assert.deepEqual(manifest.workspaces, []);
   assert.deepEqual(manifest.pi.extensions, ["./extensions/pi-first/src/index.ts"]);
   const { HOST_PLUGINS } = await import(join(repo, "scripts/host-plugins.mjs"));
-  assert.deepEqual(HOST_PLUGINS.at(-1), { dir: "bb-fixture", host: "bb", reaches: [] });
+  assert.deepEqual(HOST_PLUGINS.at(-1), { dir: "paseo-fixture", host: "paseo", reaches: [] });
   assert.match(result.stdout, /Workspace dependencies|workspace: versions/);
 });
 
@@ -428,27 +427,13 @@ void test("a dry run fails when this repository would change the tree, and leave
   assert.equal(existsSync(join(repo, "paseo-fixture")), false);
 });
 
-void test("keeps requiring a package for extensions and a bb manifest for bb plugins", (t) => {
+void test("keeps requiring a package for extensions", (t) => {
   const base = fixture(t);
   const upstream = paseoUpstream(base);
   const repo = hostTargetRepo(base);
   const extension = runImport(repo, ["--source", upstream, "--subdir", PASEO_DIR]);
   assert.notEqual(extension.status, 0);
   assert.match(extension.stderr, /no package\.json at packages\/server\/src\/providers\/pi/);
-  const bb = spawnSync(
-    process.execPath,
-    [
-      ".agents/skills/import-extension/scripts/import.mjs",
-      "bb-fixture",
-      "--source",
-      upstream,
-      "--subdir",
-      "packages/server",
-    ],
-    { cwd: repo, env, encoding: "utf8" },
-  );
-  assert.notEqual(bb.status, 0);
-  assert.match(bb.stderr, /no bb manifest/);
   const after = runPaseoImport(repo, upstream, ["--after", "pi-first"]);
   assert.notEqual(after.status, 0);
   assert.match(after.stderr, /a paseo plugin is not in it/);
