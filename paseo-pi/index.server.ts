@@ -7,7 +7,7 @@ import { createPersonalPiProvider } from "./server/provider.js";
 import { reopenAgent } from "./server/reopen.js";
 import { createViewStore, serveViews } from "./server/views.js";
 
-export default function contribute(server: PluginServerContext) {
+export default function contribute(server: PluginServerContext): () => void {
   const logger = consoleLogger("personal-pi");
   // One store for the plugin process: the provider's sessions write it, the RPC reads it.
   const views = createViewStore();
@@ -22,4 +22,6 @@ export default function contribute(server: PluginServerContext) {
   serveAttention(server, views, attention, {
     prune: createAttentionPruner(views, attention, { logger }),
   });
+  // Paseo requires a cleanup; the provider and RPC end with the plugin's process.
+  return () => undefined;
 }
