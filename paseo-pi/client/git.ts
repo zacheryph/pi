@@ -5,7 +5,15 @@
  * a store for as long as the plugin runs in this client. Plain code with no React.
  */
 import { keepWatching, type LiveStatus, type LiveTimers, type Subscribe } from "./live.js";
-import { GIT_PANEL_VIEWS, type PanelView } from "./model.js";
+import {
+  GIT_PANEL_VIEWS,
+  isExplorerModel,
+  lineText,
+  spans,
+  type ExplorerItem,
+  type ExplorerModel,
+  type PanelView,
+} from "./model.js";
 
 /** pi-git's summary view: the session's worktree and pull request totals. */
 export const GIT_SUMMARY = "git.summary";
@@ -17,6 +25,8 @@ export interface GitSection {
   view: PanelView | undefined;
   /** What the section says when the session has no such view. */
   missing: string;
+  /** A line under the section's heading: where its worktrees live. */
+  note?: string;
 }
 
 const SECTIONS: Record<string, { label: string; missing: string }> = {
@@ -24,13 +34,97 @@ const SECTIONS: Record<string, { label: string; missing: string }> = {
   "git.worktrees": { label: "Worktrees", missing: "No worktrees in this session." },
 };
 
-/** The Git panel's sections in order, each with the session's view of it, if it has one. */
+/**
+ * The Git panel's sections in order, each with the session's view of it, if it has one. The
+ * worktrees read by state rather than place: each one's path is cut to `…/branch/repo`, and the
+ * directory they share goes under the heading.
+ */
 export function gitSections(views: readonly PanelView[]): GitSection[] {
-  return GIT_PANEL_VIEWS.map((id) => ({
-    id,
-    ...SECTIONS[id]!,
-    view: views.find((view) => view.id === id),
-  }));
+  return GIT_PANEL_VIEWS.map((id) => {
+    const section: GitSection = { id, ...SECTIONS[id]!, view: views.find((v) => v.id === id) };
+    const { view } = section;
+    if (id !== "git.worktrees" || !view || !isExplorerModel(view.model)) return section;
+    const short = shortWorktrees(view.model);
+    return {
+      ...section,
+      view: { ...view, model: short.model },
+      ...(short.root ? { note: `Under ${short.root}` } : {}),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Worktree paths
+// ---------------------------------------------------------------------------------------------
+
+/** A path's separator: `\` for a Windows path with no `/`, else `/`. */
+const separator = (path: string) => (path.includes("/") || !path.includes("\\") ? "/" : "\\");
+
+const segments = (path: string) => path.split(separator(path));
+
+/** An item's own path: the `Path` field of its details, as pi-git's worktree items carry it. */
+export function worktreePath(item: ExplorerItem): string | undefined {
+  if (typeof item.detail !== "object") return undefined;
+  for (const block of item.detail)
+    if ("fields" in block)
+      for (const [label, value] of block.fields) {
+        const text = lineText(value).trim();
+        if (label === "Path" && text) return text;
+      }
+  return undefined;
+}
+
+/**
+ * A worktree's path as its last two parts, the branch's directory and the repository
+ * (pi-git keeps a worktree at `<root>/<session>/<branch>/<repo>`): `…/feat-backoff/api`. A path
+ * that short already stays whole.
+ */
+export function shortPath(path: string): string {
+  const sep = separator(path);
+  const parts = segments(path).filter(Boolean);
+  return parts.length > 2 ? `…${sep}${parts.slice(-2).join(sep)}` : path;
+}
+
+/**
+ * The directory every path's branch directory sits in, compared part by part: the session's
+ * directory when they share one, the worktree root when they span sessions. Undefined when
+ * they share nothing but the filesystem's root.
+ */
+export function commonRoot(paths: readonly string[]): string | undefined {
+  if (!paths.length) return undefined;
+  const sep = separator(paths[0]!);
+  const parents = paths.map((path) => segments(path).slice(0, -2));
+  let shared = parents[0]!;
+  for (const parts of parents.slice(1)) {
+    let n = 0;
+    while (n < shared.length && n < parts.length && shared[n] === parts[n]) n += 1;
+    shared = shared.slice(0, n);
+  }
+  const root = shared.join(sep);
+  return shared.filter(Boolean).length ? root : undefined;
+}
+
+/**
+ * pi-git's worktree explorer with each item's path, wherever its label shows it, cut to
+ * `shortPath`, and the directory they share (`commonRoot`). Items without a `Path` are left as
+ * they are; their details keep the whole path.
+ */
+export function shortWorktrees(model: ExplorerModel): {
+  model: ExplorerModel;
+  root: string | undefined;
+} {
+  const paths: string[] = [];
+  const items = model.items.map((item) => {
+    const path = worktreePath(item);
+    if (!path) return item;
+    paths.push(path);
+    const short = shortPath(path);
+    const label = spans(item.label).map((span) =>
+      span.text.includes(path) ? { ...span, text: span.text.split(path).join(short) } : span,
+    );
+    return { ...item, label };
+  });
+  return { model: { ...model, items }, root: commonRoot(paths) };
 }
 
 /** Whether the session publishes any of the Git panel's views: none without pi-git. */

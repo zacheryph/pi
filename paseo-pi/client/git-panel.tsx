@@ -5,7 +5,7 @@
  * what each section holds; the explorer itself is the Pi panel's.
  */
 import type { PluginAgentPanelProps } from "@getpaseo/plugin/client";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 
 import { GIT_PANEL_VIEWS, isExplorerModel, NO_VIEWS, applyViewsEvent } from "./model.js";
 import type { AgentViews, PanelViewsEvent } from "./model.js";
@@ -126,7 +126,18 @@ function Section(props: {
     );
   return (
     <View style={{ gap: 8 }} testID={`personal-pi-git-${section.id}`}>
-      <SectionLabel look={look} text={section.label} />
+      <View style={{ gap: 2 }}>
+        <SectionLabel look={look} text={section.label} />
+        {section.note ? (
+          <Text
+            selectable
+            testID={`personal-pi-git-note-${section.id}`}
+            style={{ color: look.colors.foregroundMuted, fontSize: 12 }}
+          >
+            {section.note}
+          </Text>
+        ) : null}
+      </View>
       {content}
     </View>
   );
