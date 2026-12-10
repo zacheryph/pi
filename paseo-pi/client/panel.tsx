@@ -1,7 +1,7 @@
 /**
  * The Pi panel: one agent's pi-surface explorer and detail views, live from `views.watch` while
- * the panel is open. The first page lists the views; an explorer opens into its tabs, notices
- * and items, and each item opens in place into its detail. `model.ts` decides what each view
+ * the panel is open. One page holds every view under a header that folds it away; an explorer
+ * shows its tabs, notices and items, and each item opens in place into its detail. `model.ts` decides what each view
  * reads as; this file only draws it, with Paseo's theme.
  */
 import { type PluginAgentPanelProps, useAgent, useTabState } from "@getpaseo/plugin/client";
@@ -31,7 +31,6 @@ import {
   spans,
   stoppable,
   tabItems,
-  titleText,
   toneColor,
   viewRows,
   type ActionRef,
@@ -82,7 +81,7 @@ const MAX_WIDTH = 820;
 
 const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 
-const tabStateSchema = z.object({ view: z.string().nullable() });
+const tabStateSchema = z.object({ folded: z.array(z.string()) });
 
 /**
  * The panel `addAgentPanel` registers. It watches the agent's views through `subscribeViews`;
@@ -149,22 +148,47 @@ function LivePanel(
     applyViewsEvent,
   );
   const views = subscription.state;
-  const [tab, setTab] = useTabState(props.tab, tabStateSchema, { view: null });
-  const open = tab.view === null ? undefined : views.views.find((view) => view.id === tab.view);
-  const back = () => setTab({ view: null });
+  // Every view is open until folded; which are folded is kept with the tab.
+  const [tab, setTab] = useTabState(props.tab, tabStateSchema, { folded: [] });
+  const toggle = (id: string) =>
+    setTab({
+      folded: tab.folded.includes(id)
+        ? tab.folded.filter((each) => each !== id)
+        : [...tab.folded, id],
+    });
+  const rows = viewRows(views.views);
 
   let body: ReactNode;
-  if (open) body = <ViewPage {...props} view={open} onBack={back} />;
-  else
+  if (subscription.status === "connecting" && !rows.length)
+    body = <Message look={look} text="Loading views…" />;
+  else if (views.sessionId === null)
     body = (
-      <ViewList
+      <Message
         look={look}
-        rows={viewRows(views.views)}
-        live={views.sessionId !== null}
-        connecting={subscription.status === "connecting"}
-        onOpen={(id) => setTab({ view: id })}
+        text="Pi isn't running for this agent. Send it a message or open it again to see its views."
       />
     );
+  else if (!rows.length) body = <Message look={look} text="This session has no views to show." />;
+  else
+    body = rows.map((row) => {
+      const view = views.views.find((each) => each.id === row.id);
+      if (!view) return null;
+      const open = !tab.folded.includes(row.id);
+      return (
+        <View key={row.id} style={{ gap: 8 }}>
+          <SectionHeader look={look} row={row} open={open} onToggle={() => toggle(row.id)} />
+          {open ? (
+            <ViewContent
+              look={look}
+              view={view}
+              agentId={agentId}
+              loadDetail={props.loadDetail}
+              runAction={props.runAction}
+            />
+          ) : null}
+        </View>
+      );
+    });
   return (
     <Frame look={look} live={subscription} testID="personal-pi-panel">
       {body}
@@ -205,121 +229,74 @@ export function Frame(props: {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The list of views
+// One view, folded under its header
 // ---------------------------------------------------------------------------------------------
 
-function ViewList(props: {
-  look: Look;
-  rows: readonly ViewRow[];
-  live: boolean;
-  connecting: boolean;
-  onOpen(id: string): void;
-}) {
-  const { look, rows } = props;
-  if (props.connecting && !rows.length) return <Message look={look} text="Loading views…" />;
-  if (!props.live)
-    return (
-      <Message
-        look={look}
-        text="Pi isn't running for this agent. Send it a message or open it again to see its views."
-      />
-    );
-  if (!rows.length) return <Message look={look} text="This session has no views to browse." />;
+/** A view's header: its title, its count while folded, and a chevron that folds the view away or opens it. */
+function SectionHeader(props: { look: Look; row: ViewRow; open: boolean; onToggle(): void }) {
+  const { look, row } = props;
   return (
-    <View style={{ gap: 8 }}>
-      <SectionLabel look={look} text="Views" />
-      <Rows look={look}>
-        {rows.map((row) => (
-          <Pressable
-            key={row.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${row.title}, ${row.meta}`}
-            testID={`personal-pi-view-${row.id}`}
-            onPress={() => props.onOpen(row.id)}
-            style={({ pressed }) => rowStyle(look, pressed)}
-          >
-            <Icon
-              name={row.kind === "explorer" ? "List" : "FileText"}
-              size={16}
-              color={look.colors.foregroundMuted}
-            />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ color: look.colors.foreground, fontSize: 14 }}>
-                {row.title}
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={{
-                  color: row.failed ? look.colors.statusDanger : look.colors.foregroundMuted,
-                  fontSize: 12,
-                }}
-              >
-                {row.meta}
-              </Text>
-            </View>
-            <Icon name="ChevronRight" size={16} color={look.colors.foregroundMuted} />
-          </Pressable>
-        ))}
-      </Rows>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${row.title}, ${row.meta}`}
+      accessibilityState={{ expanded: props.open }}
+      testID={`personal-pi-view-${row.id}`}
+      onPress={props.onToggle}
+      style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+    >
+      <Icon
+        name={props.open ? "ChevronDown" : "ChevronRight"}
+        size={14}
+        color={look.colors.foregroundMuted}
+      />
+      <Text
+        numberOfLines={1}
+        style={{ color: look.colors.foreground, fontSize: 13, fontWeight: "600", flexShrink: 0 }}
+      >
+        {row.title}
+      </Text>
+      {/* An open explorer says its own count beneath; the header says it only while folded. */}
+      <Text
+        numberOfLines={1}
+        style={{
+          color: row.failed ? look.colors.statusDanger : look.colors.foregroundMuted,
+          fontSize: 12,
+          flex: 1,
+          minWidth: 0,
+          textAlign: "right",
+        }}
+      >
+        {props.open && row.kind === "explorer" && !row.failed ? "" : row.meta}
+      </Text>
+    </Pressable>
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// One view
-// ---------------------------------------------------------------------------------------------
-
-function ViewPage(
-  props: PluginAgentPanelProps & {
-    look: Look;
-    view: PanelView;
-    onBack(): void;
-    loadDetail: LoadDetail | undefined;
-    runAction: RunAction | undefined;
-  },
-) {
+function ViewContent(props: {
+  look: Look;
+  view: PanelView;
+  agentId: string;
+  loadDetail: LoadDetail | undefined;
+  runAction: RunAction | undefined;
+}) {
   const { look, view } = props;
-  let content: ReactNode;
-  if (view.error !== undefined) content = <Message look={look} tone="error" text={view.error} />;
-  else if (view.model === null) content = <Message look={look} text="Nothing to show." />;
-  else if (view.kind === "explorer" && isExplorerModel(view.model))
-    content = (
+  if (view.error !== undefined) return <Message look={look} tone="error" text={view.error} />;
+  if (view.model === null) return <Message look={look} text="Nothing to show." />;
+  if (view.kind === "explorer" && isExplorerModel(view.model))
+    return (
       <Explorer
         key={view.id}
         look={look}
         viewId={view.id}
         model={view.model}
-        agentId={props.params.agentId}
+        agentId={props.agentId}
         loadDetail={props.loadDetail}
         runAction={props.runAction}
       />
     );
-  else if (view.kind === "detail" && isDetailModel(view.model))
-    content = <Blocks look={look} blocks={detailBlocks(view.model.content)} />;
-  else content = <Message look={look} tone="error" text="This view's model can't be read." />;
-  const title =
-    (view.kind === "explorer" && isExplorerModel(view.model)) ||
-    (view.kind === "detail" && isDetailModel(view.model))
-      ? titleText(view.model.title)
-      : view.title;
-  return (
-    <View style={{ gap: 12 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Back to the views"
-        testID="personal-pi-back"
-        onPress={props.onBack}
-        style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" }}
-      >
-        <Icon name="ChevronLeft" size={16} color={look.colors.foregroundMuted} />
-        <Text style={{ color: look.colors.foregroundMuted, fontSize: 13 }}>Views</Text>
-      </Pressable>
-      <Text style={{ color: look.colors.foreground, fontSize: 18, fontWeight: "600" }}>
-        {title}
-      </Text>
-      {content}
-    </View>
-  );
+  if (view.kind === "detail" && isDetailModel(view.model))
+    return <Blocks look={look} blocks={detailBlocks(view.model.content)} />;
+  return <Message look={look} tone="error" text="This view's model can't be read." />;
 }
 
 /**
@@ -757,17 +734,6 @@ export function LineText(props: { look: Look; line: Line; size: number; muted?: 
 // ---------------------------------------------------------------------------------------------
 // Chrome
 // ---------------------------------------------------------------------------------------------
-
-function rowStyle(look: Look, pressed: boolean) {
-  return {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: pressed ? look.colors.surface2 : "transparent",
-  };
-}
 
 /** A bordered group of rows with lines between them. */
 function Rows({ look, children }: { look: Look; children: ReactNode[] }) {
