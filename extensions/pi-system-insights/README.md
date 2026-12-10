@@ -16,8 +16,7 @@ no model calls, no setting changes.
   badge means the model read it on this branch since the last compaction.
 - **Every other UI reads it:** the extension also publishes the session's
   status, model, context use, recent tool calls and usage as the
-  `system.session` view, which the [dashboard](../pi-dashboard/README.md) and
-  [Personal Pi for Paseo](../../paseo-pi/README.md) draw. It does so in every mode, for every session,
+  `system.session` view, which [Personal Pi for Paseo](../../paseo-pi/README.md) draws. It does so in every mode, for every session,
   a subagent's included.
 
 ## Commands
@@ -103,9 +102,9 @@ The extension observes Pi's own session state and publishes it as a
 (`SESSION_VIEW_ID`), kind `session`, a `SessionModel`. Any consumer on the
 session's bus reads it with `readView` or `collectViews`; nothing else needs to
 be installed. It is defined in every mode (terminal, RPC, print, JSON), whether
-or not the dashboard or Paseo is loaded. pi-dashboard and Paseo draw each session's
-header, status, activity and usage from it; neither observes Pi's core state
-itself, and both show a session without it when this extension is not loaded.
+or not Paseo is loaded. Paseo draws each session's
+header, status, activity and usage from it; it does not observe Pi's core state
+itself, and shows a session without it when this extension is not loaded.
 
 | Field                    | Source                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------ |

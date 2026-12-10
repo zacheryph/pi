@@ -95,13 +95,13 @@ export interface WorkItemSpec {
   owner: string;
   /** What kind of thing is awaited (`job`, `watch`, `subagent`, `question`). */
   kind: string;
-  /** Short text for the widget and dashboard (`CI`, `answer`). */
+  /** Short text for the widget and Paseo (`CI`, `answer`). */
   label: string;
   /** Whatever the owner needs to adopt the item again. Persisted as is. */
   data?: Json;
 }
 
-/** An open item as the widget and dashboard see it. */
+/** An open item as the widget and Paseo see it. */
 export interface WorkItemView extends WorkItemSpec {
   readonly id: string;
   /** Epoch milliseconds. */

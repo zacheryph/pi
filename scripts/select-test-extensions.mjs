@@ -9,7 +9,6 @@ const sharedFiles = new Set([
   "package-lock.json",
   "tsconfig.base.json",
   "tsconfig.json",
-  "tsconfig.hub.json",
   "vitest.config.ts",
   ".oxlintrc.json",
   ".oxfmtrc.json",
@@ -18,10 +17,6 @@ const sharedFiles = new Set([
 // Scenario tests that run the whole bundle in-process, so they test every
 // extension: select them whenever any workspace is selected.
 const BUNDLE_TESTS = "test";
-
-// Producer contracts are imported directly by the dashboard. Include all source
-// changes because events also expose types from state, roster and PR modules.
-const dashboardProducers = ["pi-todo", "pi-stash", "pi-git", "pi-subagent"];
 
 // Markdown inside a workspace is documentation (READMEs, changelogs, docs/) and
 // no test reads it, except where the bundle loads it at runtime: pi-subagent's
@@ -52,14 +47,6 @@ export function selectExtensions(workspaces, allChangedFiles, all = false) {
   const selected = candidates.filter(
     (workspace) => runAll || changedFiles.some((path) => path.startsWith(`${workspace}/`)),
   );
-  if (
-    candidates.includes("extensions/pi-dashboard") &&
-    !selected.includes("extensions/pi-dashboard") &&
-    changedFiles.some((path) =>
-      dashboardProducers.some((name) => path.startsWith(`extensions/${name}/src/`)),
-    )
-  )
-    selected.push("extensions/pi-dashboard");
   if (
     selected.length > 0 &&
     candidates.includes(BUNDLE_TESTS) &&

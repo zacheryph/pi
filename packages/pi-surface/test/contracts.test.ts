@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ACTION_ID,
   FORM_VIEW_ID,
-  isActionRequest,
   isBadge,
-  isDeliverySnapshot,
   isDetailModel,
   isExplorerModel,
   isFormAnswer,
@@ -12,7 +10,6 @@ import {
   isSessionModel,
   isSpan,
   isSummaryModel,
-  isViewEntry,
   isViewKind,
   isViewModel,
   isWidgetModel,
@@ -22,13 +19,10 @@ import {
   MAX_FORM_QUESTIONS,
   MAX_FORM_TEXT,
   MAX_QUESTIONNAIRE_ID,
-  MAX_VIEW_ERROR,
-  readDeliverySnapshot,
   SESSION_VIEW_ID,
   summaryCount,
   VIEW_ID,
   VIEW_KINDS,
-  type DeliverySnapshot,
   type AttentionModel,
   type DetailModel,
   type ExplorerModel,
@@ -473,90 +467,5 @@ describe("form model", () => {
       { answers: [], globalNote: 1 },
     ])
       expect(isFormAnswer(value), JSON.stringify(value)).toBe(false);
-  });
-});
-
-describe("delivery snapshots", () => {
-  const delivery: DeliverySnapshot = {
-    id: "4242",
-    host: { pid: 4242, terminal: { kind: "cmux", label: "workspace 2" } },
-    views: [
-      { id: "ask.questions", kind: "form", title: "Questions", model: form },
-      { id: "git.prs", kind: "explorer", title: "Pull requests", error: "Too large to send." },
-      { id: "subagent.widget", kind: "widget", title: "Subagents", model: widget },
-      { id: "system.session", kind: "session", title: "Session", model: session },
-      { id: "todo.summary", kind: "summary", title: "Tasks", model: summary },
-    ],
-  };
-
-  it("validate strictly and survive a JSON round trip", () => {
-    expect(isDeliverySnapshot(delivery)).toBe(true);
-    const copy: unknown = JSON.parse(JSON.stringify(delivery));
-    expect(copy).toStrictEqual(delivery);
-    expect(isDeliverySnapshot(copy)).toBe(true);
-    expect(readDeliverySnapshot(copy)).toStrictEqual(delivery);
-    // Without the system view or host: routing identity alone is enough.
-    expect(isDeliverySnapshot({ id: "4242", views: [] })).toBe(true);
-  });
-
-  it("refuse a malformed envelope or entry, strictly", () => {
-    const bad: [string, unknown][] = [
-      ["no id", set(delivery, ["id"], "")],
-      ["long id", set(delivery, ["id"], "x".repeat(129))],
-      ["views", set(delivery, ["views"], {})],
-      ["pid", set(delivery, ["host", "pid"], 1.5)],
-      ["terminal", set(delivery, ["host", "terminal"], { label: "x" })],
-      ["duplicate id", set(delivery, ["views", 1, "id"], "ask.questions")],
-      ["bad view id", set(delivery, ["views", 0, "id"], "questions")],
-      ["model and error", set(delivery, ["views", 0, "error"], "both")],
-      ["long error", set(delivery, ["views", 1, "error"], "e".repeat(MAX_VIEW_ERROR + 1))],
-      ["neither", set(delivery, ["views", 2, "model"], undefined)],
-      ["model of the wrong kind", set(delivery, ["views", 2, "kind"], "summary")],
-      ["unknown kind", set(delivery, ["views", 2, "kind"], "timeline")],
-      ["nested NaN", set(delivery, ["views", 4, "model", "counts", 0, "value"], Number.NaN)],
-    ];
-    for (const [name, value] of bad) expect(isDeliverySnapshot(value), name).toBe(false);
-    expect(isViewEntry(delivery.views[0])).toBe(true);
-  });
-
-  it("read a newer producer's snapshot, skipping what this copy cannot draw", () => {
-    const newer = {
-      ...delivery,
-      host: { ...delivery.host, focus: true },
-      views: [
-        ...delivery.views,
-        { id: "future.timeline", kind: "timeline", title: "Timeline", model: { lanes: [] } },
-        { id: "future.broken", kind: "hologram", title: "Broken", error: "failed" },
-        { id: "todo.widget", kind: "widget", title: "Tasks", model: { rows: "nope" } },
-        { id: "todo.summary", kind: "summary", title: "Again", model: summary },
-        { kind: "widget", title: "No id", model: widget },
-        "junk",
-      ],
-    };
-    expect(isDeliverySnapshot(newer)).toBe(false);
-    const read = readDeliverySnapshot(newer)!;
-    expect(read.views.map((entry) => [entry.id, entry.kind])).toEqual([
-      ...delivery.views.map((entry) => [entry.id, entry.kind]),
-      ["todo.widget", "widget"],
-    ]);
-    expect(read.views.at(-1)).toEqual({
-      id: "todo.widget",
-      kind: "widget",
-      title: "Tasks",
-      error: "Malformed widget view.",
-    });
-    expect(isDeliverySnapshot(read)).toBe(true);
-    for (const value of [null, [], { views: [] }, { id: "x" }, { id: "x", views: [], host: 1 }])
-      expect(readDeliverySnapshot(value), JSON.stringify(value)).toBeUndefined();
-  });
-});
-
-describe("action requests", () => {
-  it("accept an action id with JSON arguments", () => {
-    expect(isActionRequest({ action: "todo.unflag", args: { ids: ["a"] } })).toBe(true);
-    expect(isActionRequest({ action: "todo.unflag" })).toBe(true);
-    expect(isActionRequest({ action: "review" })).toBe(false);
-    expect(isActionRequest({ action: "todo.unflag", args: Number.NaN })).toBe(false);
-    expect(isActionRequest({ action: "todo.unflag", args: { at: new Date() } })).toBe(false);
   });
 });

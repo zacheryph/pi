@@ -1,15 +1,8 @@
-// Byte ceilings and the receiving side's size check. Sizes are UTF-8 bytes as
+// Byte ceilings and sizes. Sizes are UTF-8 bytes as
 // they travel, never `String.length`: one "é" is 2 bytes, one emoji 4.
 
 /** Largest view model, as UTF-8 JSON, a collection carries; a larger one becomes an error entry. */
 export const MAX_VIEW_BYTES = 256 * 1024;
-
-/**
- * Longest line the dashboard hub reads from a reporter (`MAX_LINE_BYTES` in
- * `extensions/pi-dashboard/src/protocol.ts`). A reporter's whole line, framing
- * included, must fit.
- */
-export const DASHBOARD_LINE_BYTES = 1024 * 1024;
 
 /** The number of bytes `text` takes as UTF-8, as `TextEncoder` would encode it. */
 export function utf8Bytes(text: string): number {
@@ -29,39 +22,3 @@ export function utf8Bytes(text: string): number {
 }
 
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
-
-/** What a size-checked read produced: the value, or why there is none. */
-export type Decoded<T> = { ok: true; value: T } | { ok: false; error: string };
-
-/**
- * One complete received message or line (without its line terminator) as
- * JSON, refused before parsing when it is over `maxBytes` of UTF-8: a string
- * is measured as it would be encoded, bytes by their length. Never throws.
- */
-export function decodeJson(data: string | Uint8Array, maxBytes: number): Decoded<unknown> {
-  let text: string;
-  if (typeof data === "string") {
-    // Every UTF-16 unit takes at least one UTF-8 byte, so a long string is refused without counting.
-    if (data.length > maxBytes) return { ok: false, error: tooLarge(data.length, maxBytes, true) };
-    const bytes = utf8Bytes(data);
-    if (bytes > maxBytes) return { ok: false, error: tooLarge(bytes, maxBytes) };
-    text = data;
-  } else {
-    if (data.byteLength > maxBytes)
-      return { ok: false, error: tooLarge(data.byteLength, maxBytes) };
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(data);
-    } catch {
-      return { ok: false, error: "Message is not UTF-8." };
-    }
-  }
-  try {
-    return { ok: true, value: JSON.parse(text) as unknown };
-  } catch {
-    return { ok: false, error: "Message is not JSON." };
-  }
-}
-
-function tooLarge(bytes: number, maxBytes: number, atLeast = false): string {
-  return `Message too large: ${atLeast ? "at least " : ""}${bytes} bytes, over ${maxBytes}.`;
-}

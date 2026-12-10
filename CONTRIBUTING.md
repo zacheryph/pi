@@ -56,7 +56,7 @@ extensions declare.
 
 Dependencies point one way: extensions import packages, never the reverse. No
 package names an extension in its dependencies, `imports` or `exports` or
-imports extension source, and the host plugins and the standalone dashboard hub
+imports extension source, and the host plugins
 reach the repository only through pi-surface. `npm run verify:bundle` checks
 this (`scripts/package-boundary.mjs`).
 
@@ -78,8 +78,7 @@ dependency goes in the root `dependencies`.
 
 Oxfmt and Oxlint use one root configuration for every workspace and script.
 Oxlint's type-aware rules use the native TypeScript implementation; TypeScript 7
-runs the full type check, and `tsconfig.hub.json` checks the dashboard hub's
-plain-Node syntax separately. Generated declarations, coverage and the lockfile
+runs the full type check. Generated declarations, coverage and the lockfile
 are not formatted. Tests may reference mock methods in assertions; unbound-method
 checking stays on for runtime source.
 
@@ -213,7 +212,7 @@ commit is a verbatim copy of upstream, verified by tree hash, and the
 changelog's **Initial import** entry records where it came from. Either way, add
 a row to the root README's extension table and write the extension's README the
 way the others are written (see [AGENTS.md](AGENTS.md#readmes)). To show an
-extension's state in the dashboard and Paseo, use the
+extension's state in Paseo, use the
 [`surface-view`](.agents/skills/surface-view/SKILL.md) skill.
 
 ## Commit subjects

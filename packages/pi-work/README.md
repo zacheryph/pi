@@ -43,7 +43,7 @@ sequenceDiagram
 Producers today: pi-job (jobs and watches), pi-subagent (agent runs, and a
 host of its own for every child), pi-ask (a subagent's question to its parent),
 pi-git (watched pull requests) and pi-todo (tasks waiting on the user, answered
-with a reply). The [dashboard](../../extensions/pi-dashboard/README.md)
+with a reply). Paseo
 and the subagent widget read `list()` to show what a session waits on.
 
 ## The contract (`src/contract.ts`)
@@ -78,7 +78,7 @@ with `WORK_SERVICE = "work:v1"`.
 - `notify` and `complete` write the message into the transcript at once. Once an
   item is closed (or its host is gone) every method on its handle does nothing, so
   a result cannot be delivered twice.
-- `list` returns the open items, oldest first, for the widget and the dashboard.
+- `list` returns the open items, oldest first, for the widget and Paseo.
 - `summary` is for hosts that show the transcript as text instead of through Pi's
   message renderers: an RPC host. There the root host writes the
   message hidden and a `work:summary` message with the summary after it, displayed

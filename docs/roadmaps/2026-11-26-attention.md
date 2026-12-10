@@ -82,7 +82,7 @@ current session.
 
 **Dashboard:** the "Waiting on you" panel becomes "Needs you".
 
-![Dashboard Needs you panel above the session cards](../images/attention/dashboard.png)
+(The dashboard has since been removed; its screenshot is gone with it.)
 
 ## Answers
 
@@ -176,7 +176,7 @@ for viewing and refreshing; `readLedger` and `recordPr` for durable facts and
 observation; pi-surface's view registry, `collectDelivery` and `settleSnapshot`;
 the bb sessions store, saved snapshots and
 `useSessionsBadge`; the dashboard's
-["Waiting on you" panel](../../extensions/pi-dashboard/src/hub/page.ts#L762);
+"Waiting on you" panel (`extensions/pi-dashboard/src/hub/page.ts`, since removed);
 `setStatus` hints, as pi-subagent uses.
 
 **Conventions to follow:** command prefixes (`/attention` is `pi-attention`'s
@@ -387,7 +387,7 @@ cards an amber edge for Owed and keep the Blocking highlight.
 answering still works.
 
 **Verification:** `npm run test:workspace -- pi-dashboard`; regenerate
-`docs/images/dashboard*.png`.
+the dashboard images (since removed).
 
 **Ships alone:** yes.
 

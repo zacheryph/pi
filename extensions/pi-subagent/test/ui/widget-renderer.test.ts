@@ -8,7 +8,7 @@ import {
   type WidgetAgent,
   widgetLineBudget,
 } from "#src/ui/widget-renderer";
-import { isViewModel, settleViews, type WidgetModel } from "#surface";
+import { isViewModel } from "#surface";
 import {
   withSlot,
   expectBounded,
@@ -582,7 +582,7 @@ describe("subagentWidgetModel", () => {
     ]);
   });
 
-  it("marks running and waiting agents as process-bound, and settles them to stopped", () => {
+  it("marks running and waiting agents as process-bound", () => {
     const model = subagentWidgetModel({
       ...params,
       agents: [
@@ -594,32 +594,6 @@ describe("subagentWidgetModel", () => {
     })!;
     expect(isViewModel("widget", model)).toBe(true);
     expect(model.rows.map((row) => row.live !== undefined)).toEqual([true, true, false]);
-    const [entry] = settleViews(
-      [{ id: "subagent.widget", kind: "widget", title: "Subagents", model }],
-      NOW,
-    );
-    const settled = entry!.model as WidgetModel;
-    expect(isViewModel("widget", settled)).toBe(true);
-    const stopped = [
-      { text: "■", tone: "dim", icon: "stopped" },
-      { text: " stopped", tone: "dim" },
-    ];
-    // The heading goes idle: every count on it was a live agent.
-    expect(settled).toMatchObject({ active: false, meta: [] });
-    expect(settled.rows).toEqual(
-      [
-        {
-          ...model.rows[0],
-          lead: { text: "01:23", tone: "dim" },
-          right: [stopped],
-          group: "stopped",
-          live: undefined,
-        },
-        { ...model.rows[1], right: [stopped], group: "stopped", live: undefined },
-        // Finished history settles unchanged.
-        model.rows[2],
-      ].map((row) => JSON.parse(JSON.stringify(row))),
-    );
   });
 
   it("is nothing while no agent runs, waits, queues or lingers", () => {

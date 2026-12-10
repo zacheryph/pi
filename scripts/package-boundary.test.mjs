@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   boundaryProblems,
-  clientProblems,
   importSpecifiers,
   packageBoundaryProblems,
   packageName,
@@ -49,16 +48,6 @@ function fixture(t, files = {}) {
       'import { z } from "zod";\nexport type { Tone } from "pi-surface/model";\n',
     "paseo-pi/ui/card.tsx": 'import { cn } from "@/lib/utils";\nexport const card = cn;\n',
     "paseo-pi/lib/utils.ts": "export const cn = 1;\n",
-    "extensions/pi-dashboard/package.json": {
-      name: "pi-dashboard",
-      imports: { "#src/*": "./src/*.ts", "#surface": "pi-surface" },
-    },
-    "extensions/pi-dashboard/src/hub/server.ts":
-      'import { join } from "node:path";\nimport { Hub } from "#src/hub/hub";\nimport type { Tone } from "#surface";\n',
-    "extensions/pi-dashboard/src/hub/hub.ts":
-      'import { PROTOCOL } from "#src/protocol";\nexport class Hub {}\n',
-    "extensions/pi-dashboard/src/protocol.ts": "export const PROTOCOL = 7;\n",
-    "extensions/pi-dashboard/src/reporter.ts": 'import { a } from "pi-a";\n',
     ...files,
   };
   for (const [path, content] of Object.entries(all)) {
@@ -197,34 +186,6 @@ void test("paseo-pi's contract reaches only pi-surface: no extension, no removed
   assert.deepEqual(boundaryProblems(removed), [
     "paseo-pi: paseo-pi/contract.ts: cannot resolve ../packages/pi-presentation/src/contract",
   ]);
-});
-
-void test("the dashboard hub loads only its own modules, pi-surface and Node built-ins", (t) => {
-  const dashboard = (dir) =>
-    clientProblems(dir, {
-      name: "hub",
-      entries: [join(dir, "extensions/pi-dashboard/src/hub/server.ts")],
-      allowed: [
-        join(dir, "extensions/pi-dashboard/src/hub"),
-        join(dir, "extensions/pi-dashboard/src/protocol.ts"),
-        join(dir, "packages/pi-surface/src"),
-      ],
-      externalAllowed: (specifier) => specifier.startsWith("node:"),
-    });
-  assert.deepEqual(dashboard(fixture(t)), []);
-  const reporter = fixture(t, {
-    "extensions/pi-dashboard/src/hub/hub.ts": 'import type { R } from "#src/reporter";\n',
-  });
-  assert.deepEqual(dashboard(reporter), [
-    "hub reaches extensions/pi-a/src/index.ts",
-    "hub reaches extensions/pi-dashboard/src/reporter.ts",
-    "hub reaches packages/pi-lib/src/index.ts",
-    "hub imports zod from outside the repository",
-  ]);
-  const dependency = fixture(t, {
-    "extensions/pi-dashboard/src/protocol.ts": 'import { z } from "zod";\n',
-  });
-  assert.deepEqual(dashboard(dependency), ["hub imports zod from outside the repository"]);
 });
 
 void test("each host plugin reaches only the packages it lists", (t) => {

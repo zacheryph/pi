@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isViewModel, settleViews, type SummaryModel, type ViewEntry } from "#surface";
+import { isViewModel, type SummaryModel } from "#surface";
 import type { GitSnapshot, GitSnapshotPr, GitSnapshotWorktree } from "#src/snapshot";
 import { gitSummaryModel } from "#src/summary";
 import { explorerView, LIST_LIMIT, listText, prExplorerView, prListText } from "#src/view";
@@ -156,7 +156,7 @@ describe("gitSummaryModel", () => {
     expect(two.counts.some((count) => count.unit)).toBe(false);
   });
 
-  it("marks only the watches as process-bound: settled, records stay and watching reads 0", () => {
+  it("marks only the watches as process-bound", () => {
     const model = gitSummaryModel({
       worktrees: [worktree()],
       found: [],
@@ -165,12 +165,6 @@ describe("gitSummaryModel", () => {
     expect(model.counts.filter((count) => count.live).map((count) => count.key)).toEqual([
       "prs-watching",
     ]);
-    const saved: ViewEntry[] = [{ id: "git.summary", kind: "summary", title: "Git", model }];
-    const [settled] = settleViews(saved, NOW);
-    expect(counts(settled!.model as SummaryModel)).toEqual({
-      ...counts(model),
-      "prs-watching": 0,
-    });
     expect(counts(model)["prs-watching"]).toBe(1);
   });
 });

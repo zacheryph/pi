@@ -14,12 +14,12 @@ describe("form consumer discovery", () => {
     const bus = createEventBus();
     expect(hasFormConsumer(bus)).toBe(false);
     const revokePaseo = advertiseFormConsumer(bus, { name: "paseo" });
-    const revokeDashboard = advertiseFormConsumer(bus, { name: "dashboard" });
+    const revokeOther = advertiseFormConsumer(bus, { name: "other" });
     expect(hasFormConsumer(bus)).toBe(true);
-    expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }, { name: "dashboard" }]);
+    expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }, { name: "other" }]);
     revokePaseo();
-    expect(listFormConsumers(bus)).toEqual([{ name: "dashboard" }]);
-    revokeDashboard();
+    expect(listFormConsumers(bus)).toEqual([{ name: "other" }]);
+    revokeOther();
     expect(hasFormConsumer(bus)).toBe(false);
   });
 
@@ -38,15 +38,15 @@ describe("form consumer discovery", () => {
     const revokePaseo = advertiseFormConsumer(bus, { name: "paseo" });
     expect(changed.mock.calls).toEqual([[true]]);
     // A second consumer, and one of two withdrawing, change nothing.
-    const revokeDashboard = advertiseFormConsumer(bus, { name: "dashboard" });
+    const revokeOther = advertiseFormConsumer(bus, { name: "other" });
     revokePaseo();
     expect(changed.mock.calls).toEqual([[true]]);
     // The listener reads the state after the change.
     changed.mockImplementation(() => expect(hasFormConsumer(bus)).toBe(false));
-    revokeDashboard();
+    revokeOther();
     expect(changed.mock.calls).toEqual([[true], [false]]);
     // Revoking again is a no-op.
-    revokeDashboard();
+    revokeOther();
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
@@ -55,7 +55,7 @@ describe("form consumer discovery", () => {
     advertiseFormConsumer(bus, { name: "paseo" });
     const changed = vi.fn();
     const off = onFormCapabilityChanged(bus, changed);
-    advertiseFormConsumer(bus, { name: "dashboard" });
+    advertiseFormConsumer(bus, { name: "other" });
     expect(changed).not.toHaveBeenCalled();
     off();
     bus.emit(FORM_CONSUMERS_CHANGED_EVENT, { version: 1 });

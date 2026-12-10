@@ -5,8 +5,7 @@
 A bundle of extensions for [Pi](https://pi.dev), the coding agent. One install
 gives your agent a task list you can watch, background subagents, background
 jobs that wake it when they finish, a place to park large output, Git worktrees
-and pull request tracking, questions it can ask you, and a dashboard of every
-running session. You can see all of it in your terminal or a browser.
+and pull request tracking, and questions it can ask you. You can see all of it in your terminal or in Paseo.
 
 ![A session with tasks, three background agents and the watch overlay](docs/images/subagent-watch.png)
 
@@ -71,7 +70,6 @@ place.
 | [**pi-attention**](extensions/pi-attention/README.md)             | A footer hint while the session owes you something (a PR to review, findings to read), and a list to open or dismiss it.                     | `/attention`                                        |
 | [**pi-tldr**](extensions/pi-tldr/README.md)                       | A one-screen recap of the session, and short automatic session names.                                                                        | `/tldr`                                             |
 | [**pi-system-insights**](extensions/pi-system-insights/README.md) | Read-only views of the system prompt, tools and skills the model actually has, and the core session view every UI reads.                     | `/system:prompt`, `/system:tools`, `/system:skills` |
-| [**pi-dashboard**](extensions/pi-dashboard/README.md)             | A local web page of every running session: status, tasks, agents, stash, Git. Answer questions from the browser.                             | `/dashboard`, `http://127.0.0.1:7317/`              |
 | [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                          | [`paseo-pi/`](paseo-pi/README.md)                   |
 | [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.    | Ideas sidebar, Command Center, New idea             |
 | [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.         | Sidebar footer **Now Playing**                      |
@@ -95,7 +93,7 @@ own.
 
 |                                                           | What it is for                                                                                              |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [pi-surface](packages/pi-surface/README.md)               | Views as plain JSON plus actions by name, so the terminal, the dashboard and Paseo draw the same data.      |
+| [pi-surface](packages/pi-surface/README.md)               | Views as plain JSON plus actions by name, so the terminal and Paseo draw the same data.                     |
 | [pi-ui](packages/pi-ui/README.md)                         | The terminal side: widgets, explorers, detail views and inline windows with one look.                       |
 | [pi-work](packages/pi-work/README.md)                     | One contract for everything a session waits on; delivers results and wakes the session.                     |
 | [pi-session-tree](packages/pi-session-tree/README.md)     | Lets a subagent's extensions find their parent's, and the reverse, inside one Pi process.                   |
@@ -109,8 +107,7 @@ own.
 Extensions describe what they show as plain JSON **views**
 ([pi-surface](packages/pi-surface/README.md)). In the terminal
 [pi-ui](packages/pi-ui/README.md) draws them; the same views are published on
-the session's event bus, where the dashboard collects and draws
-them, and [Personal Pi for Paseo](paseo-pi/README.md) sends them to Paseo's
+the session's event bus, where [Personal Pi for Paseo](paseo-pi/README.md) sends them to Paseo's
 clients one view at a time; each calls actions by name. Anything a session
 waits on (a job, a subagent, a question for the parent, a watched pull request)
 is an item in its **work host** ([pi-work](packages/pi-work/README.md)), which
@@ -141,7 +138,6 @@ flowchart LR
 
   surface -. "the same models" .-> tui["pi-ui<br/>terminal"]
   surface --> attention["pi-attention<br/>status hint, /attention"]
-  surface --> dashboard["pi-dashboard<br/>browser"]
   surface --> paseo["paseo-pi<br/>Paseo (Personal Pi)"]
 ```
 
@@ -203,7 +199,6 @@ even pi-foundations.
 | ------------------ | :--------: | :---: | :-----: | :--------------: | :-------------: |
 | pi-ask             |     ●      |   ●   |    ●    |                  |        ●        |
 | pi-attention       |     ●      |   ●   |         |                  |                 |
-| pi-dashboard       |     ●      |       |         |                  |                 |
 | pi-git             |     ●      |   ●   |    ●    |        ●         |                 |
 | pi-job             |            |   ●   |    ●    |                  |        ●        |
 | pi-stash           |     ●      |   ●   |         |        ●         |        ●        |
@@ -232,11 +227,11 @@ flowchart BT
 ```
 
 pi-surface and pi-session-tree depend on nothing; pi-surface does not even
-import Pi, so the dashboard's hub and the Paseo plugins can use it outside Pi.
+import Pi, so the Paseo plugins can use it outside Pi.
 pi-foundations takes its display size (`formatBytes`) from pi-surface, so a
-size reads the same in the terminal, the dashboard and Paseo. The
+size reads the same in the terminal and Paseo. The
 arrows only point this way: a package never imports an extension, and the
-dashboard hub and Personal Pi for Paseo (whose own Pi extension
+Paseo plugins (whose own Pi extension
 reads the session's views) reach the repository only through pi-surface.
 `npm run verify:bundle` checks both.
 

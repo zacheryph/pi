@@ -15,7 +15,7 @@ void test("type(scope): description subjects pass", () => {
     "docs: update weekly changelogs",
     "fix(paseo-pi)!: drop the old context row",
     "feat!: rename every command",
-    "feat(pi-dashboard,pi-work): share the wake host",
+    "feat(pi-todo,pi-work): share the wake host",
     "feat(orchestrator, execute-roadmap): plan in steps",
     "chore(deps): bump oxlint",
     "fixup! feat(pi-git): add worktrees",

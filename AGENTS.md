@@ -177,7 +177,7 @@ Packages never depend on or import extensions: no extension in a package's
 dependencies, `imports` or `exports`, and no relative import into `extensions/`.
 Extensions publish state for displays as `pi-surface` views and actions;
 host plugins reach only the packages `scripts/host-plugins.mjs` lists for them
-(`paseo-pi/`: `pi-surface`), and the standalone dashboard hub only `pi-surface`. `npm run verify:bundle` enforces this
+(`paseo-pi/`: `pi-surface`). `npm run verify:bundle` enforces this
 (`scripts/package-boundary.mjs`).
 
 ## Vendored extensions
@@ -213,13 +213,13 @@ conditional wording only for tools from packages outside this repository.
 
 Skills for working on this repository, in `.agents/skills/`:
 
-| Skill              | Use it to                                                                    |
-| ------------------ | ---------------------------------------------------------------------------- |
-| `new-extension`    | Scaffold and register a first-party extension, or add a shared package       |
-| `import-extension` | Bring in a third-party extension or Paseo plugin as a verbatim first commit  |
-| `surface-view`     | Publish an extension's state or actions so the dashboard and Paseo show them |
-| `tui-screenshot`   | Screenshot the TUI on a scripted model; regenerate the README images         |
-| `paseo-screenshot` | Run a private Paseo with Pi on the scripted model; screenshot its web UI     |
+| Skill              | Use it to                                                                   |
+| ------------------ | --------------------------------------------------------------------------- |
+| `new-extension`    | Scaffold and register a first-party extension, or add a shared package      |
+| `import-extension` | Bring in a third-party extension or Paseo plugin as a verbatim first commit |
+| `surface-view`     | Publish an extension's state or actions so Paseo shows them                 |
+| `tui-screenshot`   | Screenshot the TUI on a scripted model; regenerate the README images        |
+| `paseo-screenshot` | Run a private Paseo with Pi on the scripted model; screenshot its web UI    |
 
 `make-it-easy` and `execute-roadmap` ship in `skills/` and are also linked into
 `.agents/skills/`, so agents working on this repository plan and carry out

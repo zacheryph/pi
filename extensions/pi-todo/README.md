@@ -120,7 +120,7 @@ or `in_progress` itself.
 
 The user can also answer where they see what needs them. Each waiting task is an
 item in `todo.attention`, with the message as its reason and a **Reply**
-(`todo.unblock`): Paseo's Attention screen and the dashboard's Needs you panel offer
+(`todo.unblock`): Paseo's Attention screen offers
 it while the session runs, and `/attention` lists it in the terminal. A reply
 is recorded on the task as the user's, sets it `pending`, and wakes the session
 with one message:
@@ -133,7 +133,7 @@ The user replied: hooks.staging
 `/todo:update` that moves a waiting task does the same with its message ("The
 user set it in_progress: …"). The wake goes through a `pi-work` item, one per
 waiting task (owner `pi-todo`, kind `waiting`), so it arrives exactly once, after
-a run in progress, a compaction or a reload, and the dashboard lists the task
+a run in progress, a compaction or a reload, and Paseo lists the task
 among what the session waits on. When the agent moves the task on itself, the
 item closes without a message. A reply names the revision that set the task
 waiting; one to a task that moved on or was set waiting again is refused.
@@ -452,7 +452,7 @@ UX and explicit model control keep extensions composable and independently loada
 Other extensions and remote surfaces read tasks without coupling to the journal
 format: from session start to shutdown pi-todo defines views and actions on the
 session's bus (see [`pi-surface`](../../packages/pi-surface/README.md)), so
-pi-dashboard and Paseo draw the widget, the browser and the counts and act on them.
+Paseo draws the widget, the browser and the counts and act on them.
 Each subagent has its own bus, so a consumer sees only its own session's tasks.
 
 | Id               | Kind      | What it does                                                                                                                                    |
