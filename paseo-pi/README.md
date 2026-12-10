@@ -58,8 +58,11 @@ Paseo agent names: Paseo does not expose rename to plugins.
   or done, and opens each one's own timeline (see [Subagents](#subagents)).
   A **Pi** pill above its
   composer opens the [Pi panel](#the-pi-panel): the session's todos,
-  subagents, stash, pull requests and worktrees, and any other explorer or
-  detail view the bundle publishes, live while it is open. **Attention**, marked
+  subagents, stash, and any other explorer or detail view the bundle
+  publishes, live while it is open. While the agent has pull requests still
+  in play, a pill with their count ("2 PRs · 1 failing") opens the
+  [Git panel](#the-git-panel): its pull requests with their statuses, and its
+  worktrees, as bb's Pi Git tab has them. **Attention**, marked
   by an inbox in Paseo's sidebar, with a count (red while a question waits), opens the
   [Attention screen](#the-attention-screen): what every Personal Pi agent
   needs from you, running or stopped, beside a reading pane where you reply,
@@ -336,7 +339,9 @@ sequenceDiagram
   close forgets them. One store serves every connection and the RPC.
 
 The plugin RPC (contracts in `shared/views-rpc.ts`), both taking an optional
-`{ agentId?, sessionId? }` filter:
+`{ agentId?, sessionId?, ids? }` filter; `ids` narrows each session to those
+views, in its lists, snapshots and changes, so the Git pills watch every
+agent's `git.summary` and hear nothing else:
 
 | Name          | Kind         | Answers                                                                                                                                                                                   |
 | ------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -500,12 +505,13 @@ can happen to a session; `code` says what went wrong:
 An agent panel in Paseo's Explorer sidebar (`addAgentPanel`, id `pi`) that
 browses one agent's explorer and detail views:
 
-- **The first page** lists the session's explorers (todos, subagents, stash,
-  pull requests and worktrees first, any other by title), then its detail
-  views, each with its count ("7 tasks", "No worktrees") or why it cannot be
-  shown.
+- **The first page** lists the session's explorers (todos, subagents and
+  stash first, any other by title), then its detail views, each with its
+  count ("7 tasks", "No entries") or why it cannot be shown. pi-git's pull
+  requests and worktrees are the [Git panel](#the-git-panel)'s.
 - **An explorer** shows its tabs, notices, a count and its items, each with
-  its label and badge in Paseo's colors. An item opens in place into its
+  its label, then its badge and buttons on the line beneath, in Paseo's
+  colors. An item opens in place into its
   detail: fields, text, bullets and preformatted lines. **A detail view** opens
   into its content. Which view is open is kept with the tab.
 - **Live:** while open, the panel holds a `views.watch` subscription for its
@@ -536,6 +542,36 @@ browses one agent's explorer and detail views:
 - **Layout:** React Native with the theme's colors, inset 16 on phones and 24
   on desktop, and no wider than Paseo's chat column (820). On a phone the
   panel takes the screen like any tab.
+
+### The Git panel
+
+![A Personal Pi agent's "1 PR" pill above its composer, and the Git panel it opened in the Explorer sidebar: the pull request with its status and Open, then the session's two worktrees](../docs/images/paseo/git-panel.png)
+
+An agent panel in the Explorer sidebar (`addAgentPanel`, id `git`, its tab
+titled **Git**) with the agent's pull requests and worktrees, the explorers
+bb's Pi Git tab shows (`client/git-panel.tsx`):
+
+- **Pull requests** first: pi-git's `git.prs` explorer with its tabs (All,
+  Draft, Open, Approved, then Closed and Other), each pull request's state,
+  review and checks as its badge, and **Open** for its URL. An item opens in
+  place into its details: branch, head, when its status was seen, its watch
+  and the tool calls that touched it.
+- **Worktrees** next: `git.worktrees` with its tabs (This session, Removed,
+  Other), each worktree's branch and path, and its state (clean, uncommitted
+  changes, commits not pushed) as its badge.
+- **Open** shows on an item whose own details have a bare `https:` URL field,
+  and opens it in the browser.
+- **Live** as the Pi panel is: one `views.watch` subscription for the agent,
+  narrowed with `ids` to those two explorers. Without pi-git, or while Pi is
+  not running, the panel says so.
+- **Where it opens:** the Git pill above the composer, shown while the agent
+  has pull requests still in play: opened in this session, and neither
+  merged nor closed (the pull request explorer's first tab, `git.summary`'s
+  `prs-open`). It reads "1 PR", "3 PRs", or "3 PRs · 1 failing" while any
+  fail their checks. One `views.watch` subscription with `ids:
+  ["git.summary"]` keeps every agent's count for as long as the plugin runs
+  in the client (`client/git.ts`). The Command Center's **Open the Git
+  panel** opens it on any Personal Pi agent, pull requests or not.
 
 ### The Attention screen
 
@@ -736,7 +772,9 @@ when that client leaves; and a waiting task is owed and saved, kept past the
 session's end, and removed once a reply answers it. The client has
 `client/model.test.ts` (which views the panel lists and how, tabs, counts,
 details, loaded details and their failures, live events, and which subagents
-offer Stop and how a stop's answer reads) and
+offer Stop and how a stop's answer reads, which items have a link),
+`client/git.test.ts` (the Git panel's sections, the Git pill's text, each
+agent's pill from its newest session, and the store's restart) and
 `client/agents.test.ts` (which agents get the pills, removals before the
 list arrives, every page of it), `client/live.test.ts` (resubscribing after a
 close, starting over for another key), `client/attention-model.test.ts` (the

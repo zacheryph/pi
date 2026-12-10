@@ -11,6 +11,7 @@ import {
   firstLineNumber,
   initialTab,
   itemDetail,
+  itemLink,
   lineText,
   loadedDetail,
   NO_VIEWS,
@@ -72,6 +73,15 @@ describe("viewRows", () => {
       ["zeta.explorer", "No items"],
       ["help.detail", "Help / keys"],
     ]);
+  });
+
+  it("leaves pi-git's explorers to the Git panel", () => {
+    const rows = viewRows([
+      view("git.prs", "explorer", "Pull requests", { title: "PRs", items: [] }),
+      view("git.worktrees", "explorer", "Worktrees", { title: "Worktrees", items: [] }),
+      view("stash.explorer", "explorer", "Stash", { title: "Stash", items: [] }),
+    ]);
+    expect(rows.map((row) => row.id)).toEqual(["stash.explorer"]);
   });
 
   it("lists a view that failed or cannot be read with why", () => {
@@ -307,5 +317,38 @@ describe("the local model types", () => {
       Fits<Surface.ExplorerModel, Local.ExplorerModel>,
     ] = [true, true];
     expect([...sameWay, ...readOnly].every(Boolean)).toBe(true);
+  });
+});
+
+describe("itemLink", () => {
+  it("is the first field of an item's own detail that is a bare https URL", () => {
+    const pr: ExplorerItem = {
+      id: "pr",
+      label: "#1",
+      detail: [
+        { text: "https://example.com/not-a-field" },
+        { fields: [["Note", "see https://example.com/inline"]] },
+        {
+          fields: [
+            ["URL", [{ text: "https://github.com/o/r/pull/1", tone: "accent" }]],
+            ["Other", "https://github.com/o/r/pull/2"],
+          ],
+        },
+      ],
+    };
+    expect(itemLink(pr)).toBe("https://github.com/o/r/pull/1");
+  });
+
+  it("is none for other schemes, detail loaded on request or no detail", () => {
+    const with_ = (value: string): ExplorerItem => ({
+      id: "x",
+      label: "x",
+      detail: [{ fields: [["URL", value]] }],
+    });
+    expect(itemLink(with_("http://example.com"))).toBeUndefined();
+    expect(itemLink(with_("javascript:alert(1)"))).toBeUndefined();
+    expect(itemLink(with_("https://example.com/a b"))).toBeUndefined();
+    expect(itemLink({ id: "x", label: "x", detail: "https://example.com" })).toBeUndefined();
+    expect(itemLink({ id: "x", label: "x" })).toBeUndefined();
   });
 });

@@ -9,7 +9,8 @@
  *   removed (`view: null`), and `closed` when the session closed.
  *
  * Sessions are Paseo's provider sessions (`sessionId`), with Paseo's agent id (`agentId`) when
- * Paseo gave one. A view is the extension's `ChannelView`: `{ id, kind, title, model }`, or
+ * Paseo gave one. A filter's `ids` narrows each session to those views: a reader of one count,
+ * such as the Git pill's `git.summary`, hears nothing of the others. A view is the extension's `ChannelView`: `{ id, kind, title, model }`, or
  * `model: null` with `error` when its model could not be read or was too large to send.
  */
 import { defineRpc, defineSubscription } from "@getpaseo/plugin";
@@ -26,6 +27,8 @@ export const viewSchema = z.object({
 export const viewFilterSchema = z.object({
   agentId: z.string().min(1).optional(),
   sessionId: z.string().min(1).optional(),
+  /** Only these views of each session; every view when absent. */
+  ids: z.array(z.string().min(1)).min(1).max(32).optional(),
 });
 
 export const sessionViewsSchema = z.object({

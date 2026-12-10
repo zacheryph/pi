@@ -88,6 +88,38 @@ describe("the view store", () => {
     ]);
     for (const event of heard) expect(viewsEventSchema.parse(event)).toEqual(event);
   });
+
+  it("gives a reader that names views only those, in lists, snapshots and changes", () => {
+    const store = createViewStore();
+    store.open("s1", "agent-1");
+    store.replace("s1", [view("git.summary", "a"), view("todo.widget", "b")]);
+    const filter = { ids: ["git.summary"] };
+    expect(store.list(filter)).toEqual([
+      { sessionId: "s1", agentId: "agent-1", views: [view("git.summary", "a")] },
+    ]);
+    const heard: ViewsEvent[] = [];
+    const off = store.watch(filter, (event) => heard.push(event));
+    store.set("s1", "todo.widget", view("todo.widget", "c"));
+    store.set("s1", "todo.widget", null);
+    store.set("s1", "git.summary", view("git.summary", "d"));
+    store.replace("s1", [view("todo.widget", "e")]);
+    store.close("s1");
+    off();
+    expect(heard).toEqual([
+      { type: "views", sessionId: "s1", agentId: "agent-1", views: [view("git.summary", "a")] },
+      {
+        type: "view",
+        sessionId: "s1",
+        agentId: "agent-1",
+        id: "git.summary",
+        view: view("git.summary", "d"),
+      },
+      { type: "views", sessionId: "s1", agentId: "agent-1", views: [] },
+      { type: "closed", sessionId: "s1", agentId: "agent-1" },
+    ]);
+    expect(viewsWatch.input.parse(filter)).toEqual(filter);
+    expect(() => viewsWatch.input.parse({ ids: [] })).toThrow();
+  });
 });
 
 describe("a channel's views", () => {
