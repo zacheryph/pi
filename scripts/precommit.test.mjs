@@ -12,7 +12,6 @@ const workspaces = [
   { path: "extensions/pi-todo", name: "pi-todo", runner: "vitest" },
   { path: "extensions/pi-git", name: "pi-git", runner: "vitest" },
   { path: "extensions/pi-ask", name: "pi-ask", runner: "vitest" },
-  { path: "extensions/pi-dashboard", name: "pi-dashboard", runner: "vitest" },
   { path: "packages/pi-surface", name: "pi-surface", runner: "vitest" },
   { path: "test", name: "test", runner: "vitest" },
 ];
@@ -29,15 +28,6 @@ void test("an extension change tests it, the bundle scenarios and the bundle", (
     "npm run check",
     "script tests",
     "tests: pi-ask, test",
-    "npm run verify:bundle",
-  ]);
-});
-
-void test("dashboard producers pull in the dashboard, as in CI", () => {
-  assert.deepEqual(labels(["extensions/pi-todo/src/state.ts"]), [
-    "npm run check",
-    "script tests",
-    "tests: pi-todo, pi-dashboard, test",
     "npm run verify:bundle",
   ]);
 });
@@ -67,7 +57,7 @@ void test("a pi-surface change tests every workspace and the plugins that reach 
     "npm run check",
     "script tests",
     "tests: pi-job",
-    "tests: pi-todo, pi-git, pi-ask, pi-dashboard, pi-surface, test",
+    "tests: pi-todo, pi-git, pi-ask, pi-surface, test",
     "npm run verify:bundle",
     "paseo-pi: npm run typecheck",
     "paseo-pi: npm test",

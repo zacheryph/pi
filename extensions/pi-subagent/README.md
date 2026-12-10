@@ -113,7 +113,7 @@ with a fixed elapsed duration and the original linger policy.
 An idle agent with open work (a job it started, an agent of its own) is **waiting**, not done: its row reads
 `waiting: CI`, shows no clock (`--:--`), sits between the running and the finished agents, and stays until the work
 is done. The status bar counts it (`1 running, 2 waiting agents`), and the watch overlay, `subagent_get`, the roster
-and the dashboard show it the same way. Waiting is derived from the agent's open work, never stored. See
+and Paseo show it the same way. Waiting is derived from the agent's open work, never stored. See
 [Waiting for work](#waiting-for-work).
 
 Task and status columns are truncated by terminal-cell width, including ANSI and
@@ -529,7 +529,7 @@ It also bounds its own height to the terminal's, collapsing the agents that do n
 Stopping a still-queued agent produces the same completion notification a running agent's stop does.
 Because that agent never started, the notification says so and offers no result to collect.
 
-A run that `subagent_send` starts for an idle agent goes through the same limit as a first run. With a slot free it starts at once; with every slot taken, the call returns "Agent resume queued in background", `subagent:queued` is emitted, the widget and the dashboard show the agent as queued again, and the run starts when a slot opens. A message sent to an agent that is still queued joins its waiting run. Stopping a queued run leaves the agent as it was after a stop: idle, and open to another message.
+A run that `subagent_send` starts for an idle agent goes through the same limit as a first run. With a slot free it starts at once; with every slot taken, the call returns "Agent resume queued in background", `subagent:queued` is emitted, the widget and Paseo show the agent as queued again, and the run starts when a slot opens. A message sent to an agent that is still queued joins its waiting run. Stopping a queued run leaves the agent as it was after a stop: idle, and open to another message.
 
 ## Waiting for work
 
@@ -565,7 +565,7 @@ Nested delegation needs nothing more: the agents a child starts are items in the
 ## Startup and responsiveness
 
 A streaming launch card, a ready child session and the child's first model response
-are different milestones. Paseo and the dashboard receive live activity changes in
+are different milestones. Paseo receives live activity changes in
 250 ms batches; the TUI polls them directly. See [startup measurements and tuning](docs/performance.md)
 for the measured breakdown and ways to make quick lookup agents respond sooner.
 
@@ -650,7 +650,7 @@ A branch that started no agents gets no card.
 ## Views
 
 From session start to shutdown pi-subagent defines three views on the session's bus (see
-[`pi-surface`](../../packages/pi-surface/README.md)), so pi-dashboard and Paseo draw the widget,
+[`pi-surface`](../../packages/pi-surface/README.md)), so Paseo draws the widget,
 the roster and their counts. The explorer and the summary are built from one complete roster
 of the current branch, an empty one included: the same agents, states and ordering as
 `subagent_get`, from saved branch records with live records overriding their state, plus

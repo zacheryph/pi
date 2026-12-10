@@ -79,7 +79,6 @@ const COMMANDS: Array<[command: string, type: string, text: RegExp]> = [
   ["/system:tools", "system:output", /^System insights · Tools\n[\s\S]*\n- read /],
   ["/system:skills", "system:output", /^System insights · Skills\n/],
   ["/tldr", "tldr:output", /^TLDR · scripted\nPremise: scripted\n/],
-  ["/dashboard", "dashboard:output", /Dashboard/],
   ["/work:wake", "work:output", /^pi-work: no work is waiting for an answer\.$/],
 ];
 

@@ -67,7 +67,6 @@ void test("shared dependency, compiler, and CI changes select all extensions", (
     "package-lock.json",
     "tsconfig.base.json",
     "tsconfig.json",
-    "tsconfig.hub.json",
     "vitest.config.ts",
     ".oxlintrc.json",
     ".oxfmtrc.json",
@@ -172,40 +171,4 @@ void test("git diff excludes base-only changes and selects both sides of cross-e
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-});
-
-void test("producer source changes also select their dashboard consumer", () => {
-  const candidates = [
-    "extensions/pi-dashboard",
-    "extensions/pi-todo",
-    "extensions/pi-stash",
-    "extensions/pi-git",
-    "extensions/pi-subagent",
-    "extensions/pi-ask",
-    "test",
-  ];
-  for (const producer of ["pi-todo", "pi-stash", "pi-git", "pi-subagent"]) {
-    assert.deepEqual(
-      selectExtensions(candidates, [
-        `extensions/${producer}/src/events.ts`,
-        `extensions/${producer}/src/state.ts`,
-      ]),
-      ["extensions/pi-dashboard", `extensions/${producer}`, "test"].sort(),
-    );
-  }
-  assert.deepEqual(selectExtensions(candidates, ["extensions/pi-todo/test/events.test.ts"]), [
-    "extensions/pi-todo",
-    "test",
-  ]);
-  assert.deepEqual(selectExtensions(candidates, ["extensions/pi-ask/src/index.ts"]), [
-    "extensions/pi-ask",
-    "test",
-  ]);
-  assert.deepEqual(
-    selectExtensions(candidates, [
-      "extensions/pi-dashboard/src/index.ts",
-      "extensions/pi-todo/src/events.ts",
-    ]),
-    ["extensions/pi-dashboard", "extensions/pi-todo", "test"],
-  );
 });

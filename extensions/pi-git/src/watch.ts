@@ -115,7 +115,7 @@ function isWatchData(value: unknown): value is WatchData {
   );
 }
 
-/** A watch as tools, the snapshot and the dashboard see it. */
+/** A watch as tools and Paseo see it. */
 export interface WatchView {
   key: string;
   ref: PrRef;

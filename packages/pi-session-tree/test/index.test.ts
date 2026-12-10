@@ -156,7 +156,7 @@ describe("services", () => {
       ok: true,
       value: 3,
     });
-    expect(call("root", "pi-dashboard", () => 1)).toEqual({ ok: false, reason: "missing" });
+    expect(call("root", "pi-missing", () => 1)).toEqual({ ok: false, reason: "missing" });
     const failed = call<{ mutate(): void }, void>("root", "pi-todo", (api) => api.mutate());
     expect(failed.ok).toBe(false);
     expect(failed.ok === false && failed.reason).toBe("error");

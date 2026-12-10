@@ -32,7 +32,7 @@ survives reloads, resumes and compaction.
   `git_pr_watch` to end its turn and be woken when checks finish, the head
   moves, a review or comment arrives, or the PR is merged or closed.
 - **The agent calls** `git_pr_request_review { pr, head }` to hand a PR to you
-  at the head it checked. You see it waiting on you in Paseo, the dashboard and
+  at the head it checked. You see it waiting on you in Paseo and
   `/attention` until you approve it, mark it ready for review, merge or close
   it, or dismiss it.
 - **The agent calls** `git_pr_ready { prs, autoMerge }` when you say the pull
@@ -392,7 +392,7 @@ until …`) or `The watch has ended.` The message's `details` hold
   watch: its item is reported lost there.
 - **Subagents.** A watch is open work like a job: a delegated worker that ends
   its turn stays waiting and is woken by the report.
-- `git_pr_list`, `/git:prs` and the dashboard show which pull requests are
+- `git_pr_list`, `/git:prs` and Paseo show which pull requests are
   watched.
 
 ## Marking pull requests ready
@@ -498,7 +498,7 @@ you: they stay out of the model's context and never start a turn.
 
 From session start to shutdown pi-git defines four views on the session's
 `pi.events` bus (see [`pi-surface`](../../packages/pi-surface/README.md)), so
-pi-dashboard and Paseo draw what the terminal's explorers show, the totals for a
+Paseo draws what the terminal's explorers show, the totals for a
 card or a session list, and the pull requests waiting on your review:
 
 | Id              | Kind      | What it shows                                                                                    |
@@ -540,8 +540,7 @@ summary settles `prs-watching` to 0 and keeps every other count.
 
 A pull request handed to you for review is an owed item in pi-surface's
 `attention` view, `git.attention`: one per PR, which Paseo's Attention screen,
-`/attention` in the terminal and the dashboard's "Needs you"
-panel list. The main session's agent hands one over with
+and `/attention` in the terminal list. The main session's agent hands one over with
 `git_pr_request_review { pr, head, reason? }`:
 
 - **It reads the PR once** and records the request only when the PR is open

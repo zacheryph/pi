@@ -56,7 +56,7 @@ function context(sessionManager = SessionManager.inMemory("/project")): Context 
   };
 }
 
-/** One extension instance on a session bus, as Pi loads it: no dashboard, no Paseo. */
+/** One extension instance on a session bus, as Pi loads it: no Paseo. */
 function harness(options: { fake?: FakePi; piVersion?: string | undefined } = {}) {
   let now = 1_000;
   let name: string | undefined = "fix-auth";

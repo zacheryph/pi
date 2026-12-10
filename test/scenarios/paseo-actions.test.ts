@@ -1,7 +1,7 @@
 /**
  * What a Paseo client does to a Personal Pi session reaches Pi through the provider's channel
  * and the internal extension (`paseo-pi/server/actions.ts`, `paseo-pi/pi/actions.ts`), and
- * changes the session's state as the dashboard's actions do: dismissing a review request
+ * changes the session's state as the terminal's actions do: dismissing a review request
  * (pi-git's `git.attention`) removes the item, replying to a task waiting on the user
  * (pi-todo's `todo.attention`) wakes the agent with the reply, and a pi-ask questionnaire goes
  * to Paseo, as the form consumer `paseo`, and is answered from there, but only while a client
