@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  isAttentionItem,
-  isViewModel,
-  MAX_ATTENTION_DETAIL,
-  settleSnapshot,
-  type AttentionModel,
-  type Block,
-} from "#surface";
+import { isAttentionItem, isViewModel, MAX_ATTENTION_DETAIL, type Block } from "#surface";
 import {
   ATTENTION_TYPE,
   attentionModel,
@@ -375,19 +368,6 @@ describe("the git.attention model", () => {
     const item = reviewItem(fold([request(10)]).get(KEY)!, record);
     expect(item.reason).toBe(`${title} · head at a13c90e`);
     expect(isAttentionItem(item)).toBe(true);
-  });
-
-  it("keeps the item and its link through settling, without the dismiss action", () => {
-    const rows = fold([request(10)]);
-    const model = attentionModel(rows, new Map());
-    const settled = settleSnapshot(
-      { id: "1", views: [{ id: "git.attention", kind: "attention", title: "Git", model }] },
-      100,
-    );
-    const item = (settled.views[0]!.model as AttentionModel).items[0]!;
-    expect(item.dismiss).toBeUndefined();
-    expect(item.detail).toEqual(model.items[0]!.detail);
-    expect(item.link?.url).toBe("https://github.com/acme/web/pull/42");
   });
 
   it("lists the oldest requests first and counts the ones past the cap", () => {

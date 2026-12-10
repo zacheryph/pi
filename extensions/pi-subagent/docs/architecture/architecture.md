@@ -308,7 +308,7 @@ Waiting is **derived**, never stored: an `idle` agent with open items (`Subagent
 - **Stop cancels the work.** `abort()` of a waiting agent, of one queued or running for its work, and ESC at the spawner, close the agent's open items as cancelled (`ChildWork.cancelOpen`, no `work:lost` on reopen) and release its session, so the extensions' shutdown stops the jobs. The agent is idle with outcome `stopped`.
 - **Retention (the one rule).** `Subagent.isDone()` (idle with no open work) is the single predicate for freeing a finished agent's session. A waiting agent keeps its session however long it waits: a job, a watch, a subagent of its own and a question all hold it alike, and it is released only after the last of them closes and the window then passes. Every release asks it: the sweep (`SubagentManager.sweep`, which adds the window), `clearCompleted` (which also drops the record, so it leaves a waiting agent to report back, be stopped or end with the spawning session), `Subagent.releaseSession` (which refuses unless done, so no caller can bypass it), and `abandonWork` (which makes the agent done by calling its work off first). Not retention, so not asking: `disposeSession` (the spawning session shut down: it ends the session but not the work, which stays open in the transcript for the next start, see [Reload, restart and lost work](#reload-restart-and-lost-work)), and disposing a session a stopped run never attached (it calls off the work that session adopted before). The window starts when the agent became done: `completedAt`, which `markFinishedWithoutRun` re-stamps when the last item closes without a run, and which a read of the result made while it still waited does not shorten. Both windows are kept (`consumed` is now "the parent read the finished result with `subagent_get`", no longer a delivery fact); `resolveRetentionWindow` picks between them.
 
-The widget, status bar, roster, watch overlay, `subagent_get` and the dashboard show a waiting agent as `waiting: <labels>`, with no clock.
+The widget, status bar, roster, watch overlay, `subagent_get` and Paseo show a waiting agent as `waiting: <labels>`, with no clock.
 
 ### Reload, restart and lost work
 
@@ -504,7 +504,7 @@ It also reads the parent session's `subagent:record` entries (`persisted-record.
 
 ## Cross-extension architecture
 
-Other extensions reach subagents only through the lifecycle events on `pi.events` (see [Lifecycle events](#lifecycle-events)): pi-dashboard follows agents through them, pi-git notes each child's `cwd` from `subagent:session:created`, and pi-todo hands work to a child through `subagent_start`'s `handoff`.
+Other extensions reach subagents only through the lifecycle events on `pi.events` (see [Lifecycle events](#lifecycle-events)): pi-git notes each child's `cwd` from `subagent:session:created`, and pi-todo hands work to a child through `subagent_start`'s `handoff`.
 Nothing is published on `globalThis` for them to call.
 
 ### What the core owns

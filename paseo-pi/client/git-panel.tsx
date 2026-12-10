@@ -1,6 +1,6 @@
 /**
- * The Git panel: one agent's pull requests, with their statuses, and its worktrees, as bb's Pi
- * Git tab shows them, live from a `views.watch` subscription for pi-git's two explorers alone.
+ * The Git panel: one agent's pull requests, with their statuses, and its worktrees, live from a
+ * `views.watch` subscription for pi-git's two explorers alone.
  * The Pi panel lists every other view; this one opens from the agent's Git pill. `git.ts` says
  * what each section holds; the explorer itself is the Pi panel's.
  */

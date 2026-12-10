@@ -33,7 +33,7 @@ export const WORK_WAKE = "work:wake";
 
 /**
  * Custom message type of a work message's `summary` where Pi runs under a host that shows the
- * transcript as text (bb). Displayed there in place of the message, and kept out of the model's
+ * transcript as text (an RPC host). Displayed there in place of the message, and kept out of the model's
  * context.
  */
 export const WORK_SUMMARY = "work:summary";
@@ -82,7 +82,7 @@ export type WorkMessage = {
   details?: Json;
   /**
    * What a person reads where the transcript is shown as text rather than through Pi's message
-   * renderers (bb, which runs Pi in RPC mode): Markdown, its first line a headline that stands
+   * renderers (an RPC host): Markdown, its first line a headline that stands
    * alone. With it, such a host shows this in place of `content`, which the model still reads.
    * Without it, the host shows `content`.
    */
@@ -95,13 +95,13 @@ export interface WorkItemSpec {
   owner: string;
   /** What kind of thing is awaited (`job`, `watch`, `subagent`, `question`). */
   kind: string;
-  /** Short text for the widget and dashboard (`CI`, `answer`). */
+  /** Short text for the widget and Paseo (`CI`, `answer`). */
   label: string;
   /** Whatever the owner needs to adopt the item again. Persisted as is. */
   data?: Json;
 }
 
-/** An open item as the widget and dashboard see it. */
+/** An open item as the widget and Paseo see it. */
 export interface WorkItemView extends WorkItemSpec {
   readonly id: string;
   /** Epoch milliseconds. */

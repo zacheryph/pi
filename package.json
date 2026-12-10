@@ -9,7 +9,6 @@
     "extensions/pi-system-insights",
     "extensions/pi-todo",
     "extensions/pi-tldr",
-    "extensions/pi-dashboard",
     "packages/pi-session-tree",
     "packages/pi-session-state",
     "packages/pi-foundations",
@@ -21,14 +20,12 @@
     "extensions/pi-git",
     "test",
     "packages/pi-surface",
-    "extensions/pi-bb",
     "extensions/pi-attention"
   ],
   "scripts": {
     "setup": "node scripts/bundle.mjs setup",
     "deps": "node scripts/bundle.mjs deps",
     "setup:pi": "node scripts/bundle.mjs setup:pi",
-    "setup:bb": "node scripts/bundle.mjs setup:bb",
     "setup:hooks": "git config core.hooksPath .githooks",
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "precommit": "node scripts/precommit.mjs",
@@ -37,7 +34,7 @@
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "oxlint --fix .",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.hub.json && node scripts/check-job-e2e.mjs",
+    "typecheck": "tsc --noEmit && node scripts/check-job-e2e.mjs",
     "test": "node --test scripts/*.test.mjs && node scripts/test-workspaces.mjs",
     "stats": "node scripts/stats.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
@@ -63,9 +60,7 @@
       "./extensions/pi-todo/src/index.ts",
       "./extensions/pi-tldr/src/index.ts",
       "./extensions/pi-git/src/index.ts",
-      "./extensions/pi-dashboard/src/index.ts",
       "./extensions/pi-ask/src/index.ts",
-      "./extensions/pi-bb/src/index.ts",
       "./extensions/pi-attention/src/index.ts"
     ],
     "skills": [

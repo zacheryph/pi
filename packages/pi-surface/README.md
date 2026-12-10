@@ -36,14 +36,13 @@ await dispatchAction(pi.events, "todo.inspect", { id: "backoff" });
 flowchart LR
   ext["Extensions<br/>viewRegistry · actionRegistry"] -- "views (JSON)<br/>widget · explorer · detail · session · summary · form · attention" --> bus(("Session bus<br/>pi.events"))
   ext -- "the same models, directly" --> tui["pi-ui<br/>terminal"]
-  bus -- "collectDelivery<br/>(one snapshot per update)" --> dash["pi-dashboard hub"]
-  bus -- collectDelivery --> bb["pi-bb → bb plugin"]
-  tui & dash & bb -- "dispatchAction(id, args)" --> bus
+  bus -- "views, one at a time" --> paseo["paseo-pi → Paseo"]
+  tui & paseo -- "dispatchAction(id, args)" --> bus
 ```
 
 Every model is plain JSON with no functions; behaviour is an `ActionRef`
 (`{ action, args? }`) the renderer dispatches. That is what lets the
-dashboard's hub and the bb plugin, which run outside Pi, draw the same views.
+Paseo plugin, which runs outside Pi, draw the same views.
 
 ## The rule
 
@@ -77,20 +76,20 @@ the moment it would have called a callback.
 | `ActionRef`, `JsonValue`, `JsonObject`                             | Behaviour by reference, and the JSON the model is made of                                           |
 
 An explorer's tabs are its filters. A tab marked `secondary` matters less
-(finished or merely referenced items): bb tucks secondary tabs into a **More**
-menu after the others, and a renderer that ignores the flag shows them as
+(finished or merely referenced items): a renderer may tuck secondary tabs into a **More**
+menu after the others, and one that ignores the flag shows them as
 ordinary tabs.
 
 A span can say which state its glyph stands for: `icon` (`done`, `active`,
-`blocked`…) lets a renderer with icons (bb) draw its own in the glyph's place.
+`blocked`…) lets a renderer with icons draw its own in the glyph's place.
 The terminal draws the text as it always has, so an icon span with empty text
 shows only where icons are drawn. `since` marks a span's text as an elapsed
 clock that started at that time (epoch milliseconds), so a renderer that does
-not redraw on a timer, such as bb drawing a snapshot, can keep it running.
+not redraw on a timer, such as one drawing a saved snapshot, can keep it running.
 
 A widget row's `lead` is a short column before its text, such as a clock. The
-terminal draws it two spaces before `left`; bb draws it after the row's state
-icon (the icon span in its right column), which starts every row.
+terminal draws it two spaces before `left`; a graphical renderer may draw it after the
+row's state icon, which starts every row.
 
 Every model type is a type alias, so a model is assignable to `JsonValue`.
 `isJsonValue`, `isJsonObject`, `isDetailContent`, `isBlock`, `isLine`, `isSpan`
@@ -106,27 +105,26 @@ too, refuse `NaN` and `Infinity`, and return false for a kind they do not know.
 ### Process-bound state
 
 Some state exists only while the Pi process that produced it runs: a running
-tool or agent, a ticking clock, a count of running things. A view shown after
-the process has gone, such as a saved snapshot in bb, settles that state, and
-it does so from explicit `live` marks alone, never by guessing from an icon,
-tone or text:
+tool or agent, a ticking clock, a count of running things. Producers mark it
+with explicit `live` fields, never leaving a consumer to guess from an icon,
+tone or text, so a consumer that shows a view after the process has gone (or
+that keeps what it shows) can tell what has stopped being true:
 
-| Marked                   | Settled                                                                                  |
-| ------------------------ | ---------------------------------------------------------------------------------------- |
-| `Span.live`              | Loses `since` (the clock stops at its text); an `icon` becomes `stopped`                 |
-| `Badge.live`             | Replaced by the badge given there, or removed when it is `true`                          |
-| `WidgetRow.live`         | Fields given there replace the row's own; its spans settle by their own marks            |
-| `WidgetModel.live`       | `active` and `meta` given there replace the heading's own; `true` changes neither        |
-| `SummaryCount.live`      | Its `value` reads 0                                                                      |
-| `SummaryItem.live`       | The summary has no active item                                                           |
-| `SessionActivity.live`   | The flag is dropped; the call keeps no duration                                          |
-| `SessionStatus` (always) | A status other than idle becomes `{ kind: "idle" }` from the time it settled; idle stays |
-| `FormModel` (always)     | Removed: nobody can answer it                                                            |
-| `AttentionItem.live`     | The item is removed, and the model's `total` no longer counts it                         |
+| Marked                   | Meaning once the process is gone                                                  |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| `Span.live`              | Its `since` clock stops at its text; an `icon` reads `stopped`                    |
+| `Badge.live`             | Replaced by the badge given there, or removed when it is `true`                   |
+| `WidgetRow.live`         | Fields given there replace the row's own; its spans follow their own marks        |
+| `WidgetModel.live`       | `active` and `meta` given there replace the heading's own; `true` changes neither |
+| `SummaryCount.live`      | Its `value` reads 0                                                               |
+| `SummaryItem.live`       | The summary has no active item                                                    |
+| `SessionActivity.live`   | The flag is dropped; the call keeps no duration                                   |
+| `SessionStatus` (always) | A status other than idle reads idle                                               |
+| `FormModel` (always)     | Nobody can answer it any more                                                     |
+| `AttentionItem.live`     | The item is no longer owed                                                        |
 
-Settling drops each mark it applies, so a settled view has no `live` field
-left and settling again changes nothing. `settleSnapshot` applies these rules;
-see [Saved snapshots](#saved-snapshots).
+pi-surface only carries the marks; each consumer decides what to do with them.
+Paseo's plugin, for instance, drops attention items marked `live`.
 
 State kept in the session file is never `live`: a task's `in_progress`
 status, explorer marks, finished-agent history, Git and stash records survive
@@ -185,8 +183,8 @@ definition made in the factory and never removed would answer twice.
 ## Views
 
 A view is a named model an extension offers to every consumer of its session,
-such as the dashboard's page or the bb plugin, both reached through an adapter
-extension (pi-dashboard, pi-bb) that collects the session's views. Views live on the
+such as Paseo's client, reached through the Paseo plugin
+that collects the session's views. Views live on the
 same bus as actions, answered on the `surface:views` channel, and are
 defined and disposed the same way. Each copy of this library answers for all
 the views it defines on a bus with one listener, so a session's many views stay
@@ -248,7 +246,7 @@ therefore treats an announced id it cannot find as a removal, not as noise.
 A registry's `dispose` removes everything it defined without announcing. It
 runs at `session_shutdown` and before `session_start` defines again: at
 shutdown an announcement would make an adapter send a snapshot with every view
-gone, which a receiver that saves its last snapshot (bb) would keep, and on
+gone, which a receiver that saves its last snapshot would keep, and on
 `session_start` the new definitions announce themselves. A registry's
 `changed` does nothing for an id it does not currently define, so a late call
 after `dispose` never reaches a bus Pi has retired.
@@ -271,8 +269,8 @@ are dropped.
 
 ## Session, summary and form models
 
-These describe a session for consumers outside the terminal, such as the
-dashboard and bb. Display text and machine-readable values are separate fields:
+These describe a session for consumers outside the terminal, such as
+Paseo. Display text and machine-readable values are separate fields:
 a consumer never parses a number out of a label or a widget's `meta`.
 
 **`session`** (`SessionModel`) holds what Pi itself knows about the session:
@@ -282,7 +280,7 @@ the whole session file (abandoned branches and compacted history included),
 the process's `startedAt` and `piVersion`. pi-system-insights provides it as
 `SESSION_VIEW_ID` (`system.session`). It carries no main-agent profile, which
 pi-subagent's summary owns, and no connection identity, which belongs to the
-delivery snapshot. Status precedence is waiting, compacting, tool, working, idle.
+adapter that carries the view. Status precedence is waiting, compacting, tool, working, idle.
 
 **`summary`** (`SummaryModel`) is what an extension reports about its own state:
 `counts` (each with a stable `key`, a display `label`, a finite `value` of zero
@@ -296,13 +294,13 @@ loaded extension with nothing yet; an absent view means it is not loaded.
 A count's `label` is the text that follows its formatted value. The producer
 chooses it for the value when it builds the summary, so a noun agrees in number
 ("1 worktree", "2 worktrees", "1 entry"); a state reads the same for any value
-("3 running", "1 open"). A `live` count settles to 0 with the same label, so its
+("3 running", "1 open"). A `live` count reads 0 once its process has gone, with the same label, so its
 label must read right at 0 too. `unit: "bytes"` (the only unit) marks a size:
 consumers format its value as one, and its label follows a size ("887 B in the
 store", "1.0 GiB store cap"). `isSummaryModel` refuses any other unit.
 
 `src/format.ts` holds the display text every renderer uses, so a count reads the
-same in the dashboard, bb and anywhere else:
+same in Paseo and anywhere else:
 
 | Function                    | Returns                                                       |
 | --------------------------- | ------------------------------------------------------------- |
@@ -311,7 +309,7 @@ same in the dashboard, bb and anywhere else:
 | `formatCount(value)`        | A short number: `7`, `2.5`, `12k`, `1.2M`                     |
 
 Each is self-contained (no module state, and it calls only the others by name),
-so a page that cannot import modules, such as the dashboard's inline script,
+so a page that cannot import modules
 embeds their source with `Function.prototype.toString`.
 
 **`form`** (`FormModel`) holds the session's open questionnaires, oldest first.
@@ -423,11 +421,11 @@ it again before drawing a link, since a saved snapshot may come from anywhere.
 ### Attention rows
 
 `attentionRows(snapshot)` turns one session's views into the rows every
-consumer shows, so bb's Attention page, its context card and the dashboard
+consumer shows, so Paseo's Attention screen and `/attention`
 agree on what needs the user and in what order:
 
 ```ts
-const { rows, blocking, owed, more, failed } = attentionRows(readDeliverySnapshot(data)!);
+const { rows, blocking, owed, more, failed } = attentionRows({ views: collectViews(pi.events) });
 // rows: [{ key: "ask.questions/call-1", kind: "blocking", category: "question", … },
 //        { key: "git.attention/pr:github.com/acme/web#42", kind: "owed", … }]
 ```
@@ -443,39 +441,11 @@ first within each. A row's `key` is `<viewId>/<itemId>`, unique within the
 session; across sessions, prefix the session's id. `blocking` counts the
 blocking rows; `owed` is the producers' total and `more` the owed items they
 count beyond their lists. `failed` names the form and attention views whose
-model failed, since what they hold is unknown. A settled snapshot has no forms
-and no waiting status, so it yields only owed rows, without their actions.
-An owed row carries its item's `detail` and `loadDetail` as the item gives
+model failed, since what they hold is unknown.An owed row carries its item's `detail` and `loadDetail` as the item gives
 them.
 
 The function is self-contained, like the count formatters: a page that cannot
 import modules embeds its source with `Function.prototype.toString`.
-
-## Delivery snapshots and action requests
-
-A `DeliverySnapshot` is what an adapter sends a receiver for one session: its
-routing `id` (connection identity, such as one stable for the Pi process), an
-optional `host` (`pid`, and the `terminal` dashboard Focus uses), and every
-collected view as a `ViewEntry`: `id`, `kind`, `title`, and either its `model`
-or a bounded `error` (at most `MAX_VIEW_ERROR` characters). A view with nothing
-to show is left out. Each snapshot replaces the previous one; core session
-information is the `session` view, not an envelope field, and a receiver
-tolerates its absence.
-
-`isDeliverySnapshot` is strict: every entry must be a valid entry of a known
-kind, ids unique. `readDeliverySnapshot` is what a receiver uses on data from a
-possibly newer producer: it returns `undefined` only for a malformed envelope,
-leaves out entries of unknown kinds or without an id or title, turns a known
-kind's malformed model into an error entry, and keeps the first entry for an id.
-
-`ActionRequest` (`{ action, args? }`) and `ActionResult` (`{ ok: true, value? }`
-or `{ ok: false, error }`) are the generic shapes for running an action from a
-receiver, checked by `isActionRequest` and `isActionResult`.
-
-Both transports send these: pi-dashboard's reporter to its hub (protocol 7) and
-pi-bb to the bb plugin (protocol 3). Each builds its snapshots with the functions
-below and runs every incoming `ActionRequest` through `dispatchAction` on the
-session's bus; the dashboard's Focus is its own host request, not an action.
 
 ## Collecting views
 
@@ -489,64 +459,14 @@ a model over `MAX_VIEW_BYTES` (256 KiB) of UTF-8 JSON. A view of a kind this
 copy does not know is left out, since its model cannot be checked. It works
 with or without `system.session`, and throws only when the bus itself does.
 
-`collectDelivery(bus, { id, host?, budget })` builds one complete
-`DeliverySnapshot` that fits the adapter's message:
+A `ViewEntry` is one collected view: `id`, `kind`, `title`, and either its
+`model` or a bounded `error`. A view with nothing to show is left out.
 
-```ts
-const result = collectDelivery(pi.events, {
-  id: String(process.pid),
-  budget: { maxBytes: BB_MESSAGE_BYTES, framingBytes: 256 },
-});
-if (result.ok) socket.send(`{"type":"update","snapshot":${result.json}}`);
-else report(result.error); // never skip an update silently
-```
+| Constant         | Bytes   | Ceiling          |
+| ---------------- | ------- | ---------------- |
+| `MAX_VIEW_BYTES` | 256 KiB | One view's model |
 
-`budget.maxBytes` is the transport's ceiling for one message and
-`framingBytes` what the adapter adds around the snapshot (its envelope, other
-fields, a line terminator); the snapshot gets the difference. Sizes are UTF-8
-bytes of the JSON as sent, never `String.length`. The result's `json` is
-exactly the measured text and `bytes` its size.
-
-When the snapshot is over budget, models are replaced by error entries
-("Left out to fit one message: …"), the largest first, ties by id, until it
-fits; `evicted` names them. The same views always give the same result. A
-model is either sent whole or replaced, a form included: nothing is cut short.
-When even the snapshot with every model replaced does not fit, or the bus
-cannot be read, the result is `{ ok: false, error, bytes }` and nothing is to
-be sent; the adapter reports `error`. Options that leave no room, an invalid
-id and a malformed host throw.
-
-| Constant               | Bytes   | Ceiling                                                                       |
-| ---------------------- | ------- | ----------------------------------------------------------------------------- |
-| `MAX_VIEW_BYTES`       | 256 KiB | One view's model                                                              |
-| `BB_MESSAGE_BYTES`     | 2 MiB   | One message to the bb plugin (`MAX_MESSAGE_BYTES` in `bb-plugin/protocol.ts`) |
-| `DASHBOARD_LINE_BYTES` | 1 MiB   | One reporter line to the dashboard hub (`MAX_LINE_BYTES` in its protocol)     |
-
-On the receiving side, `decodeJson(data, maxBytes)` checks one complete message
-or line (a string, measured as UTF-8, or bytes) against the ceiling before
-parsing it, and `decodeDeliverySnapshot(data, maxBytes)` also reads it with
-`readDeliverySnapshot`. Both return `{ ok: true, value }` or
-`{ ok: false, error }` and never throw. `utf8Bytes(text)` measures a string.
-
-## Batching announcements
-
-An adapter coalesces bursts of announcements with `batchViews`:
-
-```ts
-const batcher = batchViews(pi.events, { delayMs: 50, flush: () => send(collectDelivery(...)) });
-// on disconnect or session_shutdown:
-batcher.dispose();
-```
-
-Create it once the connection is ready. It subscribes, then flushes at once,
-before it returns, so the first delivery is a complete read and nothing
-announced after setup is missed. Each later announcement starts the delay
-unless a flush is pending, so a burst gives one flush within `delayMs` of its
-start. `schedule()` joins the adapter's own triggers to the batch and
-`flushNow()` replaces a pending flush. A disposed batcher never flushes, even
-when a timer fires late. `timers` replaces `setTimeout` and `clearTimeout` in
-tests, and `onError` receives what `flush` throws, which is otherwise dropped
-so a timer cannot crash Pi.
+`utf8Bytes(text)` measures a string in UTF-8 bytes, never `String.length`.
 
 ## Form consumers
 
@@ -555,7 +475,7 @@ actions and views; nothing is process-global and no form state is kept.
 
 ```ts
 // Consumer, once its connection is up and its form handler is ready:
-const revoke = advertiseFormConsumer(pi.events, { name: "bb" });
+const revoke = advertiseFormConsumer(pi.events, { name: "paseo" });
 // on disconnect or disposal:
 revoke();
 
@@ -574,29 +494,4 @@ pi-ask then uses those dialogs for one single-select or text question in RPC mod
 while questionnaires and multi-select questions still use forms. Other consumers
 and the terminal keep their existing routes.
 
-Saved snapshots and fixtures never advertise: nobody can answer them.
-
-## Saved snapshots
-
-`settleSnapshot(snapshot, settledAt)` returns a snapshot as it should be shown
-once its Pi process has gone, such as a thread bb restores from its saved
-record; `settleViews(views, settledAt)` does the same for the views alone.
-`settledAt` is when the session stopped being live (epoch milliseconds), such
-as when its last snapshot was saved. The result is a new copy: the input is
-never changed and shares nothing with it, so restoring cannot reach a live
-producer's objects.
-
-- Form views are removed, error entries of the form kind too.
-- Attention items marked `live` are removed, and `total` no longer counts
-  them; the others keep their links.
-- Every `live` mark settles as the [process-bound table](#process-bound-state)
-  says, and is dropped. Unmarked state, such as a persisted task's `active`
-  icon, finished-agent history, Git and stash records, is kept as it is.
-- Actions are disabled by removing their references: an explorer's `onOpen`
-  and `loadDetail`, and its marker's `onClear` with its `clearAction` hint.
-  The marker's label and marks stay; an item with included `detail` still
-  opens into it. An attention item loses its `open`, `dismiss`, `reply` and
-  `loadDetail`, and keeps its included `detail`.
-- The snapshot's `host` is removed: its pid and terminal belong to the process
-  that has gone.
-- An entry of a kind this copy does not know is removed.
+Fixtures never advertise: nobody can answer them.

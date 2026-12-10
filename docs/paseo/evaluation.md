@@ -124,7 +124,7 @@ The ordered steps are in the [roadmap](../roadmaps/2026-12-02-paseo-pi.md): tool
 - adapters for third-party Pi extensions;
 - voice.
 
-**Effect on bb work:** bb is expected to go away. bb-plugin, pi-bb and bb-personal-pi stay as they are and keep working until the Paseo plugin reaches parity, then the roadmap's last step retires them. The host-neutral half of [#298](https://github.com/zacheryph/pi/issues/298) (per-view events over a channel the provider owns, and actions applied on open) happens in the Paseo provider's internal Pi extension instead of pi-bb.
+**Effect on bb work:** bb has gone away. bb-plugin, pi-bb, bb-ideas and bb-personal-pi were removed from this repository once the Paseo plugins reached parity. The host-neutral half of [#298](https://github.com/zacheryph/pi/issues/298) (per-view events over a channel the provider owns, and actions applied on open) happens in the Paseo provider's internal Pi extension instead of pi-bb.
 
 ## Spike results
 

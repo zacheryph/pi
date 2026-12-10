@@ -437,7 +437,7 @@ describe("summaries under a host that shows the transcript as text", () => {
     const item = work.host()!.open({ owner: "test", kind: "job", label: "a" });
     item.complete({ customType: "test:done", content: "<done/>", summary: "**A** finished" });
     // The message, for the model, is hidden; its summary follows it, displayed, and starts the
-    // run, so bb shows it inside the run.
+    // run, so an RPC host shows it inside the run.
     expect(h.pi.sendMessage.mock.calls).toEqual([
       [{ customType: "test:done", content: "<done/>", display: false }, { triggerTurn: false }],
       [

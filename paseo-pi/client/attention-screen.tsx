@@ -1,7 +1,7 @@
 /**
  * The Attention screen: what every Personal Pi agent needs from you, live or saved, as a list
- * beside a reading pane, the way bb's Attention page reads (a two-line preview per row; the
- * selected row in full with its actions, and the reply box under it). On a phone the list comes
+ * beside a reading pane (a two-line preview per row; the selected row in full
+ * with its actions, and the reply box under it). On a phone the list comes
  * first and the pane takes its place, with Back. `attention-model.ts` decides what each row is
  * and offers; this file only draws it, with Paseo's theme.
  *

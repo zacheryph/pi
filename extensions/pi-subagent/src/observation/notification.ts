@@ -229,7 +229,7 @@ function buildPointerLines(record: Subagent): string {
   );
 }
 
-// ---- What a person reads where the transcript is shown as text (bb) ----
+// ---- What a person reads where the transcript is shown as text (an RPC host) ----
 
 /** How a headline says a run that did not complete ended. */
 const ENDED_AS: Partial<Record<DisplayStatus, string>> = {
@@ -250,7 +250,7 @@ export function completionSummary(details: NotificationDetails): string {
   const outcome = ENDED_AS[details.status] ?? statusText;
   const headline = [
     `${iconGlyph} ${subagentName(details.description)} ${outcome}`,
-    // The turn count (`↻1`) is the terminal's shorthand; a headline in bb reads without it.
+    // The turn count (`↻1`) is the terminal's shorthand; a headline reads without it.
     ...buildStatsParts({ ...details, turnBudget: undefined }),
   ].join(" · ");
   const body = details.error ? `Error: ${details.error}` : details.resultPreview;

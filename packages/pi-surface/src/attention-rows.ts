@@ -1,14 +1,13 @@
-// One list of what needs the user in a session, shared by every consumer so bb's
-// Attention page, its context card and the dashboard show the same rows in the
+// One list of what needs the user in a session, shared by every consumer so Paseo's
+// Attention screen and the terminal show the same rows in the
 // same order.
 //
 // `attentionRows` is self-contained: it uses no module-level value and no
-// import at run time, so a renderer that cannot import modules (the dashboard
-// page's inline script) can embed its source with `Function.prototype.toString`
+// import at run time, so a renderer that cannot import modules can embed its source with `Function.prototype.toString`
 // and get the same rows.
 
 import type { AttentionLink } from "#src/attention";
-import type { DeliverySnapshot } from "#src/delivery";
+import type { ViewEntry } from "#src/entry";
 import type { ActionRef, DetailContent, Line } from "#src/model";
 
 /**
@@ -61,12 +60,11 @@ export type AttentionList = {
 
 /**
  * Everything in one session's views that needs the user, as rows. Pass views
- * a receiver has already read (`readDeliverySnapshot`) or settled
- * (`settleSnapshot`): a settled snapshot has no forms and no waiting status,
- * so only owed rows remain. Links are checked again and dropped unless they
- * are `https:`.
+ * a receiver has already read and checked; saved views, which have no forms and
+ * no waiting status, yield only owed rows. Links are checked again and dropped
+ * unless they are `https:`.
  */
-export function attentionRows(snapshot: Pick<DeliverySnapshot, "views">): AttentionList {
+export function attentionRows(snapshot: { views: readonly ViewEntry[] }): AttentionList {
   const httpsLink = (link: AttentionLink | undefined) => {
     if (!link || typeof link.url !== "string") return undefined;
     try {

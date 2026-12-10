@@ -644,7 +644,7 @@ export class SubagentManager {
    *
    * The same rule as the sweep (`Subagent.isDone()`): an agent that is running, queued or waiting
    * on open work stays. Disposing a waiting one here would be silent: it reports nothing, so the
-   * spawner's item for it would stay open for good and the widget and dashboard would keep
+   * spawner's item for it would stay open for good and the widget would keep
    * showing it waiting. It ends the way every live agent does: its work completes and it
    * reports, it is stopped (which reports), or the spawning session shuts down (`suspend` then
    * `dispose`; the next start restores it).

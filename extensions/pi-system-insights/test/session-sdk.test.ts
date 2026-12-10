@@ -24,7 +24,7 @@ const spent = (input: number, output: number, cost: number): Usage => ({
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: cost },
 });
 
-/** A real Pi session with only system-insights loaded: no dashboard, no bb. */
+/** A real Pi session with only system-insights loaded: no Paseo. */
 async function fixture() {
   let bus: EventBus | undefined;
   const h = await fauxSession({

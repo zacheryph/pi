@@ -11,8 +11,7 @@ agent that delegated to it instead of you.
 - **You see** a window in place of the editor with the questions as tabs.
   `↑`/`↓` and `enter` pick a choice (or type a number), **Type something…**
   takes free text, `←`/`→` switch questions, `esc` declines.
-- **Elsewhere:** the [dashboard](../pi-dashboard/README.md) and
-  [bb](../pi-bb/README.md) can answer the same questions; the first answer wins.
+- **Elsewhere:** [Personal Pi for Paseo](../../paseo-pi/README.md) can answer the same questions; the first answer wins.
 - **The agent calls** `ask` with 1–4 questions and gets your answers back. In a
   subagent the question goes to the parent, the subagent waits
   (`waiting: answer`), and the parent's `subagent_send` answers it.
@@ -22,8 +21,8 @@ agent that delegated to it instead of you.
 ```mermaid
 flowchart LR
   ask["ask { questions }"] --> route{Which session?}
-  route -- "main, terminal" --> window["Inline window<br/>(dashboard and bb can answer too)"]
-  route -- "main, RPC host" --> dialogs["Form for bb, or the host's dialogs"]
+  route -- "main, terminal" --> window["Inline window<br/>(Paseo can answer too)"]
+  route -- "main, RPC host" --> dialogs["Form for Paseo, or the host's dialogs"]
   route -- subagent --> parent["Question for the parent<br/>answered by subagent_send"]
   route -- "print / json" --> hidden["Tool hidden"]
 ```
@@ -162,7 +161,7 @@ answer rejects the dispatch with
 Where it is published depends on the session:
 
 - **Terminal.** The inline window opens and the same record is published, so a live
-  consumer (pi-dashboard) can answer it as well. When the consumer answers first,
+  consumer (Paseo) can answer it as well. When the consumer answers first,
   the window closes; when you answer in the terminal, the form withdraws it.
 - **RPC with a form consumer.** A consumer advertises with pi-surface's
   `advertiseFormConsumer` once it can render and answer forms. pi-ask then publishes the
@@ -172,7 +171,7 @@ Where it is published depends on the session:
   dialog to show (its context is gone), the questions are withdrawn and the model is told
   so.
 - **RPC without one.** Pi's own dialogs, exactly as before: nothing is published and nothing
-  outside the dialog can answer. pi-bb advertises while its bb plugin is connected, so this
+  outside the dialog can answer. Paseo advertises while connected, so this
   is the route of a plain RPC host.
 
 A form holds at most `MAX_FORM_QUESTIONNAIRES` (8) questionnaires within pi-surface's text

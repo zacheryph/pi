@@ -83,8 +83,8 @@ export type SessionUsage = {
  * Core information about one Pi session, observed by pi-system-insights.
  *
  * It holds only what Pi itself knows. A main-agent profile belongs to
- * pi-subagent's summary view; connection identity (a dashboard id, a bb thread)
- * belongs to the delivery snapshot that carries this view.
+ * pi-subagent's summary view; connection identity (a Paseo agent)
+ * belongs to the adapter that carries this view.
  */
 export type SessionModel = {
   /** Pi's id for the session file; changes on /new, /resume and /fork. */

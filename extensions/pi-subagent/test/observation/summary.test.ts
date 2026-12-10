@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isViewModel, settleViews, type SummaryModel } from "#surface";
+import { isViewModel, type SummaryModel } from "#surface";
 import type { SubagentSnapshot } from "#src/observation/snapshot";
 import { subagentSummaryModel, summaryProfile } from "#src/observation/summary";
 import type { RosterState } from "#src/roster";
@@ -73,7 +73,7 @@ describe("subagentSummaryModel", () => {
     ).toEqual({ id: "a0", label: "<general-purpose>: Agent a0", live: true });
   });
 
-  it("marks only running, queued and waiting as live: settled, they read 0 and history stays", () => {
+  it("marks only running, queued and waiting as live; history carries no mark", () => {
     const model = subagentSummaryModel(snapshot("running", "queued", "waiting", "completed"), {
       name: "orchestrate",
       displayName: "Orchestrator",
@@ -84,32 +84,13 @@ describe("subagentSummaryModel", () => {
       "queued",
       "waiting",
     ]);
-    const [settled] = settleViews(
-      [{ id: "subagent.summary", kind: "summary", title: "Subagents", model }],
-      NOW,
-    );
-    const after = settled!.model as SummaryModel;
-    expect(isViewModel("summary", after)).toBe(true);
-    expect(counts(after)).toEqual({
-      running: 0,
-      queued: 0,
-      waiting: 0,
-      completed: 1,
-      failed: 0,
-      stopped: 0,
-      total: 4,
-    });
-    expect(JSON.stringify(after)).not.toContain('"live"');
-    // The running agent was active; settled, nothing is.
+    // The running agent was active.
     expect(model.active).toMatchObject({ id: "a0", live: true });
-    expect(after.active).toBeUndefined();
-    // `total` stays: less the live counts, it is the finished agents, those that stopped with
-    // the process included, as the settled widget and explorer read them "stopped".
+    // `total` counts the live agents too, so less them it is the finished ones.
     const finished = (c: Record<string, number>) => c.total! - c.running! - c.queued! - c.waiting!;
     expect(finished(counts(model))).toBe(1);
-    expect(finished(counts(after))).toBe(4);
     // The profile is the session's, saved with it: it survives.
-    expect(after.profile).toEqual({
+    expect(model.profile).toEqual({
       name: "orchestrate",
       label: "Orchestrator",
       description: "Plans and delegates",

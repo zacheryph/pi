@@ -22,7 +22,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../..");
 const scenarios = resolve(here, "../scenarios/docs");
 const PROMPT = "Add retries to the queue worker";
-const DASHBOARD = "http://127.0.0.1:7317/";
 
 /**
  * One entry per image: the scenario, then the driver's actions and options in
@@ -74,21 +73,7 @@ const SHOTS = {
     ["--prompt", PROMPT, "--wait-for", "3 running agents"],
     ["--keys", "C-M-s", "--sleep", "1500"],
   ],
-  dashboard: [
-    "dashboard.ts",
-    ["--prompt", PROMPT, "--wait-for", "Type something"],
-    ["--url", DASHBOARD, "--url-wait", "article.card", "--viewport", "760x500"],
-    ["--settle", "1500"],
-  ],
-  "dashboard-detail": [
-    "dashboard.ts",
-    ["--prompt", PROMPT, "--wait-for", "Type something"],
-    ["--url", DASHBOARD, "--url-wait", "article.card", "--url-click", "article.card"],
-    ["--viewport", "1280x1000", "--settle", "1500"],
-  ],
 };
-// Both open the dashboard's fixed port, so they cannot run at the same time.
-const EXCLUSIVE = new Set(["dashboard", "dashboard-detail"]);
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -200,13 +185,11 @@ function shoot(name) {
 
 let failed = 0;
 try {
-  const parallel = names.filter((name) => !EXCLUSIVE.has(name));
-  const queue = [...parallel];
+  const queue = [...names];
   const workers = Array.from({ length: Math.max(1, Number(values.jobs)) }, async () => {
     for (let name = queue.shift(); name; name = queue.shift()) if (!(await shoot(name))) failed++;
   });
   await Promise.all(workers);
-  for (const name of names.filter((n) => EXCLUSIVE.has(n))) if (!(await shoot(name))) failed++;
 } finally {
   rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

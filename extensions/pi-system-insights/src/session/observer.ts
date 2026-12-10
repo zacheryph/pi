@@ -18,7 +18,7 @@ export interface SessionObserverOptions {
 /**
  * Observe this session's core state and publish it as the `system.session`
  * view on the session's own bus, in every UI mode and whether or not any
- * adapter (dashboard, bb) is loaded. A subagent child runs its own copy of the
+ * adapter (Paseo) is loaded. A subagent child runs its own copy of the
  * extension on its own bus, so it gets its own observer: nothing is
  * process-global.
  *

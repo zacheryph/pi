@@ -1,23 +1,14 @@
-import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { fakeEventBus } from "#test-helpers";
 import {
-  BB_MESSAGE_BYTES,
-  collectDelivery,
   collectViews,
-  DASHBOARD_LINE_BYTES,
-  decodeDeliverySnapshot,
-  decodeJson,
   defineView,
-  isDeliverySnapshot,
   MAX_VIEW_BYTES,
   MAX_VIEW_ERROR,
   utf8Bytes,
   VIEWS_CHANNEL,
   VIEWS_VERSION,
   type ActionBus,
-  type DeliveryResult,
-  type FormModel,
   type SessionModel,
   type WidgetModel,
 } from "#src/index";
@@ -32,23 +23,6 @@ const session: SessionModel = {
   status: { kind: "idle", since: 1 },
   startedAt: 1,
 };
-const form: FormModel = {
-  questionnaires: [
-    {
-      id: "call-1",
-      questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }],
-      submit: { action: "ask.submit", args: { id: "call-1" } },
-      cancel: { action: "ask.cancel", args: { id: "call-1" } },
-    },
-  ],
-};
-const budget = { maxBytes: BB_MESSAGE_BYTES, framingBytes: 64 };
-
-function ok(result: DeliveryResult) {
-  if (!result.ok) throw new Error(`expected a snapshot: ${result.error}`);
-  return result;
-}
-
 describe("collectViews", () => {
   it("collects every registered view, sorted, leaving out views with nothing to show", () => {
     const bus = fakeEventBus();
@@ -125,16 +99,13 @@ describe("collectViews", () => {
       "demo.wrong": 'View "demo.wrong" returned a malformed summary model.',
     });
     expect(views.find((view) => view.id === "demo.fine")!.model).toEqual(widget(1));
-    expect(isDeliverySnapshot({ id: "1", views })).toBe(true);
   });
 
   it("works without a system view, and with no views at all", () => {
     const bus = fakeEventBus();
     expect(collectViews(bus)).toEqual([]);
     defineView(bus, { id: "todo.widget", kind: "widget", title: "T", model: () => widget(1) });
-    const result = ok(collectDelivery(bus, { id: "4242", budget }));
-    expect(result.snapshot.views.map((view) => view.id)).toEqual(["todo.widget"]);
-    expect(isDeliverySnapshot(result.snapshot)).toBe(true);
+    expect(collectViews(bus).map((view) => view.id)).toEqual(["todo.widget"]);
   });
 
   it("refuses a model over the per-view limit, measured in UTF-8 bytes", () => {
@@ -180,174 +151,12 @@ describe("collectViews", () => {
       on: () => () => {},
     };
     expect(() => collectViews(retired)).toThrow("ctx is stale");
-    expect(collectDelivery(retired, { id: "1", budget })).toEqual({
-      ok: false,
-      error: "Could not read views: ctx is stale",
-      bytes: 0,
-    });
   });
 });
 
-describe("collectDelivery", () => {
-  it("builds a strict snapshot whose JSON and byte count are exactly what is sent", () => {
-    const bus = createEventBus();
-    defineView(bus, { id: "system.session", kind: "session", title: "S", model: () => session });
-    defineView(bus, { id: "ask.questions", kind: "form", title: "Q", model: () => form });
-    defineView(bus, {
-      id: "todo.widget",
-      kind: "widget",
-      title: "Tâches ✓",
-      model: () => widget(2, "naïve 😀"),
-    });
-    const host = { pid: 42, terminal: { kind: "tmux", label: "%1" } };
-    const result = ok(collectDelivery(bus, { id: "4242", host, budget }));
-    expect(isDeliverySnapshot(result.snapshot)).toBe(true);
-    expect(result.json).toBe(JSON.stringify(result.snapshot));
-    expect(result.bytes).toBe(new TextEncoder().encode(result.json).byteLength);
-    expect(result.evicted).toEqual([]);
-    expect(result.snapshot.host).toEqual(host);
-    expect(decodeDeliverySnapshot(result.json, budget.maxBytes)).toEqual({
-      ok: true,
-      value: result.snapshot,
-    });
-  });
-
-  it("replaces the largest models with error entries until the envelope fits", () => {
-    const bus = fakeEventBus();
-    defineView(bus, { id: "demo.a", kind: "widget", title: "A", model: () => widget(400) });
-    defineView(bus, { id: "demo.b", kind: "widget", title: "B", model: () => widget(300) });
-    defineView(bus, { id: "demo.c", kind: "widget", title: "C", model: () => widget(10) });
-    defineView(bus, { id: "ask.questions", kind: "form", title: "Q", model: () => form });
-    const full = ok(collectDelivery(bus, { id: "1", budget }));
-    // Room for everything but the largest model.
-    const maxBytes = full.bytes - 1 + 100;
-    const fitted = ok(collectDelivery(bus, { id: "1", budget: { maxBytes, framingBytes: 100 } }));
-    expect(fitted.evicted).toEqual(["demo.a"]);
-    expect(fitted.bytes).toBeLessThanOrEqual(maxBytes - 100);
-    expect(fitted.snapshot.views.find((view) => view.id === "demo.a")!.error).toMatch(
-      /^Left out to fit one message: \d+ KB; the update was \d+ KB, over \d+ KB\.$/,
-    );
-    // The form is untouched while it fits: a model is either whole or replaced, never cut.
-    expect(fitted.snapshot.views.find((view) => view.id === "ask.questions")!.model).toEqual(form);
-    expect(isDeliverySnapshot(fitted.snapshot)).toBe(true);
-    expect(JSON.parse(fitted.json)).toEqual(fitted.snapshot);
-
-    // A tighter budget evicts in size order, the same way every time.
-    const tight = { maxBytes: 1200, framingBytes: 0 };
-    const first = ok(collectDelivery(bus, { id: "1", budget: tight }));
-    expect(first.evicted).toEqual(["demo.a", "demo.b"]);
-    expect(first.snapshot.views.map((view) => view.model !== undefined)).toEqual([
-      true, // ask.questions
-      false,
-      false,
-      true, // demo.c
-    ]);
-    expect(collectDelivery(bus, { id: "1", budget: tight })).toEqual(first);
-  });
-
-  it("rejects the envelope when even its error entries cannot fit", () => {
-    const bus = fakeEventBus();
-    defineView(bus, { id: "demo.a", kind: "widget", title: "A", model: () => widget(50) });
-    defineView(bus, { id: "demo.b", kind: "widget", title: "B", model: () => widget(50) });
-    const result = collectDelivery(bus, { id: "1", budget: { maxBytes: 300, framingBytes: 100 } });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toMatch(
-      /^Snapshot does not fit one message: at least 1 KB with every model left out, over 1 KB\.$/,
-    );
-    expect(result.bytes).toBeGreaterThan(200);
-  });
-
-  it("counts multibyte text in the envelope budget", () => {
-    const bus = fakeEventBus();
-    defineView(bus, {
-      id: "demo.a",
-      kind: "widget",
-      title: "A",
-      model: () => widget(1, "😀".repeat(200)),
-    });
-    const whole = ok(collectDelivery(bus, { id: "1", budget }));
-    // Each emoji is 2 UTF-16 units and 4 bytes. A budget of the JSON's length in
-    // units would fit it only if bytes were miscounted as units.
-    const units = whole.json.length;
-    expect(whole.bytes).toBe(units + 400);
-    const result = ok(
-      collectDelivery(bus, { id: "1", budget: { maxBytes: units, framingBytes: 0 } }),
-    );
-    expect(result.evicted).toEqual(["demo.a"]);
-  });
-
-  it("refuses bad options", () => {
-    const bus = fakeEventBus();
-    expect(() => collectDelivery(bus, { id: "", budget })).toThrow("Delivery id");
-    expect(() => collectDelivery(bus, { id: "x".repeat(129), budget })).toThrow("Delivery id");
-    expect(() => collectDelivery(bus, { id: "1", host: { pid: -1 }, budget })).toThrow("HostInfo");
-    expect(() =>
-      collectDelivery(bus, { id: "1", budget: { maxBytes: 10, framingBytes: 10 } }),
-    ).toThrow("no room");
-    expect(() =>
-      collectDelivery(bus, { id: "1", budget: { maxBytes: 1.5, framingBytes: 0 } }),
-    ).toThrow("whole bytes");
-  });
-
-  it("names the transports' current ceilings", () => {
-    expect(BB_MESSAGE_BYTES).toBe(2 * 1024 * 1024);
-    expect(DASHBOARD_LINE_BYTES).toBe(1024 * 1024);
-    expect(MAX_VIEW_BYTES).toBe(256 * 1024);
-  });
-});
-
-describe("receiving side", () => {
+describe("byte counts", () => {
   it("counts UTF-8 bytes as TextEncoder does", () => {
     for (const text of ["", "abc", "é", "€", "😀", "a\u{10ffff}b", "\ud800", "x\udc00y", "\ud83d"])
       expect(utf8Bytes(text), JSON.stringify(text)).toBe(new TextEncoder().encode(text).byteLength);
-  });
-
-  it("refuses a single oversized complete line before parsing it", () => {
-    const line = JSON.stringify({ id: "1", views: [], pad: "x".repeat(2000) });
-    expect(decodeJson(line, 1000)).toEqual({
-      ok: false,
-      error: `Message too large: at least ${line.length} bytes, over 1000.`,
-    });
-    // Multibyte: under the ceiling in UTF-16 units, over it in bytes.
-    const wide = JSON.stringify({ id: "1", views: [], pad: "€".repeat(400) });
-    expect(wide.length).toBeLessThan(1000);
-    expect(decodeJson(wide, 1000)).toEqual({
-      ok: false,
-      error: `Message too large: ${utf8Bytes(wide)} bytes, over 1000.`,
-    });
-    const bytes = new TextEncoder().encode(wide);
-    expect(decodeJson(bytes, 1000)).toEqual({
-      ok: false,
-      error: `Message too large: ${bytes.byteLength} bytes, over 1000.`,
-    });
-    expect(decodeJson(bytes, bytes.byteLength)).toEqual({ ok: true, value: JSON.parse(wide) });
-  });
-
-  it("refuses malformed JSON, invalid UTF-8 and malformed envelopes", () => {
-    expect(decodeJson('{"id":', 100)).toEqual({ ok: false, error: "Message is not JSON." });
-    expect(decodeJson(new Uint8Array([0x7b, 0xff, 0x7d]), 100)).toEqual({
-      ok: false,
-      error: "Message is not UTF-8.",
-    });
-    expect(decodeDeliverySnapshot('{"views":[]}', 100)).toEqual({
-      ok: false,
-      error: "Malformed snapshot.",
-    });
-    // A newer producer's kind is tolerated; a malformed known model becomes an error entry.
-    const raw = JSON.stringify({
-      id: "1",
-      views: [
-        { id: "new.chart", kind: "chart", title: "C", model: {} },
-        { id: "todo.widget", kind: "widget", title: "T", model: { rows: "no" } },
-      ],
-    });
-    expect(decodeDeliverySnapshot(raw, DASHBOARD_LINE_BYTES)).toEqual({
-      ok: true,
-      value: {
-        id: "1",
-        views: [{ id: "todo.widget", kind: "widget", title: "T", error: "Malformed widget view." }],
-      },
-    });
   });
 });

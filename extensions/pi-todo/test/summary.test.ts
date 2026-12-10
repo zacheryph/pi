@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  isViewModel,
-  onViewChanged,
-  readView,
-  settleViews,
-  type SummaryModel,
-  type ViewEntry,
-} from "#surface";
+import { isViewModel, onViewChanged, readView, type SummaryModel } from "#surface";
 import { MAX_RECENT_COMPLETED } from "#src/archive";
 import { todoSettings } from "#src/config";
 import { TODO_SUMMARY_VIEW } from "#src/events";
@@ -196,8 +189,6 @@ describe("todo.summary", () => {
     });
     const model = summary(env);
     expect(JSON.stringify(model)).not.toContain('"live"');
-    const saved: ViewEntry[] = [{ id: TODO_SUMMARY_VIEW, kind: "summary", title: "Tasks", model }];
-    expect(settleViews(saved, Date.now())).toEqual(saved);
   });
 
   it("builds from the given state alone", () => {

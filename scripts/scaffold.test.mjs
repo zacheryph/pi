@@ -88,7 +88,7 @@ for (const [name, args] of scenarios) {
     const updated = JSON.parse(readFileSync(join(fixture, "package.json"), "utf8"));
     assert.deepEqual(updated.workspaces, [workspace]);
     assert.deepEqual(updated.pi.extensions, [`./${workspace}/src/index.ts`]);
-    // This fixture has no dashboard hub or job e2e scripts. Check its generated
+    // This fixture has no job e2e scripts. Check its generated
     // code with the shared root project; the full repository checks those extras.
     run("npm", ["run", "format:check"]);
     run("npm", ["run", "lint"]);

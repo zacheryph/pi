@@ -1,7 +1,7 @@
 /**
  * What a Paseo client does to a Personal Pi session reaches Pi through the provider's channel
  * and the internal extension (`paseo-pi/server/actions.ts`, `paseo-pi/pi/actions.ts`), and
- * changes the session's state as pi-bb's actions do for bb: dismissing a review request
+ * changes the session's state as the terminal's actions do: dismissing a review request
  * (pi-git's `git.attention`) removes the item, replying to a task waiting on the user
  * (pi-todo's `todo.attention`) wakes the agent with the reply, and a pi-ask questionnaire goes
  * to Paseo, as the form consumer `paseo`, and is answered from there, but only while a client
@@ -326,7 +326,7 @@ it("asks pi-ask's questions in Paseo only while a client that answers them watch
   expect(published.size).toBe(1);
 
   // The client leaves while a questionnaire is open: pi-ask takes it off the form and asks
-  // through Pi's dialogs, as it does when bb's consumer goes (pi-bb withdraws it the same way).
+  // through Pi's dialogs, as it does when Paseo's consumer goes.
   const left = pi.prompt("Ask, then leave");
   await vi.waitFor(() => expect(model<FormModel>("ask.questions")?.questionnaires).toHaveLength(1));
   const open = model<FormModel>("ask.questions")!.questionnaires[0]!;

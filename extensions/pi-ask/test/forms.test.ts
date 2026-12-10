@@ -12,7 +12,7 @@ import { delegated, harness, params } from "#test/harness";
 
 afterEach(() => resetSessionTree());
 
-/** An RPC session with a consumer that can answer forms, as dashboard or bb will advertise. */
+/** An RPC session with a consumer that can answer forms, as Paseo advertises. */
 async function rpcWithConsumer() {
   const h = harness({ mode: "rpc" });
   await h.start();
@@ -341,7 +341,7 @@ describe("the ask.questions form", () => {
 
 describe("RPC sessions", () => {
   it("keep Pi's own dialogs, unchanged, while no consumer can answer forms", async () => {
-    // Today's bb: it shows Pi's dialogs and never advertises a form consumer.
+    // An RPC host that shows Pi's dialogs and never advertises a form consumer.
     const h = harness({ mode: "rpc" });
     await h.start();
     const dialogs = pendingSelect(h);

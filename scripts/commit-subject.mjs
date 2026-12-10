@@ -81,7 +81,7 @@ export function subjectHelp() {
     "Commit subjects take the form `type(scope): description`, for example",
     "  feat(pi-git): retire worktrees once their pull requests have merged",
     "  docs: explain the commit subject check in CONTRIBUTING.md",
-    "The scope is optional: the workspace you changed (pi-git, pi-surface, bb-plugin),",
+    "The scope is optional: the workspace you changed (pi-git, pi-surface, paseo-pi),",
     "or several separated by commas. Add ! before the colon for a breaking change. Types:",
     ...Object.entries(COMMIT_TYPES).map(([type, what]) => `  ${type.padEnd(width)}  ${what}`),
   ].join("\n");

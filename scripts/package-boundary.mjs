@@ -3,8 +3,8 @@
 // extension would tie every consumer of that package to the extension's
 // internals (the way pi-presentation once knew pi-todo, pi-stash, pi-git,
 // pi-subagent and pi-ask). The clients outside Pi follow the same rule: each host
-// plugin reaches only the packages scripts/host-plugins.mjs lists for it (bb-plugin:
-// pi-surface's portable models), and the dashboard's standalone hub only pi-surface.
+// plugin reaches only the packages scripts/host-plugins.mjs lists for it (paseo-pi:
+// pi-surface's portable models).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { HOST_PLUGINS, packagedPlugins } from "./host-plugins.mjs";
@@ -239,11 +239,10 @@ export function importGraph(root, entries, options = {}) {
 /**
  * Problems with what a client outside Pi can reach, as messages: every file its
  * `entries` import, types included, must lie under one of `allowed` (absolute
- * directories or files), and an `externalAllowed` test, when given, limits what may
- * come from outside the repository.
+ * directories or files).
  * @param {string} root
  * @param {{ name: string, entries: string[], allowed: string[],
- *   aliases?: Record<string, string>, externalAllowed?: (specifier: string) => boolean }} client
+ *   aliases?: Record<string, string> }} client
  * @returns {string[]}
  */
 export function clientProblems(root, client) {
@@ -255,41 +254,26 @@ export function clientProblems(root, client) {
     ...graph.files
       .filter((file) => !inside(file))
       .map((file) => `${client.name} reaches ${rel(root, file)}`),
-    ...graph.external
-      .filter((specifier) => client.externalAllowed && !client.externalAllowed(specifier))
-      .map((specifier) => `${client.name} imports ${specifier} from outside the repository`),
   ];
 }
 
 /**
  * This repository's clients outside Pi. Each host plugin builds only against the
- * packages it declares it reaches (bb-plugin: pi-surface's models), except an inert
- * one, whose imported source still names files of its upstream; the dashboard
- * hub runs under plain Node, so it reaches only its own hub and protocol modules,
- * pi-surface and Node's built-ins.
+ * packages it declares it reaches (paseo-pi: pi-surface's models), except an inert
+ * one, whose imported source still names files of its upstream.
  * @param {string} root
  * @param {readonly import("./host-plugins.mjs").HostPlugin[]} [plugins]
  */
 export function repositoryClients(root, plugins = HOST_PLUGINS) {
-  const surface = join(root, "packages", "pi-surface", "src");
-  const dashboard = join(root, "extensions", "pi-dashboard", "src");
-  return [
-    ...packagedPlugins(plugins).map(({ dir, reaches }) => {
-      const plugin = join(root, dir);
-      return {
-        name: dir,
-        entries: sourceFiles(plugin).filter((file) => !file.startsWith(join(plugin, "test") + sep)),
-        allowed: [plugin, ...reaches.map((name) => join(root, "packages", name, "src"))],
-        aliases: { "@/": plugin },
-      };
-    }),
-    {
-      name: "dashboard hub",
-      entries: [join(dashboard, "hub", "server.ts")],
-      allowed: [join(dashboard, "hub"), join(dashboard, "protocol.ts"), surface],
-      externalAllowed: (specifier) => specifier.startsWith("node:"),
-    },
-  ];
+  return packagedPlugins(plugins).map(({ dir, reaches }) => {
+    const plugin = join(root, dir);
+    return {
+      name: dir,
+      entries: sourceFiles(plugin).filter((file) => !file.startsWith(join(plugin, "test") + sep)),
+      allowed: [plugin, ...reaches.map((name) => join(root, "packages", name, "src"))],
+      aliases: { "@/": plugin },
+    };
+  });
 }
 
 /**

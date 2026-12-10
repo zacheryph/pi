@@ -70,7 +70,7 @@ first unfinished step.
   checks and review comments to the worker that wrote the change, and re-arms a
   watch that timed out or was lost.
 - A green pull request is handed to you with `git_pr_request_review`, so it
-  waits on you in bb, the dashboard and `/attention`. It never approves or
+  waits on you in Paseo and `/attention`. It never approves or
   merges on its own: you do, or your auto-merge does. Tell it the reviewed ones
   can go and `git_pr_ready` marks them ready and turns on auto-merge at the
   heads you reviewed.
