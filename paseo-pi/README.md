@@ -622,6 +622,8 @@ permission request instead. A question is never left where nobody sees it.
 
 ### Questionnaires in the agent
 
+![A Personal Pi agent waiting on a questionnaire: Paseo's question card with a tab per question, the multi-select Alerts tab open with two options checked](../docs/images/paseo/personal-pi-questionnaire.png)
+
 `server/questionnaires.ts` raises each open questionnaire of a session as a
 `session.permission` of kind `question`, id `pi-ask:<questionnaireId>`, with
 every question in it, so it shows in the agent as Paseo's question card,
