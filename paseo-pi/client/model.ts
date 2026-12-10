@@ -201,10 +201,10 @@ const plural = (count: number, noun: readonly [string, string]) =>
   `${count} ${count === 1 ? noun[0] : noun[1]}`;
 
 // ---------------------------------------------------------------------------------------------
-// The list of views
+// The panel's views, in order
 // ---------------------------------------------------------------------------------------------
 
-/** One row of the panel's list of views. */
+/** One of the panel's views, as its header reads. */
 export interface ViewRow {
   id: string;
   kind: PanelKind;
@@ -224,8 +224,8 @@ const isPanelKind = (kind: string): kind is PanelKind =>
   (PANEL_KINDS as readonly string[]).includes(kind);
 
 /**
- * The views the panel lists: every explorer, then every detail view, the known explorers first
- * and the rest by title. A view whose model is missing or malformed is listed with why. The Git
+ * The views the panel shows, in order: every explorer, then every detail view, the known explorers first
+ * and the rest by title. A view whose model is missing or malformed says why in its header. The Git
  * panel's explorers are not the Pi panel's.
  */
 export function viewRows(views: readonly PanelView[]): ViewRow[] {

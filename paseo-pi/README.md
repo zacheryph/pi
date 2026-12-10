@@ -503,17 +503,22 @@ can happen to a session; `code` says what went wrong:
 ### The Pi panel
 
 An agent panel in Paseo's Explorer sidebar (`addAgentPanel`, id `pi`) that
-browses one agent's explorer and detail views:
+shows one agent's explorer and detail views on one page:
 
-- **The first page** lists the session's explorers (todos, subagents and
-  stash first, any other by title), then its detail views, each with its
-  count ("7 tasks", "No entries") or why it cannot be shown. pi-git's pull
-  requests and worktrees are the [Git panel](#the-git-panel)'s.
+![The Pi panel in Paseo's Explorer sidebar beside a Personal Pi agent: Todos and Subagents open on one page, each with its tabs, count and items, and Stash folded to its header with "1 entry"; the Pi pill above the composer](../docs/images/paseo/pi-panel.png)
+
+- **One page:** every view the session publishes, one under the other with no
+  pages to step through: the explorers (todos, subagents and stash first, any
+  other by title), then the detail views. pi-git's pull requests and
+  worktrees are the [Git panel](#the-git-panel)'s.
+- **Folding:** each view sits under a header with its title. A tap on the
+  header folds the view away, leaving its count ("7 tasks", "No entries") or
+  why it cannot be shown; a second tap opens it again. Every view is open
+  until folded, and which are folded is kept with the tab.
 - **An explorer** shows its tabs, notices, a count and its items, each with
   its label, then its badge and buttons on the line beneath, in Paseo's
-  colors. An item opens in place into its
-  detail: fields, text, bullets and preformatted lines. **A detail view** opens
-  into its content. Which view is open is kept with the tab.
+  colors. An item opens in place into its detail: fields, text, bullets and
+  preformatted lines. **A detail view** shows its content.
 - **Live:** while open, the panel holds a `views.watch` subscription for its
   agent (`{ agentId }`), which sends the views the session has now, then each
   change, so a todo that moves shows at once. No `views.list` call and no
@@ -539,6 +544,9 @@ browses one agent's explorer and detail views:
   and the Command Center has **Open the Pi panel** for the focused agent. On
   another provider's agent neither opens it, and the panel itself says it
   shows only Personal Pi agents.
+  The Pi pill comes first among the plugin's pills, but Paseo draws its own
+  ("3/7 tasks", "2 working") ahead of every plugin's: a plugin pill takes no
+  position.
 - **Layout:** React Native with the theme's colors, inset 16 on phones and 24
   on desktop, and no wider than Paseo's chat column (820). On a phone the
   panel takes the screen like any tab.
