@@ -12,6 +12,8 @@ import { PERSONAL_PI, trackPersonalPiAgents } from "./client/agents.js";
 import { agentPillText, agentRows, countText } from "./client/attention-model.js";
 import { ATTENTION_SCREEN, createAttentionScreen } from "./client/attention-screen.js";
 import { createAttentionStore, type AttentionStore } from "./client/attention-store.js";
+import { createGitPillStore, GIT_SUMMARY, type GitSummaryEvent } from "./client/git.js";
+import { createGitPanel } from "./client/git-panel.js";
 import { keepWatching } from "./client/live.js";
 import { createPiPanel, type RunAction } from "./client/panel.js";
 import { actionsRun, formsAnswer, formsWatch } from "./shared/actions-rpc.js";
@@ -20,6 +22,8 @@ import { viewsWatch } from "./shared/views-rpc.js";
 
 /** The Pi panel's id: `openPanel("pi", …)`. */
 const PANEL = "pi";
+/** The Git panel's id, and its composer pill's: the agent's pull requests and worktrees. */
+const GIT_PANEL = "git";
 /** The composer pill that says how much an agent needs you. */
 const ATTENTION_PILL = "attention";
 
@@ -90,9 +94,39 @@ export default function contribute(client: PluginClientContext) {
     }),
   });
 
-  // Each Personal Pi agent's composer: a "Pi" pill for the panel, and one that says what the
+  // pi-git's pull requests and worktrees have a panel of their own, opened by the Git pill.
+  const openUrl = (url: string) => void openExternalUrl(url).catch(() => undefined);
+  const removeGitPanel = client.addAgentPanel({
+    id: GIT_PANEL,
+    title: "Git",
+    icon: "GitPullRequest",
+    locations: ["explorer"],
+    Component: createGitPanel({
+      subscribeViews: (agentId, ids, onEvent, onClosed) =>
+        client.subscribe(viewsWatch, { agentId, ids: [...ids] }, onEvent, {
+          onClosed: ({ error }) => onClosed(error),
+        }),
+      loadDetail: runAction,
+      openUrl,
+    }),
+  });
+  // Every agent's `git.summary`, and nothing else, for the Git pills.
+  const git = createGitPillStore((onEvent, onClosed) =>
+    client.subscribe(
+      viewsWatch,
+      { ids: [GIT_SUMMARY] },
+      (event) => onEvent(event as GitSummaryEvent),
+      { onClosed: ({ error }) => onClosed(error) },
+    ),
+  );
+
+  // Each Personal Pi agent's composer: a "Pi" pill for the panel, a Git pill while it has
+  // active pull requests ("2 PRs · 1 failing") for the Git panel, and one that says what the
   // agent needs from you (shown only while it needs something) and opens it on the screen.
-  const pills = new Map<string, { update(text: string | null): void }>();
+  const pills = new Map<
+    string,
+    { update(text: string | null): void; updateGit(text: string | null): void }
+  >();
   const refreshPills = () => {
     const { entries } = attention.get();
     for (const [agentId, pill] of pills) {
@@ -100,7 +134,11 @@ export default function contribute(client: PluginClientContext) {
       pill.update(entry ? agentPillText(agentRows(entry)) : null);
     }
   };
+  const refreshGitPills = () => {
+    for (const [agentId, pill] of pills) pill.updateGit(git.text(agentId));
+  };
   const stopPills = attention.listen(refreshPills);
+  const stopGitPills = git.listen(refreshGitPills);
   const stopTracking = trackPersonalPiAgents(client.paseo, (agent) => {
     const panel = client.addComposerPill({
       id: PANEL,
@@ -121,7 +159,28 @@ export default function contribute(client: PluginClientContext) {
         },
       },
     });
+    const gitPill = client.addComposerPill({
+      id: GIT_PANEL,
+      workspaceId: agent.workspaceId,
+      agentId: agent.id,
+      button: {
+        title: "Open the Git panel: pull requests and worktrees",
+        label: "PRs",
+        icon: "GitPullRequest",
+        visible: false,
+        behavior: {
+          kind: "action",
+          onPress: () =>
+            client.openPanel(GIT_PANEL, {
+              workspaceId: agent.workspaceId,
+              agentId: agent.id,
+              location: "explorer",
+            }),
+        },
+      },
+    });
     let shown: string | null | undefined;
+    let shownGit: string | null | undefined;
     const needs = client.addComposerPill({
       id: ATTENTION_PILL,
       workspaceId: agent.workspaceId,
@@ -150,12 +209,19 @@ export default function contribute(client: PluginClientContext) {
         shown = text;
         needs.update({ visible: text !== null, ...(text ? { label: text } : {}) });
       },
+      updateGit(text) {
+        if (text === shownGit) return;
+        shownGit = text;
+        gitPill.update({ visible: text !== null, ...(text ? { label: text } : {}) });
+      },
     });
     refreshPills();
+    refreshGitPills();
     return {
       remove() {
         pills.delete(agent.id);
         needs.remove();
+        gitPill.remove();
         panel.remove();
       },
     };
@@ -171,6 +237,16 @@ export default function contribute(client: PluginClientContext) {
       if (agent.provider === PERSONAL_PI) openPanel(PANEL, { location: "explorer" });
     },
   });
+  const removeGitCommand = client.addCommandCenterItem({
+    id: "open-git-panel",
+    title: "Open the Git panel",
+    icon: "GitPullRequest",
+    keywords: ["git", "pull requests", "prs", "worktrees", "branches", "pi"],
+    context: "agent",
+    onSelect({ agent, openPanel }) {
+      if (agent.provider === PERSONAL_PI) openPanel(GIT_PANEL, { location: "explorer" });
+    },
+  });
   const removeAttentionCommand = client.addCommandCenterItem({
     id: "open-attention",
     title: "Open Attention",
@@ -183,9 +259,13 @@ export default function contribute(client: PluginClientContext) {
   });
   return () => {
     removeAttentionCommand();
+    removeGitCommand();
     removeCommand();
     stopTracking();
+    stopGitPills();
     stopPills();
+    git.stop();
+    removeGitPanel();
     removePanel();
     removeOpen();
     removeSidebarItem();

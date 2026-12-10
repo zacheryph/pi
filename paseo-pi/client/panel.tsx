@@ -26,6 +26,7 @@ import {
   isDetailModel,
   isExplorerModel,
   itemDetail,
+  itemLink,
   NO_VIEWS,
   spans,
   stoppable,
@@ -45,6 +46,7 @@ import {
   type PanelViewsEvent,
   type ViewRow,
 } from "./model.js";
+import type { Live } from "./live-hook.js";
 import { createStopControl } from "./stop.js";
 
 /**
@@ -92,17 +94,9 @@ export function createPiPanel(options: {
   runAction?: RunAction;
 }) {
   return function PiPanel(props: PluginAgentPanelProps) {
-    const agentId = props.params.agentId;
-    const provider = useAgent(agentId, (agent) => agent.provider);
-    const look: Look = { colors: props.theme.colors, inset: props.layout.compact ? 16 : 24 };
-    if (provider !== PERSONAL_PI)
-      return (
-        <Notice look={look}>
-          {provider === null
-            ? "This agent is not on this host."
-            : "The Pi panel shows the views of Personal Pi agents. This agent runs on another provider."}
-        </Notice>
-      );
+    const look = panelLook(props);
+    const elsewhere = useNotPersonalPi(props.params.agentId, "The Pi panel", look);
+    if (elsewhere) return elsewhere;
     return (
       <LivePanel
         {...props}
@@ -113,6 +107,28 @@ export function createPiPanel(options: {
       />
     );
   };
+}
+
+/** The panels' colors and inset, from Paseo's theme and layout. */
+export const panelLook = (props: Pick<PluginAgentPanelProps, "theme" | "layout">): Look => ({
+  colors: props.theme.colors,
+  inset: props.layout.compact ? 16 : 24,
+});
+
+/**
+ * What a panel of Personal Pi's shows in place of itself on an agent it cannot show (another
+ * host's, or another provider's), or null on a Personal Pi agent.
+ */
+export function useNotPersonalPi(agentId: string, panel: string, look: Look): ReactNode | null {
+  const provider = useAgent(agentId, (agent) => agent.provider);
+  if (provider === PERSONAL_PI) return null;
+  return (
+    <Notice look={look}>
+      {provider === null
+        ? "This agent is not on this host."
+        : `${panel} shows Personal Pi agents. This agent runs on another provider.`}
+    </Notice>
+  );
 }
 
 function LivePanel(
@@ -150,21 +166,38 @@ function LivePanel(
       />
     );
   return (
+    <Frame look={look} live={subscription} testID="personal-pi-panel">
+      {body}
+    </Frame>
+  );
+}
+
+/**
+ * A panel's page: scrolled, inset, no wider than Paseo's chat column and centred like it, with
+ * a line while its subscription reconnects.
+ */
+export function Frame(props: {
+  look: Look;
+  live: Pick<Live<unknown>, "status" | "error">;
+  testID: string;
+  children: ReactNode;
+}) {
+  const { look, live } = props;
+  return (
     <View style={{ flex: 1, backgroundColor: look.colors.surface0 }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: look.inset }}
-        testID="personal-pi-panel"
+        testID={props.testID}
       >
-        {/* No wider than Paseo's chat column, and centred like it. */}
         <View style={{ width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", gap: 16 }}>
-          {subscription.status === "stale" ? (
+          {live.status === "stale" ? (
             <Message
               look={look}
-              text={`Lost the connection to Personal Pi${subscription.error ? ` (${subscription.error.message})` : ""}; reconnecting…`}
+              text={`Lost the connection to Personal Pi${live.error ? ` (${live.error.message})` : ""}; reconnecting…`}
             />
           ) : null}
-          {body}
+          {props.children}
         </View>
       </ScrollView>
     </View>
@@ -289,13 +322,18 @@ function ViewPage(
   );
 }
 
-function Explorer(props: {
+/**
+ * One explorer: its tabs, notices, count and items. With `openUrl`, an item whose detail has a
+ * bare `https:` URL (a pull request's) has **Open** beside its badge.
+ */
+export function Explorer(props: {
   look: Look;
   viewId: string;
   model: ExplorerModel;
   agentId: string;
   loadDetail: LoadDetail | undefined;
   runAction: RunAction | undefined;
+  openUrl?: (url: string) => void;
 }) {
   const { look, model } = props;
   const [tab, setTab] = useState(() => initialTab(model));
@@ -362,6 +400,7 @@ function Explorer(props: {
               agentId={props.agentId}
               loadDetail={props.loadDetail}
               runAction={stoppable(props.viewId, item) ? props.runAction : undefined}
+              openUrl={props.openUrl}
             />
           ))}
         </Rows>
@@ -382,11 +421,15 @@ function ItemRow(props: {
   loadDetail: LoadDetail | undefined;
   /** Given for a subagent the panel offers to stop. */
   runAction: RunAction | undefined;
+  openUrl: ((url: string) => void) | undefined;
 }) {
-  const { look, item } = props;
+  const { look, item, openUrl } = props;
   const detail = itemDetail(props.model, item, !!props.loadDetail);
+  const link = openUrl ? itemLink(item) : undefined;
   const opens = detail.kind !== "none";
   const stop = useStop(props.agentId, item.id, props.runAction);
+  // The label has the row's width; the badge and the item's buttons go on the line beneath, so
+  // neither squeezes the label in Paseo's narrow Explorer sidebar.
   const header = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {props.model.marker && item.marked ? (
@@ -395,22 +438,6 @@ function ItemRow(props: {
       <View style={{ flex: 1, minWidth: 0 }}>
         <LineText look={look} line={item.label} size={14} />
       </View>
-      {item.badge ? (
-        <Text
-          numberOfLines={1}
-          style={{
-            color:
-              item.badge.tone && item.badge.tone !== "default"
-                ? toneColor(item.badge.tone, look.colors)
-                : look.colors.foregroundMuted,
-            fontSize: 12,
-            maxWidth: "45%",
-          }}
-        >
-          {item.badge.text}
-        </Text>
-      ) : null}
-      {props.runAction ? <StopButton look={look} id={item.id} stop={stop} /> : null}
       {opens ? (
         <Icon
           name={props.open ? "ChevronDown" : "ChevronRight"}
@@ -420,8 +447,38 @@ function ItemRow(props: {
       ) : null}
     </View>
   );
+  const showLink = !!link && !!openUrl;
+  const meta =
+    item.badge || props.runAction || showLink ? (
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        {item.badge ? (
+          <Text
+            style={{
+              color:
+                item.badge.tone && item.badge.tone !== "default"
+                  ? toneColor(item.badge.tone, look.colors)
+                  : look.colors.foregroundMuted,
+              fontSize: 12,
+              flexShrink: 1,
+            }}
+          >
+            {item.badge.text}
+          </Text>
+        ) : null}
+        {props.runAction ? <StopButton look={look} id={item.id} stop={stop} /> : null}
+        {showLink ? (
+          <PillButton
+            look={look}
+            label="Open"
+            accessibilityLabel={`Open ${link}`}
+            testID={`personal-pi-open-${item.id}`}
+            onPress={() => openUrl!(link!)}
+          />
+        ) : null}
+      </View>
+    ) : null;
   return (
-    <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
+    <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 6 }}>
       {opens ? (
         <Pressable
           accessibilityRole="button"
@@ -434,6 +491,7 @@ function ItemRow(props: {
       ) : (
         header
       )}
+      {meta}
       {stop.result && stop.result.kind !== "stopped" ? (
         <Text
           testID={`personal-pi-stop-result-${item.id}`}
@@ -507,6 +565,35 @@ function StopButton(props: { look: Look; id: string; stop: ReturnType<typeof use
       <Text style={{ color: look.colors.foreground, fontSize: 12 }}>
         {busy ? "Stopping…" : "Stop"}
       </Text>
+    </Pressable>
+  );
+}
+
+/** A small bordered button beside an item's badge. */
+function PillButton(props: {
+  look: Look;
+  label: string;
+  accessibilityLabel: string;
+  testID: string;
+  onPress(): void;
+}) {
+  const { look } = props;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={props.accessibilityLabel}
+      testID={props.testID}
+      onPress={props.onPress}
+      style={({ pressed }) => ({
+        paddingHorizontal: 10,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: look.colors.border,
+        backgroundColor: pressed ? look.colors.surface2 : "transparent",
+      })}
+    >
+      <Text style={{ color: look.colors.foreground, fontSize: 12 }}>{props.label}</Text>
     </Pressable>
   );
 }
@@ -706,7 +793,7 @@ function Rows({ look, children }: { look: Look; children: ReactNode[] }) {
   );
 }
 
-function SectionLabel({ look, text }: { look: Look; text: string }) {
+export function SectionLabel({ look, text }: { look: Look; text: string }) {
   return (
     <Text style={{ color: look.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
       {text}

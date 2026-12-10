@@ -41,10 +41,12 @@ export type ViewsEvent =
   /** The session closed: forget it. */
   | { type: "closed"; sessionId: string; agentId: string | null };
 
-/** Which sessions a reader wants: every one by default. */
+/** Which sessions, and which of their views, a reader wants: every one by default. */
 export interface ViewFilter {
   agentId?: string;
   sessionId?: string;
+  /** Only these views of each session. */
+  ids?: readonly string[];
 }
 
 export interface ViewStore {
@@ -77,6 +79,16 @@ const matches = (filter: ViewFilter, sessionId: string, agentId: string | null) 
 
 const byId = (a: ChannelView, b: ChannelView) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+const wants = (filter: ViewFilter, id: string) =>
+  filter.ids === undefined || filter.ids.includes(id);
+
+/** The event as the filter's reader hears it: only its views, and no news of any other. */
+function narrowed(filter: ViewFilter, event: ViewsEvent): ViewsEvent | undefined {
+  if (filter.ids === undefined || event.type === "closed") return event;
+  if (event.type === "view") return wants(filter, event.id) ? event : undefined;
+  return { ...event, views: event.views.filter((view) => wants(filter, view.id)) };
+}
+
 export function createViewStore(): ViewStore {
   const sessions = new Map<
     string,
@@ -87,8 +99,10 @@ export function createViewStore(): ViewStore {
   const emit = (event: ViewsEvent) => {
     for (const watcher of [...watchers]) {
       if (!matches(watcher.filter, event.sessionId, event.agentId)) continue;
+      const heard = narrowed(watcher.filter, event);
+      if (!heard) continue;
       try {
-        watcher.listener(event);
+        watcher.listener(heard);
       } catch {
         // One watcher's failure never stops the others.
       }
@@ -141,13 +155,20 @@ export function createViewStore(): ViewStore {
     list(filter = {}) {
       return [...sessions.entries()]
         .filter(([sessionId, session]) => matches(filter, sessionId, session.agentId))
-        .map(([sessionId, session]) => snapshot(sessionId, session.agentId, session.views));
+        .map(([sessionId, session]) => {
+          const all = snapshot(sessionId, session.agentId, session.views);
+          return { ...all, views: all.views.filter((view) => wants(filter, view.id)) };
+        });
     },
     watch(filter, listener) {
       const watcher = { filter, listener };
       for (const [sessionId, session] of sessions) {
-        if (matches(filter, sessionId, session.agentId))
-          listener({ type: "views", ...snapshot(sessionId, session.agentId, session.views) });
+        if (!matches(filter, sessionId, session.agentId)) continue;
+        const heard = narrowed(filter, {
+          type: "views",
+          ...snapshot(sessionId, session.agentId, session.views),
+        });
+        if (heard) listener(heard);
       }
       watchers.add(watcher);
       return () => watchers.delete(watcher);

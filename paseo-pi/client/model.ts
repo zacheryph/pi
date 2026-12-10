@@ -77,9 +77,14 @@ export const PANEL_ORDER: readonly string[] = [
   "todo.explorer",
   "subagent.explorer",
   "stash.explorer",
-  "git.prs",
-  "git.worktrees",
 ];
+
+/**
+ * pi-git's explorers, in the order the Git panel (`git-panel.tsx`) shows them: pull requests
+ * with their statuses, then worktrees. They have a panel of their own, so the Pi panel leaves
+ * them out.
+ */
+export const GIT_PANEL_VIEWS: readonly string[] = ["git.prs", "git.worktrees"];
 
 // ---------------------------------------------------------------------------------------------
 // The agent's views, kept live from `views.watch`
@@ -220,12 +225,13 @@ const isPanelKind = (kind: string): kind is PanelKind =>
 
 /**
  * The views the panel lists: every explorer, then every detail view, the known explorers first
- * and the rest by title. A view whose model is missing or malformed is listed with why.
+ * and the rest by title. A view whose model is missing or malformed is listed with why. The Git
+ * panel's explorers are not the Pi panel's.
  */
 export function viewRows(views: readonly PanelView[]): ViewRow[] {
   return views
     .flatMap((view): ViewRow[] => {
-      if (!isPanelKind(view.kind)) return [];
+      if (!isPanelKind(view.kind) || GIT_PANEL_VIEWS.includes(view.id)) return [];
       return [{ id: view.id, kind: view.kind, title: view.title, ...rowMeta(view) }];
     })
     .sort(
@@ -289,6 +295,23 @@ export function explorerStatus(model: ExplorerModel, tab: number): string {
   const count = shown === total ? plural(total, noun) : `${shown} of ${plural(total, noun)}`;
   const marked = model.marker ? model.items.filter((item) => item.marked).length : 0;
   return marked && model.marker ? `${count} · ${marked} ${model.marker.label}` : count;
+}
+
+const HTTPS_ONLY = /^https:\/\/\S+$/;
+
+/**
+ * The link an item opens: the first field of its own detail whose value is a bare `https:` URL,
+ * such as a pull request's. Only `https:`, as bb's renderer allows; none for anything else.
+ */
+export function itemLink(item: ExplorerItem): string | undefined {
+  if (typeof item.detail !== "object") return undefined;
+  for (const block of item.detail)
+    if ("fields" in block)
+      for (const [, value] of block.fields) {
+        const text = lineText(value).trim();
+        if (HTTPS_ONLY.test(text)) return text;
+      }
+  return undefined;
 }
 
 /**
