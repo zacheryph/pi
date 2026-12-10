@@ -57,9 +57,6 @@ export type DeliverySnapshot = {
 /** A receiver asks the session to run an action, e.g. a `submit` from a form. */
 export type ActionRequest = { action: string; args?: JsonValue };
 
-/** How an action request ended: its JSON result, or a bounded error message. */
-export type ActionResult = { ok: true; value?: JsonValue } | { ok: false; error: string };
-
 const isError = (value: unknown) => isText(MAX_VIEW_ERROR)(value);
 const isViewId = (value: unknown): value is string => isString(value) && VIEW_ID.test(value);
 
@@ -134,10 +131,4 @@ export function isActionRequest(value: unknown): value is ActionRequest {
     ACTION_ID.test(value.action) &&
     optional(value.args, isJsonValue)
   );
-}
-
-export function isActionResult(value: unknown): value is ActionResult {
-  if (!isRecord(value)) return false;
-  if (value.ok === true) return value.error === undefined && optional(value.value, isJsonValue);
-  return value.ok === false && value.value === undefined && isError(value.error);
 }
