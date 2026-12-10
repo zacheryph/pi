@@ -43,6 +43,7 @@ import { createActionRouter, type ActionRouter } from "./actions.js";
 import { createAttentionFiles, type AttentionFiles } from "./attention-files.js";
 import { owedIn } from "../shared/attention.js";
 import { readProfileOptions, watchProfiles } from "./profiles.js";
+import { watchQuestionnaires, type SessionQuestionnaires } from "./questionnaires.js";
 import { createStopGate, type StopGate } from "./stop-gate.js";
 import { createSubsessions, type Subsessions } from "./subsessions.js";
 import type { ChannelSubagent } from "../shared/channel-protocol.js";
@@ -164,6 +165,8 @@ interface OpenSession {
    */
   subsessions: Subsessions | null;
   stopProfiles: () => void;
+  /** pi-ask's questionnaires as Paseo question cards in the agent (`questionnaires.ts`). */
+  questionnaires: SessionQuestionnaires | null;
 }
 
 function createConnection(input: {
@@ -332,6 +335,7 @@ function createConnection(input: {
         stopDisplays: () => undefined,
         subsessions: null,
         stopProfiles: () => undefined,
+        questionnaires: null,
       };
       sessions.set(sessionId, open);
       emit({
@@ -358,6 +362,18 @@ function createConnection(input: {
       emit({ type: "session.ready", requestId: request.requestId, sessionId });
       showDisplays(sessionId, open);
       showSubsessions(sessionId, open, config.cwd);
+      open.questionnaires = watchQuestionnaires({
+        sessionId,
+        views,
+        actions,
+        logger,
+        raised: (request) =>
+          sessions.get(sessionId) === open &&
+          emit({ type: "session.permission", sessionId, request }),
+        resolved: (permissionId) =>
+          sessions.get(sessionId) === open &&
+          emit({ type: "session.permission_resolved", sessionId, permissionId }),
+      });
       open.stopProfiles = watchProfiles({
         sessionId,
         views,
@@ -528,6 +544,10 @@ function createConnection(input: {
               ...(prompt.clearPendingPermissions ? { clearPendingPermissions: true } : {}),
             })
           : ({ status: "unavailable" } as const);
+        // Like Pi's dialogs, a questionnaire's card gives way to the message: pi-ask hears it
+        // declined, and the turn goes on with the message. The steer does not wait for it.
+        if (turnId && steered.status === "accepted" && prompt.clearPendingPermissions)
+          void requireSession(sessionId).questionnaires?.declineAll();
         if (turnId && steered.status === "accepted") result({ type: "steer", turnId });
         else result({ type: "failed", error: { message: "Pi cannot steer this message" } });
         return;
@@ -570,6 +590,7 @@ function createConnection(input: {
     // Paseo closes the children with their parent: only stop following their files.
     open.subsessions?.close();
     open.stopProfiles();
+    open.questionnaires?.stop();
     // The channel this session had: an open for the same id may start while Pi stops.
     const channel = channels.get(sessionId);
     const agentId = agentOf.get(sessionId);
@@ -687,12 +708,12 @@ function createConnection(input: {
         await configure(request);
         emit({ type: "request.completed", requestId: request.requestId });
         return;
-      case "session.permission":
-        await requireSession(request.sessionId).session.respondToPermission(
-          request.permissionId,
-          request.response,
-        );
+      case "session.permission": {
+        const open = requireSession(request.sessionId);
+        if (open.questionnaires?.respond(request.permissionId, request.response)) return;
+        await open.session.respondToPermission(request.permissionId, request.response);
         return;
+      }
       case "session.can_stop_runtime": {
         const open = sessions.get(request.sessionId);
         emit({
