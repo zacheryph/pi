@@ -1,6 +1,6 @@
 ---
 name: import-extension
-description: Import a third-party Pi extension into extensions/, or a bb or Paseo plugin to the repository root, as editable source we own. A script makes the first commit a verbatim copy of one upstream commit (or one directory of it), verified by Git tree hash, then prepares the integration changes for review; --dry-run checks the tree hash without committing. Use when bringing an extension, a bb plugin or Paseo source (such as its Pi provider) from GitHub, npm's source repository or a local clone into this repository.
+description: Import a third-party Pi extension into extensions/, or a Paseo plugin to the repository root, as editable source we own. A script makes the first commit a verbatim copy of one upstream commit (or one directory of it), verified by Git tree hash, then prepares the integration changes for review; --dry-run checks the tree hash without committing. Use when bringing an extension or Paseo source (such as its Pi provider) from GitHub, npm's source repository or a local clone into this repository.
 ---
 
 # Import an extension
@@ -8,9 +8,9 @@ description: Import a third-party Pi extension into extensions/, or a bb or Pase
 An imported extension lives in `extensions/<name>/` as plain source we own from
 then on: no submodule, no nested `.git`, no npm runtime dependency. Upstream is
 recorded only as provenance (see `AGENTS.md`). A host plugin is imported the
-same way under a `bb-<topic>` or `paseo-<topic>` name: it lands in `<name>/` at
-the repository root beside `bb-plugin/`, with its own package and toolchain (see
-[bb plugins](#bb-plugins) and [Paseo plugins](#paseo-plugins)).
+same way under a `paseo-<topic>` name: it lands in `<name>/` at the repository
+root beside `paseo-pi/`, with its own package and toolchain (see
+[Paseo plugins](#paseo-plugins)).
 
 The point is a clean history:
 
@@ -43,8 +43,7 @@ node .agents/skills/import-extension/scripts/import.mjs pi-<topic> \
 
 It checks everything before writing: name format, an existing directory or
 workspace, staged changes, a license file and an accepted license, submodules,
-and a `pi.extensions` entry in upstream's `package.json` (a `bb` manifest for
-a bb plugin). Then it:
+and a `pi.extensions` entry in upstream's `package.json`. Then it:
 
 - writes each upstream blob byte for byte with its mode (symlinks and executable
   bits included), stages it with `git add -f` so no `.gitignore` drops a tracked
@@ -98,23 +97,6 @@ Then run `npm run precommit` (check, the new workspace's tests and
 commit`. If you can't run the imported code, say so and rely on CI; never call it
 verified without seeing it pass.
 
-## bb plugins
-
-Name it `bb-<topic>`; upstream's `package.json` must carry a `bb` manifest. The
-import commit is the same verbatim, tree-checked copy. The integration differs:
-
-- It keeps the plugin's `tsconfig.json`, `vitest.config.ts` and `scripts`:
-  precommit runs its own `npm run typecheck` and `npm test`, as for
-  `bb-plugin/`. It still removes upstream CI and foreign lockfiles.
-- It registers the directory in `scripts/host-plugins.mjs` with `host: "bb"`
-  and `reaches: []`, not in the root workspaces or `pi.extensions`, and installs
-  nothing.
-- Replace `workspace:` and `catalog:` versions with published ones, copy any
-  unpublished monorepo source the plugin imports into it, then run
-  `npm install --ignore-scripts` in its directory and commit the lockfile.
-- No `verify-bundle.mjs` assertions; check it loads in real bb with the
-  `bb-screenshot` harness or `bb plugin install`.
-
 ## Paseo plugins
 
 Name it `paseo-<topic>`. A Paseo plugin may start as any directory of upstream's
@@ -141,11 +123,17 @@ node .agents/skills/import-extension/scripts/import.mjs paseo-pi \
   `host: "paseo"`, `reaches: []` and, when the directory has no `package.json`
   of its own, `inert: true`, and installs nothing. An inert plugin is left out
   of precommit, `npm run deps` and the package boundary until it has a package.
+- A plugin that arrives as a package keeps its `tsconfig.json`,
+  `vitest.config.ts` and `scripts`: precommit runs its own `npm run typecheck`
+  and `npm test`, as for `paseo-pi/`. The integration still removes upstream CI
+  and foreign lockfiles, replaces `workspace:` and `catalog:` versions with
+  published ones, copies in any unpublished monorepo source the plugin imports,
+  then runs `npm install --ignore-scripts` in its directory; commit the lockfile.
 - The integration writes the plugin's `package.json` (private, its own
   `typecheck` and `test` scripts) and its `paseo-plugin.json` manifest, drops
   `inert: true` (a script test fails while a plugin has a `package.json` and the
   flag, or the reverse), copies in or replaces what the code imports from
-  outside the directory, and installs its dependencies as for a bb plugin.
+  outside the directory, and installs its dependencies.
 - Pass the GitHub URL as `--source`, not a local clone: the entry records the
   source as given.
 

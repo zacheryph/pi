@@ -33,7 +33,7 @@ try {
   assert.deepEqual(errors, [], "Bundle must load without extension errors");
 
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-  // AGENTS.md: packages never depend on or import extensions, and bb-plugin and the
+  // AGENTS.md: packages never depend on or import extensions, and the host plugins and the
   // standalone dashboard hub reach the repository only through pi-surface.
   assert.deepEqual(boundaryProblems(root), [], "Packages must not depend on or import extensions");
   // .agents/ holds development-only skills and code, pi-scripted-model is the
@@ -121,7 +121,6 @@ try {
     "git:worktrees",
     "git:prs",
     "git:refresh",
-    "bb",
     "attention",
   ]) {
     assert.ok(commands.includes(name), `Missing command: ${name}`);

@@ -65,7 +65,7 @@ type WorkMessage = {
   customType: string;
   content: string | TextPart[]; // what the model reads
   details?: Json;
-  summary?: string; // Markdown a person reads in bb, headline first
+  summary?: string; // Markdown a person reads where the transcript is text, headline first
 };
 ```
 
@@ -80,11 +80,11 @@ with `WORK_SERVICE = "work:v1"`.
   a result cannot be delivered twice.
 - `list` returns the open items, oldest first, for the widget and the dashboard.
 - `summary` is for hosts that show the transcript as text instead of through Pi's
-  message renderers: bb, which runs Pi in RPC mode. There the root host writes the
+  message renderers: an RPC host. There the root host writes the
   message hidden and a `work:summary` message with the summary after it, displayed
-  and kept out of the model's context, so bb shows a readable headline instead of
+  and kept out of the model's context, so the host shows a readable headline instead of
   the model's notification. On a wake the summary is the message that starts the
-  run: bb drops a message Pi appends outside a run. Without a summary bb shows `content`. The terminal is
+  run: such a host drops a message Pi appends outside a run. Without a summary it shows `content`. The terminal is
   unchanged either way.
 
 ## Using it from an extension

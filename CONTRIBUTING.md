@@ -28,14 +28,11 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── extensions/<name>/    # one Pi extension per workspace: src/, test/, README.md
 ├── packages/<name>/      # shared libraries; never loaded by Pi on their own
 ├── skills/               # skills shipped in the bundle
-├── bb-plugin/            # bb plugin for pi-bb: its own package and toolchain
-├── bb-ideas/             # bb plugin for capturing ideas: its own package and toolchain
-├── bb-personal-pi/       # Personal Pi, bb's Pi provider as a plugin we own: own package and toolchain
 ├── paseo-pi/             # Personal Pi for Paseo, Paseo's Pi provider as a plugin we own: own package and toolchain
 ├── paseo-ideas/          # standalone Paseo Ideas app: own package and toolchain, no Pi dependency
-├── paseo-now-playing/    # Paseo sidebar music player, ported from a bb plugin: own package and toolchain
+├── paseo-now-playing/    # Paseo sidebar music player: own package and toolchain
 ├── test/                 # bundle scenario tests (development only)
-├── docs/                 # images, bb notes, plans and roadmaps
+├── docs/                 # images, Paseo notes, plans and roadmaps
 ├── scripts/              # bundle, CI, changelog and check scripts
 ├── .githooks/            # opt-in Git hooks (`npm run setup:hooks`): commit-msg
 └── .agents/skills/       # skills for working on this repository (not in the bundle)
@@ -59,7 +56,7 @@ extensions declare.
 
 Dependencies point one way: extensions import packages, never the reverse. No
 package names an extension in its dependencies, `imports` or `exports` or
-imports extension source, and the bb plugin and the standalone dashboard hub
+imports extension source, and the host plugins and the standalone dashboard hub
 reach the repository only through pi-surface. `npm run verify:bundle` checks
 this (`scripts/package-boundary.mjs`).
 
@@ -93,20 +90,18 @@ PreToolUse hook and `.pi/extensions/tool-guard.ts` loads it into Pi once the
 project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
 The root `npm run check` formats all host plugins. Root type-aware lint includes
-`paseo-ideas/` and `paseo-now-playing/`, whose relative TypeScript imports use `.ts`; the older bb plugins
-and `paseo-pi/` are excluded by `.oxlintrc.json`. Each plugin has its own type
+`paseo-ideas/` and `paseo-now-playing/`, whose relative TypeScript imports use `.ts`; `paseo-pi/`
+is excluded by `.oxlintrc.json`. Each plugin has its own type
 checks and tests; the root TypeScript configuration also reaches the Personal
 Pi provider through bundle scenarios.
-`scripts/host-plugins.mjs` lists the host plugins, each with its host (`"bb"` or
-`"paseo"`) and the packages it may reach; precommit, `npm run deps`, the stats
-and the package boundary read every entry, and `npm run setup:bb` installs those
-whose host is bb, so a new plugin needs one entry there.
+`scripts/host-plugins.mjs` lists the host plugins, each with its host (`"paseo"`)
+and the packages it may reach; precommit, `npm run deps`, the stats and the
+package boundary read every entry, so a new plugin needs one entry there.
 
 ### Paseo plugins
 
 Install dependencies with `npm run deps`, then register the desired plugin with
 your installed Paseo CLI. Paseo compiles its source; no plugin build is needed.
-`setup:bb` installs only bb plugins.
 
 ```bash
 paseo plugin install /absolute/path/to/checkout/paseo-ideas
@@ -171,7 +166,7 @@ in the pull request has a subject that is not `type(scope): description` (see
 It compares with the merge base of `origin/main`, and counts commits, staged and
 unstaged edits and untracked files. It also checks the subject of every commit
 on the branch since that merge base. It adds a host plugin's type check and tests
-when the plugin or a package it reaches changed (`bb-plugin/`: `packages/pi-surface/`). Every step runs even after
+when the plugin or a package it reaches changed (`paseo-pi/`: `packages/pi-surface/`). Every step runs even after
 one fails, and a summary lists the results. `--dry-run` prints the plan,
 `--base <ref>` changes the comparison and `--all` runs everything.
 
@@ -187,8 +182,7 @@ node .agents/skills/tui-screenshot/scripts/docs-images.mjs todo-browser  # one
 Each image's scenario is in
 [`.agents/skills/tui-screenshot/scenarios/docs/`](.agents/skills/tui-screenshot/scenarios/docs/).
 The [`tui-screenshot`](.agents/skills/tui-screenshot/SKILL.md) skill covers
-one-off terminal shots and [`bb-screenshot`](.agents/skills/bb-screenshot/SKILL.md)
-the bb integration (`docs/images/bb/`). The
+one-off terminal shots. The
 [`paseo-screenshot`](.agents/skills/paseo-screenshot/SKILL.md) skill captures
 Paseo's actual native web UI (`docs/images/paseo/`), including Ideas desktop and
 phone screens. The TUI image generator does not generate those host screenshots.
@@ -219,7 +213,7 @@ commit is a verbatim copy of upstream, verified by tree hash, and the
 changelog's **Initial import** entry records where it came from. Either way, add
 a row to the root README's extension table and write the extension's README the
 way the others are written (see [AGENTS.md](AGENTS.md#readmes)). To show an
-extension's state in the dashboard and bb, use the
+extension's state in the dashboard and Paseo, use the
 [`surface-view`](.agents/skills/surface-view/SKILL.md) skill.
 
 ## Commit subjects
@@ -228,7 +222,7 @@ Commit subjects are `type(scope): description`, as in
 `feat(pi-git): retire worktrees once their pull requests have merged`. The
 types are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
 `chore`, `style` and `revert`; the optional scope names the workspace or
-directory changed (`pi-git`, `bb-plugin`, `skills`), several comma-separated,
+directory changed (`pi-git`, `paseo-pi`, `skills`), several comma-separated,
 and `!` before the colon marks a breaking change. Subjects Git writes itself
 (`Merge …`, `Revert "…"`, `fixup! …`) pass as they are.
 

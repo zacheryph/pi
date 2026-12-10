@@ -7,13 +7,6 @@ import { readDeliverySnapshot, type DeliverySnapshot } from "#src/delivery";
 export const MAX_VIEW_BYTES = 256 * 1024;
 
 /**
- * Largest message the bb plugin accepts from a session (`MAX_MESSAGE_BYTES`
- * in `bb-plugin/protocol.ts`). A pi-bb adapter's whole message, framing
- * included, must fit.
- */
-export const BB_MESSAGE_BYTES = 2 * 1024 * 1024;
-
-/**
  * Longest line the dashboard hub reads from a reporter (`MAX_LINE_BYTES` in
  * `extensions/pi-dashboard/src/protocol.ts`). A reporter's whole line, framing
  * included, must fit.

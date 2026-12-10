@@ -6,8 +6,7 @@ A bundle of extensions for [Pi](https://pi.dev), the coding agent. One install
 gives your agent a task list you can watch, background subagents, background
 jobs that wake it when they finish, a place to park large output, Git worktrees
 and pull request tracking, questions it can ask you, and a dashboard of every
-running session. You can see all of it in your terminal, a browser or
-[bb](https://getbb.app).
+running session. You can see all of it in your terminal or a browser.
 
 ![A session with tasks, three background agents and the watch overlay](docs/images/subagent-watch.png)
 
@@ -23,21 +22,18 @@ checkout. Requires Pi 1.4.0+ and Node.js 24+.
 <details>
 <summary>Install from a local checkout, update, or switch</summary>
 
-From a checkout you want to edit, with bb installed and running:
+From a checkout you want to edit:
 
 ```bash
 npm run setup
 ```
 
-Run it again after pulling or editing. It installs dependencies, registers the
-checkout with Pi, and builds and installs the bb plugins,
-[Pi surface](bb-plugin/README.md), [Ideas](bb-ideas/README.md) and
-[Personal Pi](bb-personal-pi/README.md). It prints what changed and whether to
-run `/reload` in open Pi sessions. Pi loads files directly from the checkout. bb
-uses built copies of its plugins.
+Run it again after pulling or editing. It installs dependencies and registers
+the checkout with Pi. It prints what changed and whether to run `/reload` in
+open Pi sessions. Pi loads files directly from the checkout.
 
-Use `npm run setup:pi` to register the checkout without bb, `npm run setup:bb`
-to reinstall the bb plugins, or `npm run deps` to install dependencies alone.
+Use `npm run setup:pi` to register the checkout alone, or `npm run deps` to
+install dependencies alone.
 The setup commands use the Pi installed in this checkout. You can also register
 an already prepared checkout with `pi install /absolute/path/to/checkout`.
 
@@ -76,9 +72,6 @@ place.
 | [**pi-tldr**](extensions/pi-tldr/README.md)                       | A one-screen recap of the session, and short automatic session names.                                                                        | `/tldr`                                             |
 | [**pi-system-insights**](extensions/pi-system-insights/README.md) | Read-only views of the system prompt, tools and skills the model actually has, and the core session view every UI reads.                     | `/system:prompt`, `/system:tools`, `/system:skills` |
 | [**pi-dashboard**](extensions/pi-dashboard/README.md)             | A local web page of every running session: status, tasks, agents, stash, Git. Answer questions from the browser.                             | `/dashboard`, `http://127.0.0.1:7317/`              |
-| [**pi-bb**](extensions/pi-bb/README.md)                           | Everything above inside [bb](https://getbb.app): cards above the composer, a Pi tab, an Attention inbox. Pairs with the bb plugin.           | [`bb-plugin/`](bb-plugin/README.md), `/bb`          |
-| [**bb Ideas**](bb-ideas/README.md)                                | Capture an idea anywhere in bb with ⌘I, keep it on an Ideas page, and start a thread from it in bb's composer, edited first. Needs no Pi.    | [`bb-ideas/`](bb-ideas/README.md)                   |
-| [**Personal Pi**](bb-personal-pi/README.md)                       | bb's Pi provider as our own, beside bb's built-in Pi in the model picker, so how bb runs Pi can change here.                                 | [`bb-personal-pi/`](bb-personal-pi/README.md)       |
 | [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                          | [`paseo-pi/`](paseo-pi/README.md)                   |
 | [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.    | Ideas sidebar, Command Center, New idea             |
 | [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.         | Sidebar footer **Now Playing**                      |
@@ -102,7 +95,7 @@ own.
 
 |                                                           | What it is for                                                                                              |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [pi-surface](packages/pi-surface/README.md)               | Views as plain JSON plus actions by name, so the terminal, the dashboard and bb draw the same data.         |
+| [pi-surface](packages/pi-surface/README.md)               | Views as plain JSON plus actions by name, so the terminal, the dashboard and Paseo draw the same data.      |
 | [pi-ui](packages/pi-ui/README.md)                         | The terminal side: widgets, explorers, detail views and inline windows with one look.                       |
 | [pi-work](packages/pi-work/README.md)                     | One contract for everything a session waits on; delivers results and wakes the session.                     |
 | [pi-session-tree](packages/pi-session-tree/README.md)     | Lets a subagent's extensions find their parent's, and the reverse, inside one Pi process.                   |
@@ -116,7 +109,7 @@ own.
 Extensions describe what they show as plain JSON **views**
 ([pi-surface](packages/pi-surface/README.md)). In the terminal
 [pi-ui](packages/pi-ui/README.md) draws them; the same views are published on
-the session's event bus, where the dashboard and the bb plugin collect and draw
+the session's event bus, where the dashboard collects and draws
 them, and [Personal Pi for Paseo](paseo-pi/README.md) sends them to Paseo's
 clients one view at a time; each calls actions by name. Anything a session
 waits on (a job, a subagent, a question for the parent, a watched pull request)
@@ -149,7 +142,6 @@ flowchart LR
   surface -. "the same models" .-> tui["pi-ui<br/>terminal"]
   surface --> attention["pi-attention<br/>status hint, /attention"]
   surface --> dashboard["pi-dashboard<br/>browser"]
-  surface --> bb["pi-bb → bb-plugin<br/>bb"]
   surface --> paseo["paseo-pi<br/>Paseo (Personal Pi)"]
 ```
 
@@ -173,8 +165,8 @@ Inside a session, an extension tells pi-todo what belongs to an agent's work
 through the task-links module in
 [pi-foundations](packages/pi-foundations/README.md). pi-git announces each
 worker's worktree and pull requests with their state; pi-todo shows them on
-every task that agent held, in the widget, `/todo`, the model's notes and bb's
-Todos card. pi-git also retires a worktree once its pull requests
+every task that agent held, in the widget, `/todo`, the model's notes and Paseo's
+Pi panel. pi-git also retires a worktree once its pull requests
 merge, and the link then reads `removed`.
 
 ```mermaid
@@ -182,7 +174,7 @@ flowchart LR
   start["subagent_start<br/>handoff: { todo, worktree }"] --> git[pi-git]
   start --> todo[pi-todo]
   git -- "task-links:announce<br/>worktree feat/login (1 unpushed)<br/>PR #42 (checks running)" --> todo
-  todo -- "links on the agent's tasks" --> shown["Todos widget, /todo,<br/>todo_list, bb"]
+  todo -- "links on the agent's tasks" --> shown["Todos widget, /todo,<br/>todo_list, Paseo"]
 ```
 
 ### Who imports what
@@ -211,7 +203,6 @@ even pi-foundations.
 | ------------------ | :--------: | :---: | :-----: | :--------------: | :-------------: |
 | pi-ask             |     ●      |   ●   |    ●    |                  |        ●        |
 | pi-attention       |     ●      |   ●   |         |                  |                 |
-| pi-bb              |     ●      |       |         |                  |                 |
 | pi-dashboard       |     ●      |       |         |                  |                 |
 | pi-git             |     ●      |   ●   |    ●    |        ●         |                 |
 | pi-job             |            |   ●   |    ●    |                  |        ●        |
@@ -241,11 +232,11 @@ flowchart BT
 ```
 
 pi-surface and pi-session-tree depend on nothing; pi-surface does not even
-import Pi, so the dashboard's hub and the bb plugin can use it outside Pi.
+import Pi, so the dashboard's hub and the Paseo plugins can use it outside Pi.
 pi-foundations takes its display size (`formatBytes`) from pi-surface, so a
-size reads the same in the terminal, the dashboard and bb. The
+size reads the same in the terminal, the dashboard and Paseo. The
 arrows only point this way: a package never imports an extension, and the
-dashboard hub, the bb plugin and Personal Pi for Paseo (whose own Pi extension
+dashboard hub and Personal Pi for Paseo (whose own Pi extension
 reads the session's views) reach the repository only through pi-surface.
 `npm run verify:bundle` checks both.
 
@@ -261,8 +252,7 @@ licenses: [pi-subagent](extensions/pi-subagent/LICENSE),
 [pi-todo](extensions/pi-todo/LICENSE), [pi-job](extensions/pi-job/LICENSE).
 pi-git's GitHub retry classifier (`extensions/pi-git/src/retry.ts`) is copied
 from `@gotgenes/pi-github-tools` and keeps its MIT notice in the file.
-The Personal Pi bb provider is bb's Pi provider and keeps bb's MIT license:
-[bb-personal-pi](bb-personal-pi/LICENSE). The Personal Pi Paseo provider is
+The Personal Pi Paseo provider is
 Paseo's Pi provider and keeps its Apache-2.0 license: [paseo-pi](paseo-pi/LICENSE).
 Now Playing for Paseo is ported from `bb-plugin-now-playing` and keeps its MIT
 license: [paseo-now-playing](paseo-now-playing/LICENSE).

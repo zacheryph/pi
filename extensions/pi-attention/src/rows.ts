@@ -12,7 +12,7 @@ import { plainText, sanitizeLine } from "#ui";
 // What this session owes the user, read from its own bus. Only `attention`
 // views count: an open questionnaire or a waiting status is already on screen
 // as pi-ask's window (Blocking, in the roadmap's words), so the terminal shows
-// Owed rows alone. The dashboard and bb, which look at sessions from outside,
+// Owed rows alone. The dashboard and Paseo, which look at sessions from outside,
 // show both.
 
 export const EMPTY: AttentionList = { rows: [], blocking: 0, owed: 0, more: 0, failed: [] };

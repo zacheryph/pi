@@ -1,5 +1,5 @@
 // Display text for summary counts, shared by every renderer so a count reads the
-// same in the dashboard, bb and anywhere else.
+// same in the dashboard, Paseo and anywhere else.
 //
 // Each function is self-contained: it uses no module-level value and calls only
 // the others here by name, so a renderer that cannot import modules (the

@@ -13,7 +13,7 @@ to package exports; root `file:` dependencies create the links for Git installs.
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `#foundations/settings`                   | read `~/.pi/agent/<name>.json` (and `.pi/<name>.json`) with defaults and validation, in one declaration |
 | `#foundations/models`                     | find a model by exact id, by family (`haiku@latest`) or fuzzily                                         |
-| `#foundations/user-output`                | show a command's result to the user, in the terminal or an RPC host such as bb                          |
+| `#foundations/user-output`                | show a command's result to the user, in the terminal or an RPC host such as Paseo                       |
 | `#foundations/cmux`                       | raise or dismiss a native cmux notification                                                             |
 | `#foundations/task-links`                 | say "this is part of agent X's work", or attach what others say to an agent's tasks                     |
 | `#foundations/format`, `guards`, `errors` | format sizes and durations, check unknown data, describe errors                                         |
@@ -81,7 +81,7 @@ Run `npm run check` and `npm run test:workspace -- pi-foundations`.
 - `src/user-output.ts`: `userOutput(pi, customType)` returns `{ show(ctx, text, level?) }`,
   the one way a slash command shows text to the user. In the terminal UI
   (`ctx.mode === "tui"`) it calls `ctx.ui.notify(text, level)` unchanged. Anywhere
-  else it sends a displayed custom message, because an RPC host such as bb drops
+  else it sends a displayed custom message, because an RPC host such as Paseo may drop
   `notify` but renders `display: true` messages in its timeline. The text is
   sanitized, a warning or error leads with `Warning: ` or `Error: `, and it is
   capped at 120 lines / 12,000 characters (`capOutput`, with a line saying how

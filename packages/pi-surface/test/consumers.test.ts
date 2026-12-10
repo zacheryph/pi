@@ -13,11 +13,11 @@ describe("form consumer discovery", () => {
   it("reports live consumers while they advertise", () => {
     const bus = createEventBus();
     expect(hasFormConsumer(bus)).toBe(false);
-    const revokeBb = advertiseFormConsumer(bus, { name: "bb" });
+    const revokePaseo = advertiseFormConsumer(bus, { name: "paseo" });
     const revokeDashboard = advertiseFormConsumer(bus, { name: "dashboard" });
     expect(hasFormConsumer(bus)).toBe(true);
-    expect(listFormConsumers(bus)).toEqual([{ name: "bb" }, { name: "dashboard" }]);
-    revokeBb();
+    expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }, { name: "dashboard" }]);
+    revokePaseo();
     expect(listFormConsumers(bus)).toEqual([{ name: "dashboard" }]);
     revokeDashboard();
     expect(hasFormConsumer(bus)).toBe(false);
@@ -35,11 +35,11 @@ describe("form consumer discovery", () => {
     const bus = createEventBus();
     const changed = vi.fn();
     onFormCapabilityChanged(bus, changed);
-    const revokeBb = advertiseFormConsumer(bus, { name: "bb" });
+    const revokePaseo = advertiseFormConsumer(bus, { name: "paseo" });
     expect(changed.mock.calls).toEqual([[true]]);
     // A second consumer, and one of two withdrawing, change nothing.
     const revokeDashboard = advertiseFormConsumer(bus, { name: "dashboard" });
-    revokeBb();
+    revokePaseo();
     expect(changed.mock.calls).toEqual([[true]]);
     // The listener reads the state after the change.
     changed.mockImplementation(() => expect(hasFormConsumer(bus)).toBe(false));
@@ -52,7 +52,7 @@ describe("form consumer discovery", () => {
 
   it("starts from the current state, and stops after unsubscribing", () => {
     const bus = fakeEventBus();
-    advertiseFormConsumer(bus, { name: "bb" });
+    advertiseFormConsumer(bus, { name: "paseo" });
     const changed = vi.fn();
     const off = onFormCapabilityChanged(bus, changed);
     advertiseFormConsumer(bus, { name: "dashboard" });
@@ -78,14 +78,14 @@ describe("form consumer discovery", () => {
     const child = createEventBus();
     const changed = vi.fn();
     onFormCapabilityChanged(parent, changed);
-    advertiseFormConsumer(child, { name: "bb" });
+    advertiseFormConsumer(child, { name: "paseo" });
     expect(hasFormConsumer(parent)).toBe(false);
     expect(changed).not.toHaveBeenCalled();
   });
 
   it("revokes quietly on a bus Pi has retired", () => {
     const bus = fakeEventBus();
-    const revoke = advertiseFormConsumer(bus, { name: "bb" });
+    const revoke = advertiseFormConsumer(bus, { name: "paseo" });
     bus.emit.mockImplementation(() => {
       throw new Error("ctx is stale");
     });

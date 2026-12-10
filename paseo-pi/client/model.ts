@@ -301,7 +301,7 @@ const HTTPS_ONLY = /^https:\/\/\S+$/;
 
 /**
  * The link an item opens: the first field of its own detail whose value is a bare `https:` URL,
- * such as a pull request's. Only `https:`, as bb's renderer allows; none for anything else.
+ * such as a pull request's. Only `https:`; none for anything else.
  */
 export function itemLink(item: ExplorerItem): string | undefined {
   if (typeof item.detail !== "object") return undefined;

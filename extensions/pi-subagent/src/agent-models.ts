@@ -1,5 +1,5 @@
 /**
- * Agents as virtual models. A host that lists Pi's models (bb's picker) can then choose a main
+ * Agents as virtual models. A host that lists Pi's models (Paseo's picker) can then choose a main
  * agent: `agent/orchestrate`. Selecting one runs that profile (see main-agent-profile.ts);
  * the virtual model only decides which physical model answers each request.
  */

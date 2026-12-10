@@ -37,13 +37,13 @@ flowchart LR
   ext["Extensions<br/>viewRegistry · actionRegistry"] -- "views (JSON)<br/>widget · explorer · detail · session · summary · form · attention" --> bus(("Session bus<br/>pi.events"))
   ext -- "the same models, directly" --> tui["pi-ui<br/>terminal"]
   bus -- "collectDelivery<br/>(one snapshot per update)" --> dash["pi-dashboard hub"]
-  bus -- collectDelivery --> bb["pi-bb → bb plugin"]
-  tui & dash & bb -- "dispatchAction(id, args)" --> bus
+  bus -- "views, one at a time" --> paseo["paseo-pi → Paseo"]
+  tui & dash & paseo -- "dispatchAction(id, args)" --> bus
 ```
 
 Every model is plain JSON with no functions; behaviour is an `ActionRef`
 (`{ action, args? }`) the renderer dispatches. That is what lets the
-dashboard's hub and the bb plugin, which run outside Pi, draw the same views.
+dashboard's hub and the Paseo plugin, which run outside Pi, draw the same views.
 
 ## The rule
 
@@ -77,20 +77,20 @@ the moment it would have called a callback.
 | `ActionRef`, `JsonValue`, `JsonObject`                             | Behaviour by reference, and the JSON the model is made of                                           |
 
 An explorer's tabs are its filters. A tab marked `secondary` matters less
-(finished or merely referenced items): bb tucks secondary tabs into a **More**
-menu after the others, and a renderer that ignores the flag shows them as
+(finished or merely referenced items): a renderer may tuck secondary tabs into a **More**
+menu after the others, and one that ignores the flag shows them as
 ordinary tabs.
 
 A span can say which state its glyph stands for: `icon` (`done`, `active`,
-`blocked`…) lets a renderer with icons (bb) draw its own in the glyph's place.
+`blocked`…) lets a renderer with icons draw its own in the glyph's place.
 The terminal draws the text as it always has, so an icon span with empty text
 shows only where icons are drawn. `since` marks a span's text as an elapsed
 clock that started at that time (epoch milliseconds), so a renderer that does
-not redraw on a timer, such as bb drawing a snapshot, can keep it running.
+not redraw on a timer, such as one drawing a saved snapshot, can keep it running.
 
 A widget row's `lead` is a short column before its text, such as a clock. The
-terminal draws it two spaces before `left`; bb draws it after the row's state
-icon (the icon span in its right column), which starts every row.
+terminal draws it two spaces before `left`; a graphical renderer may draw it after the
+row's state icon, which starts every row.
 
 Every model type is a type alias, so a model is assignable to `JsonValue`.
 `isJsonValue`, `isJsonObject`, `isDetailContent`, `isBlock`, `isLine`, `isSpan`
@@ -107,7 +107,7 @@ too, refuse `NaN` and `Infinity`, and return false for a kind they do not know.
 
 Some state exists only while the Pi process that produced it runs: a running
 tool or agent, a ticking clock, a count of running things. A view shown after
-the process has gone, such as a saved snapshot in bb, settles that state, and
+the process has gone, such as a saved snapshot, settles that state, and
 it does so from explicit `live` marks alone, never by guessing from an icon,
 tone or text:
 
@@ -185,8 +185,8 @@ definition made in the factory and never removed would answer twice.
 ## Views
 
 A view is a named model an extension offers to every consumer of its session,
-such as the dashboard's page or the bb plugin, both reached through an adapter
-extension (pi-dashboard, pi-bb) that collects the session's views. Views live on the
+such as the dashboard's page, reached through an adapter
+extension (pi-dashboard) that collects the session's views. Views live on the
 same bus as actions, answered on the `surface:views` channel, and are
 defined and disposed the same way. Each copy of this library answers for all
 the views it defines on a bus with one listener, so a session's many views stay
@@ -248,7 +248,7 @@ therefore treats an announced id it cannot find as a removal, not as noise.
 A registry's `dispose` removes everything it defined without announcing. It
 runs at `session_shutdown` and before `session_start` defines again: at
 shutdown an announcement would make an adapter send a snapshot with every view
-gone, which a receiver that saves its last snapshot (bb) would keep, and on
+gone, which a receiver that saves its last snapshot would keep, and on
 `session_start` the new definitions announce themselves. A registry's
 `changed` does nothing for an id it does not currently define, so a late call
 after `dispose` never reaches a bus Pi has retired.
@@ -272,7 +272,7 @@ are dropped.
 ## Session, summary and form models
 
 These describe a session for consumers outside the terminal, such as the
-dashboard and bb. Display text and machine-readable values are separate fields:
+dashboard and Paseo. Display text and machine-readable values are separate fields:
 a consumer never parses a number out of a label or a widget's `meta`.
 
 **`session`** (`SessionModel`) holds what Pi itself knows about the session:
@@ -302,7 +302,7 @@ consumers format its value as one, and its label follows a size ("887 B in the
 store", "1.0 GiB store cap"). `isSummaryModel` refuses any other unit.
 
 `src/format.ts` holds the display text every renderer uses, so a count reads the
-same in the dashboard, bb and anywhere else:
+same in the dashboard, Paseo and anywhere else:
 
 | Function                    | Returns                                                       |
 | --------------------------- | ------------------------------------------------------------- |
@@ -423,7 +423,7 @@ it again before drawing a link, since a saved snapshot may come from anywhere.
 ### Attention rows
 
 `attentionRows(snapshot)` turns one session's views into the rows every
-consumer shows, so bb's Attention page, its context card and the dashboard
+consumer shows, so Paseo's Attention screen and the dashboard
 agree on what needs the user and in what order:
 
 ```ts
@@ -472,10 +472,10 @@ kind's malformed model into an error entry, and keeps the first entry for an id.
 or `{ ok: false, error }`) are the generic shapes for running an action from a
 receiver, checked by `isActionRequest` and `isActionResult`.
 
-Both transports send these: pi-dashboard's reporter to its hub (protocol 7) and
-pi-bb to the bb plugin (protocol 3). Each builds its snapshots with the functions
-below and runs every incoming `ActionRequest` through `dispatchAction` on the
-session's bus; the dashboard's Focus is its own host request, not an action.
+pi-dashboard's reporter sends these to its hub (protocol 7). It builds its
+snapshots with the functions below and runs every incoming `ActionRequest`
+through `dispatchAction` on the session's bus; the dashboard's Focus is its own
+host request, not an action.
 
 ## Collecting views
 
@@ -495,7 +495,7 @@ with or without `system.session`, and throws only when the bus itself does.
 ```ts
 const result = collectDelivery(pi.events, {
   id: String(process.pid),
-  budget: { maxBytes: BB_MESSAGE_BYTES, framingBytes: 256 },
+  budget: { maxBytes: DASHBOARD_LINE_BYTES, framingBytes: 256 },
 });
 if (result.ok) socket.send(`{"type":"update","snapshot":${result.json}}`);
 else report(result.error); // never skip an update silently
@@ -516,11 +516,10 @@ cannot be read, the result is `{ ok: false, error, bytes }` and nothing is to
 be sent; the adapter reports `error`. Options that leave no room, an invalid
 id and a malformed host throw.
 
-| Constant               | Bytes   | Ceiling                                                                       |
-| ---------------------- | ------- | ----------------------------------------------------------------------------- |
-| `MAX_VIEW_BYTES`       | 256 KiB | One view's model                                                              |
-| `BB_MESSAGE_BYTES`     | 2 MiB   | One message to the bb plugin (`MAX_MESSAGE_BYTES` in `bb-plugin/protocol.ts`) |
-| `DASHBOARD_LINE_BYTES` | 1 MiB   | One reporter line to the dashboard hub (`MAX_LINE_BYTES` in its protocol)     |
+| Constant               | Bytes   | Ceiling                                                                   |
+| ---------------------- | ------- | ------------------------------------------------------------------------- |
+| `MAX_VIEW_BYTES`       | 256 KiB | One view's model                                                          |
+| `DASHBOARD_LINE_BYTES` | 1 MiB   | One reporter line to the dashboard hub (`MAX_LINE_BYTES` in its protocol) |
 
 On the receiving side, `decodeJson(data, maxBytes)` checks one complete message
 or line (a string, measured as UTF-8, or bytes) against the ceiling before
@@ -555,7 +554,7 @@ actions and views; nothing is process-global and no form state is kept.
 
 ```ts
 // Consumer, once its connection is up and its form handler is ready:
-const revoke = advertiseFormConsumer(pi.events, { name: "bb" });
+const revoke = advertiseFormConsumer(pi.events, { name: "paseo" });
 // on disconnect or disposal:
 revoke();
 
@@ -579,7 +578,7 @@ Saved snapshots and fixtures never advertise: nobody can answer them.
 ## Saved snapshots
 
 `settleSnapshot(snapshot, settledAt)` returns a snapshot as it should be shown
-once its Pi process has gone, such as a thread bb restores from its saved
+once its Pi process has gone, such as a session the dashboard restores from its saved
 record; `settleViews(views, settledAt)` does the same for the views alone.
 `settledAt` is when the session stopped being live (epoch milliseconds), such
 as when its last snapshot was saved. The result is a new copy: the input is

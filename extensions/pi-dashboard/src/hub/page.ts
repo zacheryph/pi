@@ -10,7 +10,7 @@
 //
 // Count text comes from pi-surface's formatters and the "Needs you" rows from
 // its attentionRows, whose source the script embeds, so they read here exactly
-// as they do in bb.
+// as they do in Paseo.
 
 import { attentionRows, formatBytes, formatCount, formatSummaryCount } from "#surface";
 
@@ -800,7 +800,7 @@ function answerButton(record, questionnaire, solid, place) {
 // form and attention: "Needs you", what needs the user across sessions (the
 // index) or in one (\`solo\`, its page). attentionRows gives each session's
 // rows; here they are merged Blocking first, then ready, then stale, oldest
-// first, so the order matches bb's Attention page.
+// first, so the order matches Paseo's Attention screen.
 const NEED_RANK = { blocking: 0, ready: 1, stale: 2 };
 const needRank = (row) => NEED_RANK[row.kind === "blocking" ? "blocking" : row.state];
 function needs(records) {

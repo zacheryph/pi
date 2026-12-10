@@ -62,7 +62,7 @@ Paseo agent names: Paseo does not expose rename to plugins.
   publishes, live while it is open. While the agent has pull requests still
   in play, a pill with their count ("2 PRs · 1 failing") opens the
   [Git panel](#the-git-panel): its pull requests with their statuses, and its
-  worktrees, as bb's Pi Git tab has them. **Attention**, marked
+  worktrees. **Attention**, marked
   by an inbox in Paseo's sidebar, with a count (red while a question waits), opens the
   [Attention screen](#the-attention-screen): what every Personal Pi agent
   needs from you, running or stopped, beside a reading pane where you reply,
@@ -448,7 +448,7 @@ sequenceDiagram
 - **Actions** are the ones the session's views name: an attention item's
   `dismiss` (`git.attention.dismiss`) and `reply` (`todo.unblock`, with
   `{ text }` added to its arguments), `loadDetail`, and any other pi-surface
-  action. The extension runs them with `dispatchAction`, as pi-bb does for bb.
+  action. The extension runs them with `dispatchAction`.
 - **Forms go to Paseo only while a client shows them.** A client that shows
   questionnaires and answers them subscribes to `forms.watch` for the agents
   it watches (every agent by default). While at least one such subscriber
@@ -460,7 +460,7 @@ sequenceDiagram
   permission requests. A subscriber that leaves while a questionnaire is open
   (it releases, disconnects, or the plugin reloads) withdraws the consumer:
   pi-ask takes the questionnaire off the form and asks it through Pi's dialogs
-  instead, as it does when pi-bb's consumer goes. A new connection, after a
+  instead. A new connection, after a
   reload in Pi, hears the current answer at once.
 - **Questionnaires** reach the provider as a view, pi-ask's `ask.questions`
   of kind `form`. `forms.watch` sends each watched session's open
@@ -557,7 +557,7 @@ shows one agent's explorer and detail views on one page:
 
 An agent panel in the Explorer sidebar (`addAgentPanel`, id `git`, its tab
 titled **Git**) with the agent's pull requests and worktrees, the explorers
-bb's Pi Git tab shows (`client/git-panel.tsx`):
+pi-git publishes (`client/git-panel.tsx`):
 
 - **Pull requests** first: pi-git's `git.prs` explorer with its tabs (All,
   Draft, Open, Approved, then Closed and Other), each pull request's state,

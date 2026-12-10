@@ -46,7 +46,7 @@ from the page. The page has one renderer per view kind and knows no extension:
   file. Waiting sessions sort first and get a highlighted edge.
 - **summary**: each extension's counts as toned chips, its active item and a
   profile such as the main agent's (`agent · <profile>` on the card). A chip
-  reads as pi-surface's `formatSummaryCount` writes it, the same text bb shows:
+  reads as pi-surface's `formatSummaryCount` writes it, the same text Paseo shows:
   `1 worktree`, `12.4 KiB in the store`. Cards show the non-zero counts that
   are not muted or dim; the detail header shows every non-zero count.
 - **widget**: the extension's heading and rows, as the terminal draws them.
@@ -107,7 +107,7 @@ added as adapters in `src/terminal.ts`.
 The **Needs you** panel heads the index whenever any listed session needs you,
 and a session's page has one of its own. Its rows come from pi-surface's
 `attentionRows`, whose source the page embeds as it does the count formatters,
-so they match bb's Attention page in content and order:
+so they match Paseo's Attention screen in content and order:
 
 | Row          | From                                                               | Action on the page                       |
 | ------------ | ------------------------------------------------------------------ | ---------------------------------------- |

@@ -8,13 +8,10 @@ checkout: there is no build step and nothing is published.
 | `extensions/<name>/`       | One Pi extension per npm workspace, registered in the root `pi.extensions`         |
 | `packages/<name>/`         | Shared libraries (pi-surface, pi-ui, pi-work, …); Pi never loads them on their own |
 | `skills/`                  | Skills shipped in the bundle                                                       |
-| `bb-plugin/`               | The bb plugin for pi-bb: its own package and toolchain, not a workspace            |
-| `bb-ideas/`                | The Ideas bb plugin (capture, Ideas page, start a thread): own package, no Pi      |
-| `bb-personal-pi/`          | Personal Pi: bb's Pi provider imported as a plugin we own, with its own package    |
 | `paseo-pi/`                | Personal Pi for Paseo: Paseo's Pi provider as a plugin we own, its own package     |
 | `paseo-ideas/`             | Standalone Paseo Ideas app: capture, drafts and agent launch; own package, no Pi   |
-| `paseo-now-playing/`       | Paseo sidebar music player, ported from a bb plugin; own package, no Pi            |
-| `scripts/host-plugins.mjs` | The host plugins (bb, Paseo), with the packages each may reach; tooling reads it   |
+| `paseo-now-playing/`       | Paseo sidebar music player; own package, no Pi                                     |
+| `scripts/host-plugins.mjs` | The host plugins (Paseo), with the packages each may reach; tooling reads it       |
 | `test/`                    | Bundle scenario tests: behaviour that exists only when extensions run together     |
 | `.agents/skills/`          | Skills for working on this repository (also `.claude/skills/`); not in the bundle  |
 
@@ -56,14 +53,14 @@ commits, so pick the type honestly and make the description say what changed:
 
 ```text
 feat(pi-git): retire worktrees once their pull requests have merged
-fix(bb-plugin): keep the context row's inset when it wraps
+fix(paseo-pi): keep the git panel's inset when it wraps
 docs: explain the commit subject check in CONTRIBUTING.md
 ```
 
 - **type**: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style` or `revert`, in lowercase.
 - **scope**: the workspace or directory you changed, as its directory is named
-  (`pi-git`, `pi-surface`, `bb-plugin`, `bb-ideas`, `bb-personal-pi`, `paseo-pi`, `paseo-ideas`, `paseo-now-playing`, `skills`,
+  (`pi-git`, `pi-surface`, `paseo-pi`, `paseo-ideas`, `paseo-now-playing`, `skills`,
   `scripts`);
   several are comma-separated, and a change across the whole repository has
   none. Add `!` before the colon for a breaking change.
@@ -121,7 +118,7 @@ extension again. So, in any extension:
   note when state changes instead.
 - Guard UI with `ctx.hasUI`; re-read `ctx` from each event, since a captured one
   goes stale after reload. Command output goes through `userOutput` from
-  `pi-foundations`, so RPC hosts such as bb see it.
+  `pi-foundations`, so RPC hosts such as Paseo see it.
 - Settings are declared once with `defineSettings` (`pi-foundations`); never
   read a settings file yourself.
 - Tools keep output bounded and set `annotations.readOnlyHint` when they only
@@ -138,13 +135,6 @@ available width. Subtract padding before layout/truncation, and render blank bod
 rows when the width cannot fit both padding spaces plus content. Cover narrow
 widths and ANSI/wide Unicode text in rendering tests.
 
-## bb plugin spacing
-
-In `bb-plugin/`, match bb's own chrome: the content a slot draws inside a bb
-card (stack card bodies, context row segments) uses bb's 12px inset, so icons
-and text line up with bb's header. Check a layout change in real bb with the
-`bb-screenshot` skill: `bb-shot.mjs --expand --check` must pass.
-
 ## READMEs
 
 READMEs show before they explain. The root `README.md` is the welcome: what the
@@ -158,7 +148,7 @@ library's README opens with its interface instead: the calls to make, a short
 code sample, and a diagram when data moves through it.
 
 - Terminal images come from `.agents/skills/tui-screenshot/scripts/docs-images.mjs`;
-  native bb and Paseo images use their respective screenshot skills. When a change
+  native Paseo images use the Paseo screenshot skill. When a change
   alters what an image shows, regenerate it in the actual host.
 - When imports between workspaces change, update the root README's "Who
   imports what" table and diagrams.
@@ -187,7 +177,7 @@ Packages never depend on or import extensions: no extension in a package's
 dependencies, `imports` or `exports`, and no relative import into `extensions/`.
 Extensions publish state for displays as `pi-surface` views and actions;
 host plugins reach only the packages `scripts/host-plugins.mjs` lists for them
-(`bb-plugin/`: `pi-surface`), and the standalone dashboard hub only `pi-surface`. `npm run verify:bundle` enforces this
+(`paseo-pi/`: `pi-surface`), and the standalone dashboard hub only `pi-surface`. `npm run verify:bundle` enforces this
 (`scripts/package-boundary.mjs`).
 
 ## Vendored extensions
@@ -223,14 +213,13 @@ conditional wording only for tools from packages outside this repository.
 
 Skills for working on this repository, in `.agents/skills/`:
 
-| Skill              | Use it to                                                                 |
-| ------------------ | ------------------------------------------------------------------------- |
-| `new-extension`    | Scaffold and register a first-party extension, or add a shared package    |
-| `import-extension` | Bring in a third-party extension or bb plugin as a verbatim first commit  |
-| `surface-view`     | Publish an extension's state or actions so the dashboard and bb show them |
-| `tui-screenshot`   | Screenshot the TUI on a scripted model; regenerate the README images      |
-| `bb-screenshot`    | Run a private bb with the plugin, screenshot it and check its insets      |
-| `paseo-screenshot` | Run a private Paseo with Pi on the scripted model; screenshot its web UI  |
+| Skill              | Use it to                                                                    |
+| ------------------ | ---------------------------------------------------------------------------- |
+| `new-extension`    | Scaffold and register a first-party extension, or add a shared package       |
+| `import-extension` | Bring in a third-party extension or Paseo plugin as a verbatim first commit  |
+| `surface-view`     | Publish an extension's state or actions so the dashboard and Paseo show them |
+| `tui-screenshot`   | Screenshot the TUI on a scripted model; regenerate the README images         |
+| `paseo-screenshot` | Run a private Paseo with Pi on the scripted model; screenshot its web UI     |
 
 `make-it-easy` and `execute-roadmap` ship in `skills/` and are also linked into
 `.agents/skills/`, so agents working on this repository plan and carry out

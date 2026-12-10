@@ -151,7 +151,7 @@ Colors are a fixed dark palette, not your terminal theme.
 
 ## README images
 
-Every image in `docs/images/` (except `banner.png` and `bb/`) comes from a
+Every image in `docs/images/` (except `banner.png` and `paseo/`) comes from a
 scenario in `scenarios/docs/`, listed with its actions in
 `scripts/docs-images.mjs`:
 

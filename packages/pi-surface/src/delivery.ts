@@ -3,12 +3,12 @@ import { isArrayOf, isRecord, isString, isText, optional, uniqueBy } from "#src/
 import { isJsonValue, type JsonValue } from "#src/json";
 import { isViewKind, isViewModel, VIEW_ID, type ViewKind, type ViewModelOf } from "#src/views";
 
-// Types and guards for what an adapter (pi-bb, the dashboard reporter) sends a
+// Types and guards for what an adapter (the dashboard reporter) sends a
 // receiver. Nothing here knows a transport, an adapter or an extension.
 
 /** Longest error an entry or action result carries, in UTF-16 units. */
 export const MAX_VIEW_ERROR = 500;
-/** Longest delivery id: the bb plugin's limit on a session id. */
+/** Longest delivery id. */
 export const MAX_DELIVERY_ID = 128;
 
 /**

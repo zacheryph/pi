@@ -21,14 +21,12 @@
     "extensions/pi-git",
     "test",
     "packages/pi-surface",
-    "extensions/pi-bb",
     "extensions/pi-attention"
   ],
   "scripts": {
     "setup": "node scripts/bundle.mjs setup",
     "deps": "node scripts/bundle.mjs deps",
     "setup:pi": "node scripts/bundle.mjs setup:pi",
-    "setup:bb": "node scripts/bundle.mjs setup:bb",
     "setup:hooks": "git config core.hooksPath .githooks",
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "precommit": "node scripts/precommit.mjs",
@@ -65,7 +63,6 @@
       "./extensions/pi-git/src/index.ts",
       "./extensions/pi-dashboard/src/index.ts",
       "./extensions/pi-ask/src/index.ts",
-      "./extensions/pi-bb/src/index.ts",
       "./extensions/pi-attention/src/index.ts"
     ],
     "skills": [

@@ -13,7 +13,7 @@ export const FORM_CONSUMERS_CHANGED_EVENT = "surface:form-consumers-changed";
 export const FORM_CONSUMERS_VERSION = 1;
 
 export interface FormConsumerInfo {
-  /** Who answers, for logs and diagnostics, e.g. `bb` or `dashboard`. */
+  /** Who answers, for logs and diagnostics, e.g. `paseo` or `dashboard`. */
   name: string;
   /** Prefer Pi dialogs for one text or single-select question; questionnaires still use forms. */
   singleQuestionDialogs?: true;

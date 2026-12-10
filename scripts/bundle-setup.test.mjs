@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-void test("setup skips repeat installs, retries bb failures and reports when Pi source changes", (t) => {
+void test("setup skips repeat installs and reports when Pi source changes", (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "pi bundle setup ' 雪-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -33,14 +33,11 @@ void test("setup skips repeat installs, retries bb failures and reports when Pi 
   });
   write("packages/pi-surface/package.json", { name: "pi-surface" });
   write("packages/pi-surface/src/index.ts", "export const value = 1;");
-  write("bb-plugin/package.json", { name: "pi-surface-plugin" });
-  write("bb-ideas/package.json", { name: "ideas-plugin" });
-  write("bb-personal-pi/package.json", { name: "personal-pi-plugin" });
   write("paseo-pi/package.json", { name: "paseo-plugin-personal-pi" });
   write("paseo-ideas/package.json", { name: "paseo-plugin-ideas" });
   write("paseo-now-playing/package.json", { name: "paseo-plugin-now-playing" });
 
-  // npm creates the hidden lock, Pi persists the registration and bb registers a built plugin.
+  // npm creates the hidden lock and Pi persists the registration.
   const tool = `#!${process.execPath}
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -63,24 +60,9 @@ if (name === "npm") {
     log("pi install");
     write(path, { packages: [root] });
   }
-} else {
-  const path = join(root, "bb.json");
-  const plugins = read(path, []);
-  if (args[1] === "list") {
-    console.log(JSON.stringify({ plugins }));
-  } else {
-    const rootDir = args[2];
-    const id = basename(rootDir);
-    log("bb install " + id);
-    if (process.env.SETUP_FAIL === id) process.exit(23);
-    const plugin = { id, rootDir, status: "running" };
-    write(join(rootDir, "dist", "app.js"), id);
-    write(path, [...plugins.filter((item) => item.id !== id), plugin]);
-    console.log(JSON.stringify({ plugin }));
-  }
 }
 `;
-  for (const name of ["npm", "bb"]) {
+  for (const name of ["npm"]) {
     write(`bin/${name}`, tool);
     chmodSync(join(root, "bin", name), 0o755);
   }
@@ -100,40 +82,27 @@ export const SettingsManager = { create: (_, agentDir) => ({
 }) };`,
   );
 
-  const setup = (fail = "") => {
+  const setup = () => {
     write("calls", "");
     const result = spawnSync(process.execPath, ["scripts/bundle.mjs", "setup"], {
       cwd: root,
       encoding: "utf8",
-      env: { ...process.env, PATH: join(root, "bin"), SETUP_FIXTURE: root, SETUP_FAIL: fail },
+      env: { ...process.env, PATH: join(root, "bin"), SETUP_FIXTURE: root },
     });
     const calls = readFileSync(join(root, "calls"), "utf8").trim().split("\n").filter(Boolean);
     return { ...result, calls };
   };
 
-  const first = setup("bb-ideas");
-  assert.equal(first.status, 1);
+  const first = setup();
+  assert.equal(first.status, 0, first.stderr);
   assert.deepEqual(first.calls, [
     "npm root",
-    "npm bb-plugin",
-    "npm bb-ideas",
-    "npm bb-personal-pi",
     "npm paseo-pi",
     "npm paseo-ideas",
     "npm paseo-now-playing",
     "pi install",
-    "bb install bb-plugin",
-    "bb install bb-ideas",
   ]);
-  assert.match(first.stderr, /bb exited with status 23/);
   assert.match(first.stdout, /Run \/reload/);
-
-  const retry = setup();
-  assert.equal(retry.status, 0, retry.stderr);
-  // The first failure stopped setup, so the plugin after it installs now too.
-  assert.deepEqual(retry.calls, ["bb install bb-ideas", "bb install bb-personal-pi"]);
-  assert.match(retry.stdout, /Built and installed bb-ideas/);
-  assert.match(retry.stdout, /No \/reload needed/);
 
   const repeat = setup();
   assert.equal(repeat.status, 0, repeat.stderr);
@@ -144,13 +113,7 @@ export const SettingsManager = { create: (_, agentDir) => ({
   write("packages/pi-surface/src/index.ts", "export const value = 2;");
   const shared = setup();
   assert.equal(shared.status, 0, shared.stderr);
-  assert.deepEqual(shared.calls, ["bb install bb-plugin"]);
+  assert.deepEqual(shared.calls, []);
   assert.match(shared.stdout, /Pi bundle files changed/);
   assert.match(shared.stdout, /Run \/reload/);
-
-  write("bb-ideas/app.tsx", "// bb-only edit");
-  const bbOnly = setup();
-  assert.equal(bbOnly.status, 0, bbOnly.stderr);
-  assert.deepEqual(bbOnly.calls, ["bb install bb-ideas"]);
-  assert.match(bbOnly.stdout, /No \/reload needed/);
 });

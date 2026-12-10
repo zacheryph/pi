@@ -484,8 +484,8 @@ export default function (pi: ExtensionAPI) {
     activate: activateProfile(pi, agentModels, mainProfile),
     show: (c, text, level) => output.show(c, text, level),
   };
-  // The same switch for hosts that do not list slash commands (bb's composer runs these), and a
-  // stop for hosts that draw a subagent's Stop themselves (Paseo's Pi panel).
+  // The same switch for hosts that do not list slash commands (Paseo's Pi panel runs these), and a
+  // stop for hosts that draw a subagent's Stop themselves.
   const actions = actionRegistry(pi.events);
   pi.on("session_start", (_event, ctx) => {
     actions.dispose();
