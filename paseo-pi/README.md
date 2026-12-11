@@ -702,6 +702,43 @@ first use. What was saved holds a session between two connections of its Pi,
 but only for 60 s after the last one ended (or after the open), so a Pi that
 never connects again can't keep a reopened runtime forever.
 
+**What each agent owes is also agent metadata**, under `pi.attention`, so
+any reader of Paseo's agent list (Work) sees it, for a stopped agent too:
+
+```json
+{
+  "version": 1,
+  "total": 3,
+  "items": [
+    {
+      "id": "pr:github.com/acme/web#42",
+      "viewId": "git.attention",
+      "category": "review",
+      "title": "Review acme/web#42",
+      "reason": "Draft at a13c90e",
+      "state": "ready",
+      "since": 1764660000000,
+      "link": { "url": "https://github.com/acme/web/pull/42", "label": "acme/web#42" },
+      "actions": ["dismiss", "open"]
+    }
+  ]
+}
+```
+
+Personal Pi owns the key; `shared/pi-attention-metadata.ts` holds its schema
+and contract. It lists the items of the agent's `attention` views (never
+questions or dialogs: those are Paseo permission requests), with each title as
+plain text and `actions` naming what the item offers in Personal Pi. `total`
+counts as `owedIn` does. The value stays under 4 KB: items beyond it are left
+out, ready before stale and oldest first, and `total` still counts them. The
+key is cleared when nothing is owed, and kept when the session's Pi reloads;
+once the session closes, items marked `live` leave it. Writes go through
+`AttentionPublisher` (`server/attention-publisher.ts`), debounced per agent
+(500 ms) and skipped when the value has not changed, through the Paseo API the
+`agent.open.before` hook hands over (the provider has none of its own). A
+failed write is logged, never thrown, and a value that comes before any hook
+has run waits for it. A reader ignores a `version` it does not know.
+
 **Clients read every agent's attention** through `attention.list` and
 `attention.watch` (contracts in `shared/attention-rpc.ts`), both taking an
 optional `{ agentId? }`. An agent is listed while a Personal Pi session runs
