@@ -1,0 +1,169 @@
+/**
+ * The Work screen: what needs you across every agent and provider, as a list beside a reading
+ * pane (a two-line preview per row; the selected row in full with what can be done about it).
+ * On a phone the list comes first and the pane takes its place, with Back. `model.ts` decides
+ * the order and how a row reads; `pane.tsx` draws the rows and the pane.
+ */
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Text, View } from "react-native";
+
+import type { WorkRow } from "../shared/rows.ts";
+import { nextSelection, summaryText } from "./model.ts";
+import { InboxRow, Message, WorkPane, type Look, type WorkActions } from "./pane.tsx";
+import type { WorkStore } from "./store.ts";
+
+/** The screen's id: `openScreen({ screenId: "work", params: { item } })`. */
+export const WORK_SCREEN = "work";
+
+/** The list's width beside the pane. */
+const LIST_WIDTH = 360;
+
+export function createWorkScreen(store: WorkStore, actions: WorkActions) {
+  return function WorkScreen(props: PluginScreenProps) {
+    const snapshot = useSyncExternalStore(store.listen, store.get);
+    const compact = props.layout.compact;
+    const look: Look = { colors: props.theme.colors, inset: compact ? 16 : 24 };
+    const rows = snapshot.list.rows;
+    const [selected, setSelected] = useState<string | null>(props.params.item ?? null);
+    const requested = useRef<string | null>(props.params.item ?? null);
+    useEffect(() => {
+      if (props.params.item) {
+        requested.current = props.params.item;
+        setSelected(props.params.item);
+      }
+    }, [props.params.item]);
+    const before = useRef<readonly WorkRow[]>(rows);
+    const current = nextSelection(before.current, rows, selected, !compact, requested.current);
+    useEffect(() => {
+      before.current = rows;
+      if (rows.some((row) => row.key === requested.current)) requested.current = null;
+      if (current !== selected) setSelected(current);
+    }, [rows, current, selected]);
+    const select = (key: string | null) => {
+      requested.current = null;
+      setSelected(key);
+    };
+    const row = rows.find((each) => each.key === current);
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+      const timer = setInterval(() => setNow(Date.now()), 30_000);
+      return () => clearInterval(timer);
+    }, []);
+    const navigation = props.navigation;
+    const openAgent = navigation
+      ? (agentId: string) => navigation.openAgent({ agentId })
+      : undefined;
+    const openWorkspace = navigation
+      ? (workspaceId: string) => navigation.openWorkspace({ workspaceId })
+      : undefined;
+
+    const list = (
+      <Inbox
+        look={look}
+        rows={rows}
+        selected={compact ? null : (current ?? null)}
+        status={snapshot.status}
+        error={snapshot.error}
+        onSelect={select}
+      />
+    );
+    const pane = row ? (
+      <WorkPane
+        key={row.key}
+        look={look}
+        row={row}
+        now={now}
+        actions={actions}
+        onOpenAgent={openAgent}
+        onOpenWorkspace={openWorkspace}
+        onBack={compact ? () => select(null) : undefined}
+      />
+    ) : null;
+
+    // Keep the pane in the same place in the React tree when the layout changes, so a
+    // question's draft answers survive a resize or rotation.
+    return (
+      <View
+        style={{ flex: 1, flexDirection: "row", backgroundColor: look.colors.surface0 }}
+        testID="work-screen"
+      >
+        <View
+          style={{
+            display: compact && pane ? "none" : "flex",
+            flex: compact ? 1 : undefined,
+            width: compact ? undefined : LIST_WIDTH,
+            borderRightWidth: compact ? 0 : 1,
+            borderRightColor: look.colors.border,
+          }}
+        >
+          {list}
+        </View>
+        <View style={{ display: compact && !pane ? "none" : "flex", flex: 1, minWidth: 0 }}>
+          {pane ?? (
+            <View style={{ padding: look.inset }}>
+              <Message look={look} text={rows.length ? "Choose an item." : ""} />
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  };
+}
+
+function Inbox(props: {
+  look: Look;
+  rows: readonly WorkRow[];
+  selected: string | null;
+  status: string;
+  error: Error | undefined;
+  onSelect: (key: string) => void;
+}) {
+  const { look, rows } = props;
+  const { colors } = look;
+  let empty: string | null = null;
+  if (!rows.length)
+    empty =
+      props.status === "connecting"
+        ? "Loading…"
+        : props.status === "stale"
+          ? "Can't reach Work's server right now."
+          : "Nothing needs you.";
+  return (
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingVertical: look.inset, gap: 12 }}
+      testID="work-list"
+    >
+      <View style={{ paddingHorizontal: look.inset, gap: 4 }}>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+          {summaryText(rows) ?? "Every agent, every provider"}
+        </Text>
+        {props.status === "stale" ? (
+          <Message
+            look={look}
+            text={`Lost the connection to Work's server${props.error ? ` (${props.error.message})` : ""}; reconnecting…`}
+          />
+        ) : null}
+      </View>
+      {empty !== null ? (
+        <View style={{ paddingHorizontal: look.inset }}>
+          <Message look={look} text={empty} />
+        </View>
+      ) : (
+        <View>
+          {rows.map((row) => (
+            <InboxRow
+              key={row.key}
+              look={look}
+              row={row}
+              selected={row.key === props.selected}
+              onPress={() => props.onSelect(row.key)}
+            />
+          ))}
+        </View>
+      )}
+    </ScrollView>
+  );
+}

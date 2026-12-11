@@ -82,6 +82,7 @@ place.
 | [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                          | [`paseo-pi/`](paseo-pi/README.md)                   |
 | [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.    | Ideas sidebar, Command Center, New idea             |
 | [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.         | Sidebar footer **Now Playing**                      |
+| [**Work for Paseo**](paseo-work/README.md)                        | What needs you across every agent and provider: answer questions and permission requests in place, open what Personal Pi agents owe you.     | Work sidebar, Command Center **Open Work**          |
 
 ### Skills
 

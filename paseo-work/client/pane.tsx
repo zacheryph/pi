@@ -1,0 +1,499 @@
+/**
+ * The Work screen's pieces: a row of the list, and the reading pane that shows one row in full
+ * with what can be done about it. The look is Personal Pi's Attention screen
+ * (`paseo-pi/client/attention-pane.tsx`), copied: plugins cannot import each other.
+ *
+ * - A question is answered inline with a Questions form: options (one, or several for a
+ *   multi-select question), words of your own, a note per question and one for the whole.
+ * - A permission request gets its own buttons, or Allow and Deny.
+ * - An owed item opens in its agent: Personal Pi's attention panel, where it can be replied to
+ *   or dismissed (`row.deepLink`).
+ * - Every row can open its agent.
+ */
+import { useAgent, type PluginHostProps } from "@getpaseo/plugin/client";
+import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
+import { useRef, useState } from "react";
+import { Pressable, Text, View } from "react-native";
+
+import type { WorkOutcome, WorkQuestion, WorkResponse, WorkRow } from "../shared/rows.ts";
+import {
+  choose,
+  complete,
+  emptyDrafts,
+  kindLabel,
+  outcomeText,
+  permissionButtons,
+  rowIcon,
+  rowMeta,
+  stateText,
+  toResponse,
+  type Draft,
+} from "./model.ts";
+
+export type Colors = PluginHostProps["theme"]["colors"];
+
+export interface Look {
+  colors: Colors;
+  /** The inset from the screen's edges: 16 on phones, as Paseo's chat has, 24 on desktop. */
+  inset: number;
+}
+
+/** What the pane asks the plugin to do. */
+export interface WorkActions {
+  answer(key: string, response: WorkResponse): Promise<WorkOutcome>;
+  openUrl(url: string): void;
+  /** Open the row's deep link in its workspace. */
+  openDeepLink(row: WorkRow): void;
+}
+
+/** The pane's widest content: Paseo's chat column. */
+export const PANE_WIDTH = 760;
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+// ---------------------------------------------------------------------------------------------
+// A row of the list
+// ---------------------------------------------------------------------------------------------
+
+export function InboxRow(props: {
+  look: Look;
+  row: WorkRow;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const { look, row } = props;
+  const { colors } = look;
+  const agent = useAgentName(row.agentId);
+  const preview = [agent, row.reason].filter(Boolean).join(" · ");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: props.selected }}
+      testID={`work-row-${row.key}`}
+      onPress={props.onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        gap: 12,
+        paddingHorizontal: look.inset,
+        paddingVertical: 10,
+        backgroundColor: props.selected || pressed ? colors.surface2 : "transparent",
+        borderLeftWidth: 3,
+        borderLeftColor: props.selected ? colors.accent : "transparent",
+      })}
+    >
+      <View style={{ paddingTop: 2 }}>
+        <Icon
+          name={rowIcon(row)}
+          size={16}
+          color={
+            row.blocking
+              ? colors.statusDanger
+              : row.kind === "error"
+                ? colors.statusWarning
+                : colors.foregroundMuted
+          }
+        />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 14 }}>
+            {row.title}
+          </Text>
+          <StatePill look={look} row={row} />
+        </View>
+        <Text numberOfLines={2} style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+          {preview}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function StatePill({ look, row }: { look: Look; row: WorkRow }) {
+  const { colors } = look;
+  const text = stateText(row);
+  const color =
+    text === "Blocking"
+      ? colors.statusDanger
+      : text === "Stale"
+        ? colors.foregroundMuted
+        : colors.statusWarning;
+  return (
+    <View
+      style={{
+        paddingHorizontal: 6,
+        borderRadius: 4,
+        backgroundColor: colors.surface1,
+        borderWidth: 1,
+        borderColor: colors.border,
+      }}
+    >
+      <Text style={{ color, fontSize: 11, fontWeight: "600" }}>{text}</Text>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The reading pane
+// ---------------------------------------------------------------------------------------------
+
+export function WorkPane(props: {
+  look: Look;
+  row: WorkRow;
+  now: number;
+  actions: WorkActions;
+  onOpenAgent: ((agentId: string) => void) | undefined;
+  onOpenWorkspace: ((workspaceId: string) => void) | undefined;
+  onBack: (() => void) | undefined;
+}) {
+  const { look, row, actions } = props;
+  const { colors } = look;
+  const agent = useAgentName(row.agentId);
+  const [note, setNote] = useState<{ text: string; error?: boolean } | undefined>();
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  /** One request at a time. */
+  const answer = async (start: string, response: WorkResponse, done: string) => {
+    if (pending.current) return false;
+    pending.current = true;
+    setBusy(true);
+    setNote({ text: start });
+    try {
+      const refused = outcomeText(await actions.answer(row.key, response));
+      setNote(refused ? { text: refused, error: true } : { text: done });
+      return !refused;
+    } catch (error) {
+      setNote({ text: errorText(error), error: true });
+      return false;
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
+  const canAnswer = row.capabilities.includes("answer");
+  const deepLink = row.deepLink && row.workspaceId ? row.deepLink : undefined;
+  return (
+    <View style={{ flex: 1 }} testID="work-pane">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: look.inset }}>
+        <View style={{ width: "100%", maxWidth: PANE_WIDTH, gap: 12 }}>
+          {props.onBack ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to the list"
+              testID="work-back"
+              onPress={props.onBack}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                alignSelf: "flex-start",
+              }}
+            >
+              <Icon name="ChevronLeft" size={16} color={colors.foregroundMuted} />
+              <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>Work</Text>
+            </Pressable>
+          ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            <Icon name={rowIcon(row)} size={14} color={colors.foregroundMuted} />
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+              {`${kindLabel(row)} · ${agent}`}
+            </Text>
+            <StatePill look={look} row={row} />
+          </View>
+          <Text style={{ color: colors.foreground, fontSize: 17 }}>{row.title}</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+            {rowMeta(row, props.now)}
+          </Text>
+          {row.reason ? (
+            <Text
+              style={{
+                color: row.kind === "error" ? colors.statusDanger : colors.foreground,
+                fontSize: 14,
+              }}
+            >
+              {row.reason}
+            </Text>
+          ) : null}
+          {row.kind === "question" && row.questions && canAnswer ? (
+            <Questions
+              look={look}
+              questions={row.questions}
+              busy={busy}
+              onSubmit={(response) =>
+                answer("Sending your answers…", response, "Answers sent; the agent carries on.")
+              }
+              onDecline={() =>
+                answer(
+                  "Declining…",
+                  { type: "decision", behavior: "deny" },
+                  "Declined; the agent carries on without answers.",
+                )
+              }
+            />
+          ) : null}
+          {row.kind === "permission" && canAnswer ? (
+            <View
+              style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+              testID="work-permission"
+            >
+              {permissionButtons(row).map((button, index) => (
+                <Button
+                  key={button.id ?? index}
+                  look={look}
+                  primary={button.variant === "primary"}
+                  danger={button.variant === "danger"}
+                  label={button.label}
+                  disabled={busy}
+                  testID={`work-permission-${button.id ?? button.behavior}`}
+                  onPress={() =>
+                    void answer(
+                      `${button.label}…`,
+                      {
+                        type: "decision",
+                        behavior: button.behavior,
+                        ...(button.id === undefined ? {} : { actionId: button.id }),
+                      },
+                      button.behavior === "allow" ? "Allowed." : "Denied.",
+                    )
+                  }
+                />
+              ))}
+            </View>
+          ) : null}
+          {row.kind === "owed" && !deepLink ? (
+            <Message look={look} text="Reply to it or dismiss it in its agent." />
+          ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {deepLink ? (
+              <Button
+                look={look}
+                primary
+                label="Open in agent"
+                testID="work-open-in-agent"
+                onPress={() => {
+                  actions.openDeepLink(row);
+                  props.onOpenWorkspace?.(row.workspaceId);
+                }}
+              />
+            ) : null}
+            {row.link ? (
+              <Button
+                look={look}
+                primary={!deepLink}
+                label={`Open ${row.link.label}`}
+                onPress={() => actions.openUrl(row.link!.url)}
+              />
+            ) : null}
+            {props.onOpenAgent ? (
+              <Button
+                look={look}
+                primary={row.kind === "error"}
+                label="Open agent"
+                testID="work-open-agent"
+                onPress={() => props.onOpenAgent?.(row.agentId)}
+              />
+            ) : null}
+          </View>
+          {note ? (
+            <Text
+              accessibilityRole="text"
+              testID="work-note"
+              style={{
+                color: note.error ? colors.statusDanger : colors.foregroundMuted,
+                fontSize: 13,
+              }}
+            >
+              {note.text}
+            </Text>
+          ) : null}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function Questions(props: {
+  look: Look;
+  questions: readonly WorkQuestion[];
+  busy: boolean;
+  onSubmit: (response: WorkResponse) => Promise<boolean>;
+  onDecline: () => Promise<boolean>;
+}) {
+  const { look, questions } = props;
+  const { colors } = look;
+  const [drafts, setDrafts] = useState<Draft[]>(() => emptyDrafts(questions));
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState(false);
+  const edit = (index: number, change: (draft: Draft) => Draft) =>
+    setDrafts((was) => was.map((draft, at) => (at === index ? change(draft) : draft)));
+  const disabled = props.busy || sent;
+  const input = {
+    padding: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface1,
+    color: colors.foreground,
+    fontSize: 13,
+  } as const;
+  return (
+    <View style={{ gap: 16 }} testID="work-questions">
+      {questions.map((question, index) => {
+        const draft = drafts[index] ?? { options: [], text: "", note: "" };
+        return (
+          <View key={index} style={{ gap: 8 }}>
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
+              {question.multiSelect ? `${question.header} · choose any` : question.header}
+            </Text>
+            <Text style={{ color: colors.foreground, fontSize: 14 }}>{question.question}</Text>
+            {question.options.length ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {question.options.map((option, at) => {
+                  const chosen = draft.options.includes(at);
+                  return (
+                    <Pressable
+                      key={at}
+                      accessibilityRole={question.multiSelect ? "checkbox" : "radio"}
+                      accessibilityState={{ checked: chosen, disabled }}
+                      accessibilityHint={option.description}
+                      disabled={disabled}
+                      testID={`work-option-${index}-${at}`}
+                      onPress={() => edit(index, (d) => choose(d, at, question.multiSelect))}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: chosen ? colors.accent : colors.border,
+                        backgroundColor: chosen ? colors.surface2 : "transparent",
+                      }}
+                    >
+                      <Text style={{ color: colors.foreground, fontSize: 13 }}>{option.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+            <TextInput
+              value={draft.text}
+              editable={!disabled}
+              onChangeText={(text) => edit(index, (d) => ({ ...d, text }))}
+              placeholder={question.options.length ? "Or in your own words…" : "Your answer…"}
+              placeholderTextColor={colors.foregroundMuted}
+              testID={`work-text-${index}`}
+              style={input}
+            />
+            <TextInput
+              value={draft.note}
+              editable={!disabled}
+              onChangeText={(text) => edit(index, (d) => ({ ...d, note: text }))}
+              placeholder="Note for this answer (optional)"
+              placeholderTextColor={colors.foregroundMuted}
+              testID={`work-note-${index}`}
+              style={{ ...input, fontSize: 12 }}
+            />
+          </View>
+        );
+      })}
+      <TextInput
+        value={note}
+        editable={!disabled}
+        onChangeText={setNote}
+        placeholder="A note for the whole (optional)"
+        placeholderTextColor={colors.foregroundMuted}
+        multiline
+        testID="work-global-note"
+        style={{ ...input, minHeight: 48 }}
+      />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <Button
+          look={look}
+          primary
+          label="Send answers"
+          disabled={disabled || !complete(drafts)}
+          testID="work-submit"
+          onPress={() =>
+            void props
+              .onSubmit(toResponse(questions, drafts, note))
+              .then((ok) => ok && setSent(true))
+          }
+        />
+        <Button
+          look={look}
+          label="Decline"
+          disabled={disabled}
+          testID="work-decline"
+          onPress={() => void props.onDecline().then((ok) => ok && setSent(true))}
+        />
+      </View>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chrome
+// ---------------------------------------------------------------------------------------------
+
+export function Message(props: { look: Look; text: string; tone?: "error" }) {
+  return (
+    <Text
+      style={{
+        color:
+          props.tone === "error"
+            ? props.look.colors.statusDanger
+            : props.look.colors.foregroundMuted,
+        fontSize: 13,
+      }}
+    >
+      {props.text}
+    </Text>
+  );
+}
+
+function Button(props: {
+  look: Look;
+  label: string;
+  primary?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  testID?: string;
+  onPress: () => void;
+}) {
+  const { colors } = props.look;
+  const filled = props.primary || props.danger;
+  const fill = props.danger ? colors.statusDanger : colors.accent;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!props.disabled }}
+      disabled={props.disabled}
+      testID={props.testID}
+      onPress={props.onPress}
+      style={({ pressed }) => ({
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: filled ? fill : colors.border,
+        backgroundColor: filled ? fill : pressed ? colors.surface2 : colors.surface1,
+        opacity: props.disabled ? 0.5 : 1,
+      })}
+    >
+      <Text
+        style={{
+          color: filled ? colors.accentForeground : colors.foreground,
+          fontSize: 13,
+          fontWeight: "500",
+        }}
+      >
+        {props.label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The agent's title, or a short id while the client does not know it. */
+function useAgentName(agentId: string): string {
+  const title = useAgent(agentId, (agent) => agent.title);
+  return title || `Agent ${agentId.slice(0, 8)}`;
+}
