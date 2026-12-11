@@ -1,0 +1,206 @@
+/**
+ * Work's hub: the attention sources' rows merged into one list, served to every client that
+ * watches, and the router that sends an answer or an action to the source that owns the row.
+ *
+ * It holds ONE upstream agent-list subscription (the feed) while at least one client
+ * watches, and releases it when the last one leaves. A watcher first gets a `snapshot` of
+ * every row, once the feed has its first list, and then each change. The plugin server is
+ * given no `paseo` of its own: the first watcher's handler context lends it, and it is the
+ * same object for the life of the plugin process.
+ */
+import {
+  sortRows,
+  type WorkEvent,
+  type WorkOutcome,
+  type WorkResponse,
+  type WorkRow,
+} from "../shared/rows.ts";
+import type { AgentFeed, WorkPaseo } from "./agents.ts";
+import { errorText, refused, type AttentionSource } from "./sources/types.ts";
+
+export interface HubWatch {
+  /** Resolves once the snapshot was sent; rejects when the feed could not start. */
+  readonly ready: Promise<void>;
+  release(): void;
+}
+
+export interface WorkHub {
+  /** Watch every row: a snapshot, then each change. */
+  watch(paseo: WorkPaseo, listener: (event: WorkEvent) => void): HubWatch;
+  answer(paseo: WorkPaseo, key: string, response: WorkResponse): Promise<WorkOutcome>;
+  run(paseo: WorkPaseo, key: string, action: string, args: unknown): Promise<WorkOutcome>;
+  /** The merged rows, in list order. */
+  rows(): WorkRow[];
+  /** How many watchers hold the feed open. */
+  watchers(): number;
+  /** Release everything. */
+  close(): Promise<void>;
+}
+
+interface Watcher {
+  listener: (event: WorkEvent) => void;
+  synced: boolean;
+}
+
+export function createWorkHub(options: {
+  feed: AgentFeed;
+  sources: readonly AttentionSource[];
+  onError?: (error: unknown) => void;
+}): WorkHub {
+  const { feed, sources } = options;
+  const report = (error: unknown) => options.onError?.(error);
+  const watchers = new Set<Watcher>();
+  /** Each source's latest rows. */
+  const bySource = new Map<string, readonly WorkRow[]>();
+  /** The merged rows by key, and each one's JSON, to send only what changed. */
+  let merged = new Map<string, { row: WorkRow; json: string }>();
+  let unwatch: Array<() => void> = [];
+  let starting: Promise<void> | null = null;
+  let ready = false;
+
+  const send = (watcher: Watcher, event: WorkEvent) => {
+    try {
+      watcher.listener(event);
+    } catch (error) {
+      report(error);
+    }
+  };
+  const snapshot = (): WorkEvent => ({
+    type: "snapshot",
+    rows: sortRows([...merged.values()].map(({ row }) => row)),
+  });
+  const remerge = () => {
+    const next = new Map<string, { row: WorkRow; json: string }>();
+    for (const rows of bySource.values())
+      for (const row of rows)
+        if (!next.has(row.key)) next.set(row.key, { row, json: JSON.stringify(row) });
+    const upsert: WorkRow[] = [];
+    for (const [key, entry] of next)
+      if (merged.get(key)?.json !== entry.json) upsert.push(entry.row);
+    const remove = [...merged.keys()].filter((key) => !next.has(key));
+    merged = next;
+    if (!ready || (!upsert.length && !remove.length)) return;
+    const event: WorkEvent = { type: "changed", upsert, remove };
+    for (const watcher of watchers) if (watcher.synced) send(watcher, event);
+  };
+  const syncAll = () => {
+    for (const watcher of watchers)
+      if (!watcher.synced) {
+        watcher.synced = true;
+        send(watcher, snapshot());
+      }
+  };
+
+  /** Bumped by every stop, so a start that finishes after it changes nothing. */
+  let epoch = 0;
+  const start = (paseo: WorkPaseo): Promise<void> => {
+    const mine = epoch;
+    unwatch = sources.map((source) =>
+      source.watch((rows) => {
+        bySource.set(source.id, rows);
+        remerge();
+      }),
+    );
+    return feed.start(paseo).then(() => {
+      if (mine !== epoch) return;
+      ready = true;
+      syncAll();
+    });
+  };
+  const stop = async () => {
+    epoch += 1;
+    starting = null;
+    ready = false;
+    for (const off of unwatch) off();
+    unwatch = [];
+    bySource.clear();
+    merged = new Map();
+    await feed.stop();
+  };
+
+  const watch = (paseo: WorkPaseo, listener: (event: WorkEvent) => void): HubWatch => {
+    const watcher: Watcher = { listener, synced: false };
+    watchers.add(watcher);
+    if (!starting) {
+      const started = start(paseo);
+      starting = started;
+      started.catch(async (error: unknown) => {
+        report(error);
+        if (starting === started) await stop();
+      });
+    }
+    const current = starting;
+    if (ready) syncAll();
+    let released = false;
+    return {
+      ready: current.then(() => {
+        if (!watchers.has(watcher)) return;
+        if (!watcher.synced) syncAll();
+      }),
+      release() {
+        if (released) return;
+        released = true;
+        watchers.delete(watcher);
+        if (!watchers.size) void stop();
+      },
+    };
+  };
+
+  /** Act on a row with the feed open: borrowed for the call when no client watches. */
+  const withRows = async <T>(paseo: WorkPaseo, act: () => Promise<T>): Promise<T> => {
+    const held = watch(paseo, () => undefined);
+    try {
+      await held.ready;
+      return await act();
+    } finally {
+      held.release();
+    }
+  };
+
+  const owner = (key: string): { row: WorkRow; source: AttentionSource } | WorkOutcome => {
+    const row = merged.get(key)?.row;
+    if (!row) return refused("gone", "It no longer needs you.");
+    const source = sources.find((each) => each.id === row.source);
+    if (!source) return refused("unavailable", `No source ${row.source}.`);
+    return { row, source };
+  };
+  const can = (row: WorkRow, source: AttentionSource, capability: string) =>
+    (source.capabilities as readonly string[]).includes(capability) &&
+    (row.capabilities as readonly string[]).includes(capability);
+
+  return {
+    watch,
+    answer: (paseo, key, response) =>
+      withRows(paseo, async () => {
+        const found = owner(key);
+        if (!("source" in found)) return found;
+        const { row, source } = found;
+        if (!source.answer || !can(row, source, "answer"))
+          return refused("unsupported", "This can't be answered here; open it in its agent.");
+        try {
+          return await source.answer(row, response);
+        } catch (error) {
+          return refused("failed", errorText(error));
+        }
+      }),
+    run: (paseo, key, action, args) =>
+      withRows(paseo, async () => {
+        const found = owner(key);
+        if (!("source" in found)) return found;
+        const { row, source } = found;
+        if (!source.run || !can(row, source, action))
+          return refused("unsupported", `${action} isn't available here; open it in its agent.`);
+        try {
+          return await source.run(row, action, args);
+        } catch (error) {
+          return refused("failed", errorText(error));
+        }
+      }),
+    rows: () => sortRows([...merged.values()].map(({ row }) => row)),
+    watchers: () => watchers.size,
+    async close() {
+      watchers.clear();
+      await stop();
+    },
+  };
+}

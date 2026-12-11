@@ -1,0 +1,6 @@
+{
+  "id": "work",
+  "name": "Work",
+  "description": "What needs you across every agent on the daemon: questions, permission requests, errors and what Personal Pi agents owe you, in one place.",
+  "requirements": { "paseo": ">=0.20.0" }
+}
