@@ -452,7 +452,7 @@ and JSON for:
   personal data redacted.
   **Ships alone:** yes · **Rollback:** none
   **Depends on:** none · **Size:** S
-  **Landed:** see the commit "docs(paseo-work): record how twg reads tickets and sprints" · 2026-12-11
+  **Landed:** 5520c4c · 2026-12-11
 
 ### 3. Raise every Pi question as a Paseo question request
 
@@ -489,6 +489,7 @@ several questions, multi-select, a typed answer, notes and cancel. A
 **Ships alone:** yes. Questions also become answerable in the chat.
 **Rollback:** revert. Routing through `forms.watch` still exists until step 7.
 **Depends on:** 1 · **Size:** M
+**Landed:** a721439 (after a089166, `build(paseo-pi): build on the paseo 0.20.3 sdk`) · 2026-12-11. Its review found that a question pushed twice while no client was open; fixed before landing, so Personal Pi now pushes only the questions after an agent's first, which Paseo alerts for.
 
 ### 4. Mirror each Pi agent's owed items into agent metadata
 
@@ -521,6 +522,7 @@ writer follows step 1(c):
   **Ships alone:** yes (nothing visible yet) · **Rollback:** stop writing the
   key; it is ignored when unknown.
   **Depends on:** 1 · **Size:** S
+  **Landed:** 3c1e716 · 2026-12-11
 
 ### 5. Open one agent's attention items as a Personal Pi panel
 
@@ -531,12 +533,13 @@ for reply and dismiss.
 (`client/attention-screen.tsx`'s `AttentionPane`, `ReplyBox` and
 `LoadedDetail`) for one agent's items, selected by the `item` parameter. It
 reuses `actions.run`, which is Personal Pi's own RPC.
-**Done when:** `workspaceLayout(ws).open({ panelId: "personal-pi/attention", params: { item } })`
+**Done when:** `workspaceLayout(ws).open({ panelId: "personal-pi/attention", params: { agentId, item } })`
 opens the item, and reply and dismiss work there.
 **Verification:** model tests, plus a `paseo-screenshot` capture opened
 through a panel target from another plugin.
 **Ships alone:** yes · **Rollback:** remove the panel.
 **Depends on:** none (independent of 1) · **Size:** S
+**Landed:** 8dcb446 · 2026-12-11. Panel targets need `{ agentId, item }`. The panel needs Paseo 0.20, so `paseo-pi` now builds on the 0.20.3 SDK and requires Paseo 0.20.0 or later (a089166).
 
 ### The change
 
@@ -586,7 +589,7 @@ through a panel target from another plugin.
 **Does:**
 
 - **Work adds:** a "needs you" composer pill on every agent, which opens the
-  Work screen at the agent's first row, and pushes for new blocking rows. Step 1 found that Paseo notifies only once per
+  Work screen at the agent's first row, and pushes for new blocking rows (Personal Pi's `push.ts` already follows this rule since step 3, so step 7 moves it rather than inventing it). Step 1 found that Paseo notifies only once per
   agent: an `agent_attention_required` event, pushed to a phone only when no
   client is active. So Work pushes a question only when the agent already
   had one waiting, and Paseo's own push covers the first.
@@ -728,6 +731,15 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
 **Type:** cleanup
 **Does:**
 
+- **Harden step 4's publisher** (its review found these; none blocks
+  anything):
+  - forget the `written` entry of archived agents
+    (`server/attention-publisher.ts:189`);
+  - retry a failed write instead of waiting for the next change (`:209`),
+    so a failed write at close cannot leave stale `live` items;
+  - clear `live` items even when Paseo disposes the plugin before the
+    sessions close (`index.server.ts:53`);
+  - let `boundedValue` skip one oversized item and keep the rest.
 - **Delete from `paseo-pi/`:** `server/attention.ts`,
   `server/attention-files.ts` and its saved files, `shared/attention-rpc.ts`,
   the screen and store, and their tests. Moving the reading pane into the
