@@ -212,7 +212,10 @@ not own them); `bb-plugin/` and bb's Attention page.
   (`paseo-pi/server/agent.ts:1034`). Every agent also reports
   `requiresAttention` with `attentionReason` (`finished`, `error` or
   `permission`) (`messages.d.ts:805`). Those are the Paseo-native signals for
-  every provider.
+  every provider. _Corrected by step 1:_ a waiting permission request does
+  **not** set `requiresAttention`. Paseo sends a single
+  `agent_attention_required` event instead, so question rows come from
+  `pendingPermissions`.
 
 **Conventions to follow:**
 
@@ -237,7 +240,9 @@ not own them); `bb-plugin/` and bb's Attention page.
 | `twg` login needs a terminal, and refresh fails inside agent sandboxes                  | twg auth docs                                                                                                            | Jira on a fresh machine or after 30 idle days                                          | S             | **Work around**: the hub shows "Sign in to Jira", which opens a Paseo terminal running `twg login`, and suggests `twg upkeep enable`       |
 | twg's JSON output and its `twg api` syntax are unverified                               | twg docs did not show flags                                                                                              | The Jira client                                                                        | S: a spike    | **Fix first**: a spike step before the Jira client                                                                                         |
 
-**Noticed, not doing:** bb's Attention page and `bb-plugin` stay as they are.
+**Noticed, not doing:** A plugin provider must declare the `prompt.message`
+capability, or every prompt fails (step 1); Personal Pi already declares it.
+bb's Attention page and `bb-plugin` stay as they are.
 GitLab and Bitbucket. Editing Jira. Attention Span's Waiting and History
 tabs.
 
@@ -422,6 +427,7 @@ switches to Option B).
 under `paseo-work/spikes/` or in the PR description.
 **Ships alone:** yes (a docs change). **Rollback:** none needed.
 **Depends on:** none · **Size:** S
+**Landed:** see the commit "docs(paseo-work): record what Paseo's channels carry" · 2026-12-11
 
 ### 2. Pin down how twg reads tickets and sprints
 
@@ -459,6 +465,19 @@ question in `input.questions`. Map the `updatedInput` answers back to pi-ask's
 `FormAnswer`, keeping notes where step 1 shows they come through. Stop
 routing questionnaires through `forms.watch`; it stays only until step 7
 removes it.
+**From the spike:**
+
+- Paseo keys answers by each question's `header`, so Personal Pi must make
+  headers unique within a request; for example, add the question number
+  when two repeat.
+- A multi-select answer comes back as one string joined with `", "`.
+  Paseo splits it with its own `splitMultiSelectAnswer`; when an option label
+  contains `", "`, match the string against the known labels instead.
+- Typed text replaces a single-select choice, and is appended after the
+  choices of a multi-select one.
+- Paseo's chat cannot enter notes, but any extra fields a plugin sends in
+  `updatedInput` (`notes`, `note`) arrive untouched, so Work can send them.
+
 **Seam or contract:** Paseo's `AgentPermissionRequest` of kind `question`.
 **Done when:** a questionnaire raised by Pi shows in Paseo's chat as a
 question request, and answering it there resolves pi-ask with the same
@@ -478,20 +497,29 @@ several questions, multi-select, a typed answer, notes and cancel. A
 **Does:** Personal Pi writes `pi.attention` on each agent whenever what the
 agent owes changes, with writes debounced. The value is
 `{ version: 1, total, items: [{ id, category, title, reason?, state, since, link? }] }`,
-bounded by the limits step 1 measured. Questions are not included: they are
-step 3's permission requests. The writer uses the route step 1(c) found.
-**Seam or contract:** `AttentionPublisher` (see Decision), whose C′
-implementation writes the `pi.attention` metadata key. Personal Pi owns and
-writes it; Work reads it. A reader ignores a `version` it does not know.
-Personal Pi clears the key when nothing is owed.
-**Done when:** a running Pi agent with a PR review request carries
-`pi.attention` with that item, and the key is still there after the agent
-stops.
-**Verification:** unit tests for the mapping from views to metadata, the
-bounds and the debounce, plus a harness check of the agent list.
-**Ships alone:** yes (nothing visible yet) · **Rollback:** stop writing the
-key; it is ignored when unknown.
-**Depends on:** 1 · **Size:** S
+kept to about 4 KB: every update to an agent re-sends all of its metadata.
+Questions are not included: they are step 3's permission requests. The
+writer follows step 1(c):
+
+- **Agent id:** read from `config.env.PASEO_AGENT_ID`.
+- **`paseo` handle:** captured from the `agent.open.before` hook's context,
+  where Paseo hands over the same object on every call. That hook runs just
+  before every session open, so after a plugin reload the handle is back
+  before any session can publish.
+- **The hook must never throw and must return nothing:** returning metadata
+  from it fails the session open.
+  **Seam or contract:** `AttentionPublisher` (see Decision), whose C′
+  implementation writes the `pi.attention` metadata key. Personal Pi owns and
+  writes it; Work reads it. A reader ignores a `version` it does not know.
+  Personal Pi clears the key when nothing is owed.
+  **Done when:** a running Pi agent with a PR review request carries
+  `pi.attention` with that item, and the key is still there after the agent
+  stops.
+  **Verification:** unit tests for the mapping from views to metadata, the
+  bounds and the debounce, plus a harness check of the agent list.
+  **Ships alone:** yes (nothing visible yet) · **Rollback:** stop writing the
+  key; it is ignored when unknown.
+  **Depends on:** 1 · **Size:** S
 
 ### 5. Open one agent's attention items as a Personal Pi panel
 
@@ -522,8 +550,11 @@ through a panel target from another plugin.
   tsconfig, vitest and a README.
 - **Server:** subscribe to `paseo.agents.list` and `paseo.workspaces.list`,
   and serve `work.watch`. It sends rows for each agent's `pendingPermissions`
-  (every provider), `requiresAttention` (`error`, `permission`) and
-  `pi.attention` items, plus RPC `work.answer` (calls `respondToPermission`).
+  (every provider; this is the only lasting signal of a waiting question),
+  `requiresAttention` with `attentionReason: "error"`, and `pi.attention`
+  items, plus RPC `work.answer` (calls `respondToPermission`, and may add
+  `notes` to `updatedInput`). RPC names must be lowercase
+  (`^[a-z][a-z0-9._-]*$`).
 - **Client:** a **Work** screen and sidebar entry with a count that turns
   red while a question waits. A list beside a reading pane: questions are
   answered inline; an owed item opens `personal-pi/attention` in its
@@ -554,9 +585,10 @@ through a panel target from another plugin.
 **Does:**
 
 - **Work adds:** a "needs you" composer pill on every agent, which opens the
-  Work screen at the agent's first row, and pushes for new blocking rows. If
-  step 1 shows Paseo already notifies for every question request, skip
-  Work's own pushes.
+  Work screen at the agent's first row, and pushes for new blocking rows. Step 1 found that Paseo notifies only once per
+  agent: an `agent_attention_required` event, pushed to a phone only when no
+  client is active. So Work pushes a question only when the agent already
+  had one waiting, and Paseo's own push covers the first.
 - **Personal Pi removes:** its Attention screen, sidebar item, "Open
   Attention" command and composer pill, its `forms.watch` hold, `push.ts`,
   and the `attention.list` and `attention.watch` RPC.
@@ -712,6 +744,36 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
 and step 5, which needs neither. Step 6 is the first that shows Work.
 
 ## Spike results
+
+### Step 1: Paseo-native channels (2026-12-11, Paseo 0.20.3)
+
+The scripts are in `paseo-work/spikes/`, and its README says how to run
+them. **Verdict: Option C′ holds, and nothing falls back to Option B.**
+
+- **(a) Questionnaires: works, with limits.** One `question` request with
+  three questions renders as one card with a tab per question, labelled by
+  `header`. Single-select gets radios plus "Other…", multi-select gets
+  checkboxes, and a question with no options gets a text box. Answered in
+  Paseo's chat, the provider receives
+  `{ ...input, answers: { [header]: string } }`, with multi-select answers
+  joined by `", "`. Notes are never shown and cannot be entered. Answered
+  through `respondToPermission` from a plugin or an SDK client, every extra
+  field (`notes`, `note`, nested objects) arrives untouched. While a request
+  waits, `requiresAttention` stays false. Paseo sends one
+  `agent_attention_required` (`reason: "permission"`) per agent, pushed to a
+  phone only when no client is active.
+- **(b) Metadata: works; the limit is bandwidth.** Writes of 2 KB to 1 MB
+  succeeded and read back identical. 60 writes at one a second all arrived
+  at an `agents.list({subscribe})` subscriber, in order, within 3-10 ms.
+  Every update carries all of the agent's metadata. Metadata survives a
+  daemon restart. Paseo does not check which plugin writes which key.
+- **(c) Server writes: works through a captured hook `paseo`.**
+  `PluginHookContext.paseo` (`lifecycle.d.ts:5`, in 0.19.1 and 0.20.3) stays
+  usable after the hook returns. The provider takes the agent id from
+  `config.env.PASEO_AGENT_ID`. Writes worked at open, after a turn, and from
+  a 60-second loop. `agent.create.before` may return `metadata`.
+  `agent.open.before` may not: doing so fails the open. A hook that throws
+  fails agent creation.
 
 ### Step 2: twg (offline part, 2026-12-11)
 

@@ -1,0 +1,8 @@
+{
+  "id": "work-spike",
+  "name": "Work spike",
+  "description": "Throwaway probe for the Work roadmap's step 1: a fake provider that raises a multi-question permission request, and RPC that writes agent metadata from the plugin server.",
+  "requirements": {
+    "paseo": ">=0.20.0"
+  }
+}
