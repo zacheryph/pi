@@ -427,7 +427,7 @@ switches to Option B).
 under `paseo-work/spikes/` or in the PR description.
 **Ships alone:** yes (a docs change). **Rollback:** none needed.
 **Depends on:** none · **Size:** S
-**Landed:** see the commit "docs(paseo-work): record what Paseo's channels carry" · 2026-12-11
+**Landed:** b212526 · 2026-12-11
 
 ### 2. Pin down how twg reads tickets and sprints
 
@@ -452,6 +452,7 @@ and JSON for:
   personal data redacted.
   **Ships alone:** yes · **Rollback:** none
   **Depends on:** none · **Size:** S
+  **Landed:** see the commit "docs(paseo-work): record how twg reads tickets and sprints" · 2026-12-11
 
 ### 3. Raise every Pi question as a Paseo question request
 
@@ -636,8 +637,10 @@ list and sends a PR row per open PR, grouped as:
   the commands step 2 recorded.
 - Settings (`registerSettings`): Jira site, optional project keys, refresh
   minutes, and a prompt template for step 11. Nothing secret.
-- "Next sprint" is the earliest future sprint, by start date, on the boards
-  of my tickets' projects.
+- "Next sprint" is, per board, the future sprint with the earliest start
+  date, read from each ticket's sprint field (step 2). It needs no board
+  query.
+- The sprint field's id is found by its shape, with an override in settings.
 - Results are cached in the server process, refreshed on the interval and
   on demand, and served through `work.watch`.
 - A missing `twg` or an expired login becomes a `jira.status` the client can
@@ -775,39 +778,60 @@ them. **Verdict: Option C′ holds, and nothing falls back to Option B.**
   `agent.open.before` may not: doing so fails the open. A hook that throws
   fails agent creation.
 
-### Step 2: twg (offline part, 2026-12-11)
+### Step 2: twg (2026-12-11, twg 1.5.0, Jira Cloud, signed in with OAuth)
 
-- **Install.** twg 1.5.0 is in `~/.local/bin/twg`. It was installed with
-  `--skip-login --skip-skills` and `DO_NOT_TRACK=1`. The installer otherwise
-  posts anonymous install analytics and offers to add skills to the agents it
-  detects.
-- **No raw REST passthrough.** `twg api` is an unknown command in 1.5.0,
-  despite the docs. The Jira commands are enough:
+**Install:** `~/.local/bin/twg`, installed with
+`--skip-login --skip-skills` and `DO_NOT_TRACK=1`. Otherwise the installer
+posts anonymous install analytics and offers to add skills to the agents it
+detects.
 
-| Need                                  | Command (`-o json --output-summary none` on each)                                                                                                                    | Output                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| My tickets in the open sprint         | `twg jira workitem query --jql "assignee = currentUser() AND sprint in openSprints()" --fields summary,status,priority,issuetype,<sprint field>,updated --limit 100` | `data.issues[]` with `key`, `summary`, `status.name`, `status.statusCategory.key`, `url`, `updated` |
-| My tickets in future sprints          | the same with `sprint in futureSprints()`                                                                                                                            | same                                                                                                |
-| A project's active and future sprints | `twg jira board sprints query --project <KEY> --state active` (and `future`)                                                                                         | not yet seen                                                                                        |
-| One ticket with comments              | `twg jira workitem get <KEY> --comments`                                                                                                                             | `data.key`, `data.summary`, `data.status.name`, `data.assignee.displayName`, `data.url`             |
-| Sign-in state                         | `twg doctor`                                                                                                                                                         | not yet seen                                                                                        |
+**Commands.** Run each one with `-o json --output-summary none` and
+**stdin closed** (`</dev/null`): twg reads stdin when stdin is a pipe. There
+is no `twg api`, and no command lists fields. The fixtures are redacted, in
+`paseo-work/spikes/twg/`.
 
-- **Still to check once you are signed in:**
-  - the sprint custom field's id on your site (often `customfield_10020`);
-  - the sprints query's JSON;
-  - the errors twg gives when signed out or expired;
-  - the "next sprint" rule against real boards.
+| Need                              | Command                                                                                                                                                                                    | Result                                                                                                                                                                                                               |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mine in the current sprint        | `twg jira workitem query --jql "assignee = currentUser() AND sprint in openSprints() ORDER BY Rank" --fields summary,status,priority,issuetype,assignee,<sprint field>,updated --limit 50` | `data.issues[]`: `key`, `summary`, `url`, `status.name`, `status.statusCategory.key` (`new` / `indeterminate` / `done`), `priority.name`, `issuetype.name`, `updated`, and the sprint field (fixture `current.json`) |
+| Mine in future sprints            | the same query with `sprint in futureSprints()`                                                                                                                                            | fixture `future.json`                                                                                                                                                                                                |
+| All of mine that are not done     | `assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC`                                                                                                                | fixture `all-mine.json`                                                                                                                                                                                              |
+| One ticket with its comments      | `twg jira workitem get <KEY> --comments`                                                                                                                                                   | `data[0]`: description (ADF, or null), `comments.comments[]`, `url`, …                                                                                                                                               |
+| Signed out, or an unknown profile | any command                                                                                                                                                                                | exit code 1, with `error.code` such as `AUTH_PROFILE_MISSING` and a message that names `twg login` (fixture `signed-out.json`)                                                                                       |
+
+**The sprint field.** Each ticket's sprint field holds
+`[{ id, name, state: "active" | "future" | "closed", boardId, startDate, endDate }]`.
+
+- **Field id:** `customfield_10020` on this site. Names are not accepted in
+  `--fields`, so Work finds the id once by its shape: query one ticket with
+  `--fields '*all'` and take the field whose value is an array of objects
+  with `boardId` and `state`. A setting can override the result.
+- **"Next sprint" without the agile API:** from the future-sprints query,
+  take each board's future sprint with the earliest `startDate`. The tickets
+  in those sprints are "next". This was checked on board 4: Sprint 2 (WRK-5,
+  WRK-6) is next, and Sprint 3 (WRK-7) is not.
+- **Board sprint queries are only a fallback:** `twg jira board sprints query --project <KEY>`
+  fails on team-managed boards ("The board does not support sprints", or "No
+  scrum Jira boards found"). The ticket-field rule above has no such problem.
+
+**Test data on the site** (the user allowed creating tickets):
+
+- Company-managed scrum project **WRK**, with board 4.
+- Sprint 1 is active (id 5); Sprints 2 and 3 are in the future (ids 6 and 7).
+- WRK-2 to WRK-4 are mine in Sprint 1, and WRK-2 is In Progress.
+- WRK-1 is unassigned, in Sprint 1.
+- WRK-5 and WRK-6 are in Sprint 2, WRK-7 is in Sprint 3, and WRK-8 is in the
+  backlog.
+- KAN could not be used: it is team-managed with sprints turned off, so the
+  Sprint field is not editable there. The temporary KAN tickets, board,
+  filter and sprints were deleted.
 
 ## Open questions
 
 - **#6:** which bb Jira plugin used OAuth? Not found on the marketplace page.
   It only matters if twg falls short and direct OAuth is needed: the
   `JiraClient` seam in step 9 allows it.
-- Is your Jira site on Jira Cloud? twg documents only Cloud. Not asked yet;
-  step 2 shows the answer.
 - Unverified, settled by step 1: does Paseo render a multi-question
   `question` request, and does it return notes? What are metadata's limits?
   How does a plugin server write metadata outside a handler?
-- Unverified, settled by step 2: twg's flags and JSON output.
 - Does Paseo already push a notification for every question request from
   any provider? That decides whether Work sends its own pushes (step 7).

@@ -1,0 +1,298 @@
+{
+  "apiVersion": "v2",
+  "command": "jira.workitem.query",
+  "request": {
+    "jql": "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC",
+    "site": "example.atlassian.net",
+    "maxResults": 50,
+    "fields": [
+      "summary",
+      "status",
+      "priority",
+      "issuetype",
+      "assignee",
+      "customfield_10020",
+      "updated"
+    ]
+  },
+  "data": {
+    "issues": [
+      {
+        "id": "10020",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10020",
+        "key": "WRK-2",
+        "summary": "Show PR status on Work rows",
+        "issuetype": {
+          "name": "Task",
+          "id": "10010"
+        },
+        "customfield_10020": [
+          {
+            "id": 5,
+            "name": "WRK Sprint 1",
+            "state": "active",
+            "boardId": 4,
+            "startDate": "2026-12-07T09:00:00.000Z",
+            "endDate": "2026-12-20T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:21:16.575-0600",
+        "status": {
+          "name": "In Progress",
+          "id": "3",
+          "statusCategory": {
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-2"
+      },
+      {
+        "id": "10026",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10026",
+        "key": "WRK-8",
+        "summary": "Retire the old Attention screen",
+        "issuetype": {
+          "name": "Task",
+          "id": "10010"
+        },
+        "customfield_10020": null,
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:21:14.728-0600",
+        "status": {
+          "name": "To Do",
+          "id": "10008",
+          "statusCategory": {
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-8"
+      },
+      {
+        "id": "10025",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10025",
+        "key": "WRK-7",
+        "summary": "Group PRs by review state",
+        "issuetype": {
+          "name": "Task",
+          "id": "10010"
+        },
+        "customfield_10020": [
+          {
+            "id": 7,
+            "name": "WRK Sprint 3",
+            "state": "future",
+            "boardId": 4,
+            "startDate": "2027-01-04T09:00:00.000Z",
+            "endDate": "2027-01-17T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:21:13.047-0600",
+        "status": {
+          "name": "To Do",
+          "id": "10008",
+          "statusCategory": {
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-7"
+      },
+      {
+        "id": "10024",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10024",
+        "key": "WRK-6",
+        "summary": "Sign in to Jira from a terminal",
+        "issuetype": {
+          "name": "Bug",
+          "id": "10012"
+        },
+        "customfield_10020": [
+          {
+            "id": 6,
+            "name": "WRK Sprint 2",
+            "state": "future",
+            "boardId": 4,
+            "startDate": "2026-12-21T09:00:00.000Z",
+            "endDate": "2027-01-03T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:21:09.479-0600",
+        "status": {
+          "name": "To Do",
+          "id": "10008",
+          "statusCategory": {
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-6"
+      },
+      {
+        "id": "10023",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10023",
+        "key": "WRK-5",
+        "summary": "Link agents to tickets by branch key",
+        "issuetype": {
+          "name": "Story",
+          "id": "10005"
+        },
+        "customfield_10020": [
+          {
+            "id": 6,
+            "name": "WRK Sprint 2",
+            "state": "future",
+            "boardId": 4,
+            "startDate": "2026-12-21T09:00:00.000Z",
+            "endDate": "2027-01-03T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:21:05.850-0600",
+        "status": {
+          "name": "To Do",
+          "id": "10008",
+          "statusCategory": {
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-5"
+      },
+      {
+        "id": "10022",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10022",
+        "key": "WRK-4",
+        "summary": "Start an agent from a ticket",
+        "issuetype": {
+          "name": "Task",
+          "id": "10010"
+        },
+        "customfield_10020": [
+          {
+            "id": 5,
+            "name": "WRK Sprint 1",
+            "state": "active",
+            "boardId": 4,
+            "startDate": "2026-12-07T09:00:00.000Z",
+            "endDate": "2026-12-20T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:21:02.019-0600",
+        "status": {
+          "name": "To Do",
+          "id": "10008",
+          "statusCategory": {
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-4"
+      },
+      {
+        "id": "10021",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10021",
+        "key": "WRK-3",
+        "summary": "Filter tickets by current sprint",
+        "issuetype": {
+          "name": "Task",
+          "id": "10010"
+        },
+        "customfield_10020": [
+          {
+            "id": 5,
+            "name": "WRK Sprint 1",
+            "state": "active",
+            "boardId": 4,
+            "startDate": "2026-12-07T09:00:00.000Z",
+            "endDate": "2026-12-20T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:20:58.262-0600",
+        "status": {
+          "name": "To Do",
+          "id": "10008",
+          "statusCategory": {
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-3"
+      }
+    ]
+  },
+  "meta": {
+    "resourceClass": "entity",
+    "sourceMode": "native",
+    "resourceType": "jira.workitem",
+    "backend": "agg",
+    "meta": {
+      "resourceClass": "entity",
+      "sourceMode": "rest",
+      "apiVersion": "rest-v3",
+      "resourceType": "jira.workitem"
+    }
+  }
+}
