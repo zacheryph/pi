@@ -1,6 +1,6 @@
 # Work for Paseo: what needs you, pull requests and Jira in one place
 
-Status: chosen · Updated: 2026-12-10
+Status: in progress · Updated: 2026-12-11
 
 ## Goal brief
 
@@ -362,6 +362,34 @@ custom feed exists ("Feeds Paseo offers"). The plugin is **Work**
 carry questionnaires or the metadata, the part that failed falls back to
 Option B's socket bridge, and the roadmap is updated before step 3.
 
+**Transport seam (user, 2026-12-11):** "Lets do plan c with an understanding
+to implement an interface to make it easy for migrating [some] functionality
+to B if necessary in the future." So both ends of the Pi ↔ Work link sit
+behind small interfaces whose C′ implementations use Paseo's channels. A
+socket implementation (Option B) can replace one capability at a time,
+without changing the screen, the rows or Personal Pi's view handling:
+
+- **Personal Pi side:** `AttentionPublisher`
+  (`paseo-pi/server/attention-publisher.ts`).
+  - `publish(agentId, owed)` and `clear(agentId)` announce what an agent owes.
+  - Questions are not part of it: they travel as permission requests.
+  - C′ implementation: agent metadata `pi.attention`.
+- **Work side:** `AttentionSource` (`paseo-work/server/sources/types.ts`).
+  - `watch(listener)` delivers rows.
+  - `capabilities` says what the source can do: `answer`, `reply`,
+    `dismiss`, `loadDetail`, `open`.
+  - `answer(row, response)` and `run(row, action, args)` act on a row, for
+    the capabilities the source declares.
+  - A row with a capability the source lacks falls back to
+    `deepLink(row)`, a panel target such as `personal-pi/attention`.
+  - Two C′ implementations: `paseoNativeSource` (pending permissions and
+    `requiresAttention`, for every provider) and `piMetadataSource`
+    (`pi.attention`, deep-linking owed items). Moving owed-item replies
+    inline later means adding a `piSocketSource` that declares `reply` and
+    `dismiss`. The client stays the same.
+- The row shape (`WorkRow`) lives in `paseo-work/shared/`. Every source
+  produces it; the screen reads nothing else.
+
 ## Roadmap
 
 Steps 1 and 2 are spikes and can run in parallel. Each step names what it
@@ -452,7 +480,8 @@ agent owes changes, with writes debounced. The value is
 `{ version: 1, total, items: [{ id, category, title, reason?, state, since, link? }] }`,
 bounded by the limits step 1 measured. Questions are not included: they are
 step 3's permission requests. The writer uses the route step 1(c) found.
-**Seam or contract:** the `pi.attention` metadata key. Personal Pi owns and
+**Seam or contract:** `AttentionPublisher` (see Decision), whose C′
+implementation writes the `pi.attention` metadata key. Personal Pi owns and
 writes it; Work reads it. A reader ignores a `version` it does not know.
 Personal Pi clears the key when nothing is owed.
 **Done when:** a running Pi agent with a PR review request carries
@@ -503,7 +532,8 @@ through a panel target from another plugin.
   `paseo-pi/client/attention-screen.tsx`, and duplicate `attention-model.ts`'s
   row rules in `paseo-work/shared/`, with a test that compares them to
   pi-surface's `attentionRows`.
-  **Seam or contract:** relies on steps 3-5.
+  **Seam or contract:** `AttentionSource` and `WorkRow` (see Decision), with
+  `paseoNativeSource` and `piMetadataSource`. It relies on steps 3-5.
   **Done when:** with Claude Code and Personal Pi agents running, Work lists
   every question and every owed item that Personal Pi's Attention lists, and
   answering a question in Work resolves it in either agent.
@@ -683,7 +713,28 @@ and step 5, which needs neither. Step 6 is the first that shows Work.
 
 ## Spike results
 
-_Filled by steps 1 and 2._
+### Step 2: twg (offline part, 2026-12-11)
+
+- **Install.** twg 1.5.0 is in `~/.local/bin/twg`. It was installed with
+  `--skip-login --skip-skills` and `DO_NOT_TRACK=1`. The installer otherwise
+  posts anonymous install analytics and offers to add skills to the agents it
+  detects.
+- **No raw REST passthrough.** `twg api` is an unknown command in 1.5.0,
+  despite the docs. The Jira commands are enough:
+
+| Need                                  | Command (`-o json --output-summary none` on each)                                                                                                                    | Output                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| My tickets in the open sprint         | `twg jira workitem query --jql "assignee = currentUser() AND sprint in openSprints()" --fields summary,status,priority,issuetype,<sprint field>,updated --limit 100` | `data.issues[]` with `key`, `summary`, `status.name`, `status.statusCategory.key`, `url`, `updated` |
+| My tickets in future sprints          | the same with `sprint in futureSprints()`                                                                                                                            | same                                                                                                |
+| A project's active and future sprints | `twg jira board sprints query --project <KEY> --state active` (and `future`)                                                                                         | not yet seen                                                                                        |
+| One ticket with comments              | `twg jira workitem get <KEY> --comments`                                                                                                                             | `data.key`, `data.summary`, `data.status.name`, `data.assignee.displayName`, `data.url`             |
+| Sign-in state                         | `twg doctor`                                                                                                                                                         | not yet seen                                                                                        |
+
+- **Still to check once you are signed in:**
+  - the sprint custom field's id on your site (often `customfield_10020`);
+  - the sprints query's JSON;
+  - the errors twg gives when signed out or expired;
+  - the "next sprint" rule against real boards.
 
 ## Open questions
 
