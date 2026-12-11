@@ -83,6 +83,12 @@ import {
   type PiTrackedToolCall,
 } from "./tool-call-mapper.js";
 import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
+import { readQuestionnaireClosed, readQuestionnaireDialog } from "../shared/questionnaire.js";
+import {
+  QUESTIONNAIRE_METHOD,
+  questionnaireAnswer,
+  questionnairePermission,
+} from "./questionnaire.js";
 
 const PI_PROVIDER = "pi";
 const DEFAULT_PI_THINKING_LEVEL: PiThinkingLevel = "medium";
@@ -948,6 +954,13 @@ function mapExtensionUiRequestToPermission(
 ): AgentPermissionRequest | null {
   const provider = options.provider ?? PI_PROVIDER;
   const label = options.label ?? "Pi";
+  // A pi-ask questionnaire the internal extension raised (`pi/questions.ts`): one request with
+  // every question in it.
+  const questionnaire =
+    event.method === "input"
+      ? readQuestionnaireDialog(optionalString(event.title) ?? "")
+      : undefined;
+  if (questionnaire) return questionnairePermission(event.id, questionnaire, { provider, label });
   switch (event.method) {
     case "select": {
       const selectOptions = readStringArray(event.options);
@@ -1088,6 +1101,9 @@ function buildExtensionUiResponse(
   }
 
   const method = optionalString(request.metadata?.extensionUiMethod);
+  if (method === QUESTIONNAIRE_METHOD) {
+    return { value: JSON.stringify(questionnaireAnswer(request, response.updatedInput)) };
+  }
   const answer = firstPermissionAnswer(response.updatedInput);
   if (answer === null) {
     return { cancelled: true };
@@ -2115,6 +2131,34 @@ export class PiRpcAgentSession {
     return true;
   }
 
+  /**
+   * A questionnaire closed in Pi without its request (answered elsewhere, aborted, the session
+   * ended): its request is withdrawn, as Pi no longer waits on it.
+   */
+  private handleQuestionnaireClosedMarker(message: string): boolean {
+    const questionnaireId = readQuestionnaireClosed(message);
+    if (questionnaireId === undefined) {
+      return false;
+    }
+    for (const [requestId, request] of this.pendingExtensionUiRequests) {
+      if (
+        request.metadata?.extensionUiMethod !== QUESTIONNAIRE_METHOD ||
+        request.metadata.questionnaireId !== questionnaireId
+      ) {
+        continue;
+      }
+      this.pendingExtensionUiRequests.delete(requestId);
+      this.emit({
+        type: "permission_resolved",
+        provider: this.provider,
+        requestId,
+        resolution: { behavior: "deny", message: "The questions were closed in Pi." },
+        turnId: this.currentTurnIdForEvent(),
+      });
+    }
+    return true;
+  }
+
   private handleExtensionUiRequest(
     event: Extract<PiRuntimeEvent, { type: "extension_ui_request" }>,
   ): void {
@@ -2123,7 +2167,8 @@ export class PiRpcAgentSession {
       if (
         this.handleSubmittedUserEntryMarker(message) ||
         this.handleEntryCaptureMarker(message) ||
-        this.handleCommandResultMarker(message)
+        this.handleCommandResultMarker(message) ||
+        this.handleQuestionnaireClosedMarker(message)
       ) {
         return;
       }

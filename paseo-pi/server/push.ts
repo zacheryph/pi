@@ -1,14 +1,19 @@
 /**
- * A push for each new blocking item: every questionnaire a Personal Pi session opens for the
- * user (pi-ask's `ask.questions` form view, which reaches Paseo while a client answers forms)
- * sends one `notifications.send`, whose `open` target is the agent. The plugin's client handles
- * the tap itself (`onNotificationOpen`) and opens the Attention screen on the question, where
- * it is answered; a client without the plugin opens the agent.
+ * A push for each new blocking item Paseo does not already alert for. Every questionnaire a
+ * Personal Pi session opens for the user (pi-ask's `ask.questions` form view) is also a Paseo
+ * question request (`pi/questions.ts`), and Paseo alerts once per agent, when its first request
+ * appears (`agent_attention_required`, pushed to a phone while no client is active). So the
+ * questionnaire that opens while its agent has no other one waiting pushes nothing from here:
+ * Paseo's alert covers it. One that opens while another of the same agent still waits sends one
+ * `notifications.send`, whose `open` target is the agent; once all of an agent's questionnaires
+ * have closed, the next one is a first again. The plugin's client handles the tap itself
+ * (`onNotificationOpen`) and opens the Attention screen on the question; a client without the
+ * plugin opens the agent.
  *
- * Only questionnaires. A session waiting on one of Pi's own dialogs is blocking too, but Paseo
- * shows that dialog as a permission request and sends its own alert for it, so a second one
- * from here would say the same thing twice. Owed items (a task waiting on you, a review) never
- * push: the session goes on without them, and the Attention screen lists them.
+ * Only questionnaires. A session waiting on another of Pi's own dialogs is blocking too, but
+ * Paseo shows that dialog as a permission request and alerts for it itself. Owed items (a task
+ * waiting on you, a review) never push: the session goes on without them, and the Attention
+ * screen lists them.
  *
  * **One push per item.** An item is a questionnaire of an agent: `<agentId>/<viewId>/<id>`,
  * pi-ask's id being the asking tool call's. Every item ever pushed is remembered with when, in
@@ -164,15 +169,21 @@ export function createBlockingPush(options: {
       );
   };
 
+  /** The agent's open questionnaires, in its connected sessions, each once. */
+  const openItems = (agentId: string): BlockingItem[] => {
+    const items = new Map<string, BlockingItem>();
+    for (const { sessionId, views } of store.list({ agentId })) {
+      if (!store.isConnected(sessionId)) continue;
+      for (const item of blockingItems(agentId, views))
+        if (!items.has(item.key)) items.set(item.key, item);
+    }
+    return [...items.values()];
+  };
   /** The item if it is still open in a connected session of its agent. */
   const stillOpen = (item: BlockingItem) =>
-    store
-      .list({ agentId: item.agentId })
-      .some(
-        ({ sessionId, views }) =>
-          store.isConnected(sessionId) &&
-          blockingItems(item.agentId, views).some(({ key }) => key === item.key),
-      );
+    openItems(item.agentId).some(({ key }) => key === item.key);
+  /** Each agent's questionnaires open when last heard, by key. */
+  const waiting = new Map<string, Set<string>>();
 
   const retry = (item: BlockingItem) => {
     if (stopped || retries.has(item.key)) return;
@@ -220,12 +231,21 @@ export function createBlockingPush(options: {
   };
 
   const off = store.watch({}, (event) => {
-    if (stopped || event.type === "closed" || event.agentId === null) return;
-    if (!store.isConnected(event.sessionId)) return;
-    const views = store.list({ sessionId: event.sessionId })[0]?.views ?? [];
-    for (const item of blockingItems(event.agentId, views))
+    if (stopped || event.agentId === null) return;
+    const { agentId } = event;
+    const items = openItems(agentId);
+    const before = waiting.get(agentId) ?? new Set<string>();
+    /** How many of the agent's questionnaires wait beside the next new one. */
+    let others = items.filter(({ key }) => before.has(key)).length;
+    for (const item of items) {
+      if (before.has(item.key)) continue;
+      // The agent's first waiting questionnaire: Paseo's own alert for its request covers it.
+      if (others++ === 0) continue;
       if (!pushed.has(item.key) && !inFlight.has(item.key) && !retries.has(item.key))
         void push(item);
+    }
+    if (items.length) waiting.set(agentId, new Set(items.map(({ key }) => key)));
+    else waiting.delete(agentId);
   });
 
   return {

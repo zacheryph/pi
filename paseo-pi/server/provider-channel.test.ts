@@ -11,8 +11,10 @@ import { listFormConsumers } from "pi-surface/consumers";
 import { viewRegistry } from "pi-surface/views";
 
 import personalPiChannel, { type ChannelPiApi, type ChannelSessionContext } from "../pi/index.js";
+import type { QuestionDialogs } from "../pi/questions.js";
 import { testBus } from "../pi/test-utils/bus.js";
 import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
+import { readQuestionnaireDialog } from "../shared/questionnaire.js";
 import { createActionRouter, type ActionRouter } from "./actions.js";
 import { createAttentionFiles, type AttentionFiles } from "./attention-files.js";
 import { createStopGate, type StopGate } from "./stop-gate.js";
@@ -122,6 +124,7 @@ function runExtension(
   env: Record<string, string | undefined>,
   bus = testBus(),
   branch: unknown[] = [],
+  ui?: QuestionDialogs,
 ) {
   let start: ((event: { reason: "startup" }, ctx: ChannelSessionContext) => void) | undefined;
   let shutdown: ((event: { reason: "quit" }) => void) | undefined;
@@ -137,6 +140,7 @@ function runExtension(
     { reason: "startup" },
     {
       mode: "rpc",
+      ...(ui ? { ui } : {}),
       sessionManager: {
         getSessionId: () => "pi-session-1",
         getSessionFile: () => "/tmp/pi-session",
@@ -286,7 +290,7 @@ describe("the session's channel", () => {
     ]);
   });
 
-  test("runs a client's actions and form answers in the session's Pi, and offers forms only while a client answers them", async () => {
+  test("runs a client's actions and form answers in the session's Pi, and asks its questionnaires as one dialog each", async () => {
     const router = createActionRouter();
     const { connection, env } = await openSession("/plugin/pi/index.ts", undefined, router);
     const bus = testBus();
@@ -333,19 +337,23 @@ describe("the session's channel", () => {
       code: "unavailable",
     });
 
-    // A client that answers this agent's forms is watching before its Pi connects.
-    const stopAnswering = router.answerForms(agent);
-    const extension = runExtension(env, bus);
-    await vi.waitFor(() =>
-      expect(listFormConsumers(bus)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
-    );
-    // It leaves: forms go back to Pi's dialogs; it returns: they come to Paseo again.
-    stopAnswering();
-    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));
-    router.answerForms(agent);
-    await vi.waitFor(() =>
-      expect(listFormConsumers(bus)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
-    );
+    // Once connected, the extension answers the session's forms whoever watches, and asks the
+    // open questionnaire in one dialog, which the provider shows as one question request.
+    const asked: string[] = [];
+    const ui: QuestionDialogs = {
+      input: (title) => {
+        asked.push(title);
+        return new Promise(() => undefined);
+      },
+      notify: () => undefined,
+    };
+    const extension = runExtension(env, bus, [], ui);
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    expect(readQuestionnaireDialog(asked[0]!)).toEqual({
+      questionnaireId: "call-1",
+      questions: [{ question: "Which limit?", options: [{ label: "5" }, { label: "8" }] }],
+    });
     expect(await router.run(agent, "todo.unblock", { key: "limit", text: "8" })).toEqual({
       ok: true,
       result: { unblocked: "limit" },

@@ -5,9 +5,8 @@
  * - `actions.run`: run a pi-surface action in the session's Pi (`dispatchAction` on its bus),
  *   such as an attention item's `dismiss` or `reply` (with `{ text }` added to its arguments).
  * - `forms.watch`: a client that shows questionnaires and answers them subscribes to the
- *   sessions it watches. While it does, those sessions' pi-ask questionnaires come to Paseo
- *   (the extension advertises the form consumer `paseo`); with no such subscriber, pi-ask asks
- *   through Pi's dialogs, which Paseo shows as permission requests. A subscriber first hears a
+ *   sessions it watches. Every pi-ask questionnaire is also a Paseo question request, whoever
+ *   watches (`pi/questions.ts`); the first answer counts. A subscriber first hears a
  *   `forms` event per session it selects, then one each time a session's open questionnaires
  *   change, and `closed` when a session closes. `errors` lists form views whose model could not
  *   be read or sent, whose questionnaires it cannot show. The same questionnaires are in

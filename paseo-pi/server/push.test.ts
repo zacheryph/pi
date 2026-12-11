@@ -135,7 +135,8 @@ describe("the push for blocking items", () => {
         },
       });
       store.open("s1", "a1");
-      store.replace("s1", [form(questionnaire("q1"))]);
+      // q0 is the agent's first: Paseo's own alert covers it, so only q1 sends.
+      store.replace("s1", [form(questionnaire("q0"), questionnaire("q1"))]);
       // A repeated update while sending cannot send twice or persist an unconfirmed key.
       store.set("s1", "todo.attention", task);
       expect(calls).toBe(1);
@@ -176,7 +177,7 @@ describe("the push for blocking items", () => {
       },
     });
     store.open("s1", "a1");
-    store.replace("s1", [form(questionnaire("q1"))]);
+    store.replace("s1", [form(questionnaire("q0"), questionnaire("q1"))]);
     await flush();
     expect(attempts).toBe(1);
     store.set("s1", "todo.attention", task);
@@ -189,39 +190,60 @@ describe("the push for blocking items", () => {
     push.stop();
   });
 
-  it("sends one notification per new questionnaire, opening its agent", async () => {
+  it("leaves an agent's first questionnaire to Paseo's alert and pushes the ones beside it", async () => {
     const store = createViewStore();
     const { sent, send } = sender();
     const push = createBlockingPush({ send, store, file: null });
     store.open("s1", "a1");
     store.replace("s1", [task]);
-    expect(sent).toEqual([]);
+    // The agent's first questionnaire is also its first question request: Paseo alerts for it.
     store.replace("s1", [task, form(questionnaire("q1"))]);
     await flush();
-    expect(sent).toEqual([
-      {
-        title: "Pi asks: Which attempt limit?",
-        body: "Pi is waiting for your answer.",
-        key: expect.stringMatching(/^q-[0-9a-f]{40}$/),
-        open: { type: "agent", agentId: "a1" },
-        data: { kind: "question", agentId: "a1", key: "a1/ask.questions/q1" },
-      },
-    ]);
+    expect(sent).toEqual([]);
     // Other views change, the questionnaire is sent again: nothing new.
     store.set("s1", "todo.attention", { ...task, title: "Changed" });
     store.set("s1", "ask.questions", form(questionnaire("q1")));
-    // A second one opens beside it: one more.
-    store.set("s1", "ask.questions", form(questionnaire("q1"), questionnaire("q2")));
+    await flush();
+    expect(sent).toEqual([]);
+    // A second one opens while the first waits: Paseo says nothing more, so this pushes.
+    store.set("s1", "ask.questions", form(questionnaire("q1"), questionnaire("q2", ["Ship it?"])));
+    await flush();
+    expect(sent).toEqual([
+      {
+        title: "Pi asks: Ship it?",
+        body: "Pi is waiting for your answer.",
+        key: expect.stringMatching(/^q-[0-9a-f]{40}$/),
+        open: { type: "agent", agentId: "a1" },
+        data: { kind: "question", agentId: "a1", key: "a1/ask.questions/q2" },
+      },
+    ]);
+    // The first is answered while the second waits: a third still has company.
+    store.set("s1", "ask.questions", form(questionnaire("q2"), questionnaire("q3")));
     await flush();
     expect(sent.map(({ data }) => data?.key)).toEqual([
-      "a1/ask.questions/q1",
       "a1/ask.questions/q2",
+      "a1/ask.questions/q3",
     ]);
-    // A session with no agent never pushes; neither does one before it connected.
-    store.open("s2", null);
-    store.replace("s2", [form(questionnaire("q9"))]);
+    // All answered: the next one is a first again, and the one beside it pushes.
+    store.set("s1", "ask.questions", form());
+    store.set("s1", "ask.questions", form(questionnaire("q4")));
     await flush();
     expect(sent).toHaveLength(2);
+    store.set("s1", "ask.questions", form(questionnaire("q4"), questionnaire("q5")));
+    await flush();
+    expect(sent.map(({ data }) => data?.key)).toEqual([
+      "a1/ask.questions/q2",
+      "a1/ask.questions/q3",
+      "a1/ask.questions/q5",
+    ]);
+    // Another agent's first is its own; a session with no agent never pushes; neither does
+    // one before it connected.
+    store.open("s3", "a2");
+    store.replace("s3", [form(questionnaire("q1"))]);
+    store.open("s2", null);
+    store.replace("s2", [form(questionnaire("q8"), questionnaire("q9"))]);
+    await flush();
+    expect(sent).toHaveLength(3);
     push.stop();
   });
 
@@ -232,15 +254,15 @@ describe("the push for blocking items", () => {
     const first = sender();
     const push = createBlockingPush({ send: first.send, store, file: remembered, now: () => now });
     store.open("s1", "a1");
-    store.replace("s1", [form(questionnaire("q1"))]);
+    store.replace("s1", [form(questionnaire("q0"), questionnaire("q1"))]);
     await flush();
-    // Pi reloads: its connection ends, and the next one sends the same questionnaire.
+    // Pi reloads: its connection ends, and the next one sends the same questionnaires.
     store.ended("s1");
-    store.replace("s1", [form(questionnaire("q1"))]);
-    // The agent's session closes and a later one of the same agent shows it again.
+    store.replace("s1", [form(questionnaire("q0"), questionnaire("q1"))]);
+    // The agent's session closes and a later one of the same agent shows them again.
     store.close("s1");
     store.open("s2", "a1");
-    store.replace("s2", [form(questionnaire("q1"))]);
+    store.replace("s2", [form(questionnaire("q0"), questionnaire("q1"))]);
     await flush();
     expect(first.sent).toHaveLength(1);
     await push.flush();
@@ -256,7 +278,7 @@ describe("the push for blocking items", () => {
       now: () => now,
     });
     later.open("s3", "a1");
-    later.replace("s3", [form(questionnaire("q1"), questionnaire("q2"))]);
+    later.replace("s3", [form(questionnaire("q0"), questionnaire("q1"), questionnaire("q2"))]);
     await flush();
     expect(second.sent.map(({ data }) => data?.key)).toEqual(["a1/ask.questions/q2"]);
     await again.flush();
@@ -287,15 +309,19 @@ describe("the push for blocking items", () => {
     const clock = fakeTimers();
     const push = createBlockingPush({ send, store, file: null, timers: clock.timers });
     store.open("s1", "a1");
-    store.replace("s1", [form(questionnaire("q1"), questionnaire("q2"))]);
+    store.replace("s1", [form(questionnaire("q0"), questionnaire("q1"), questionnaire("q2"))]);
     await flush();
     expect(sent).toHaveLength(2);
     // While a retry waits, the same questionnaire heard again sends nothing.
-    store.set("s1", "ask.questions", form(questionnaire("q1"), questionnaire("q2")));
+    store.set(
+      "s1",
+      "ask.questions",
+      form(questionnaire("q0"), questionnaire("q1"), questionnaire("q2")),
+    );
     await flush();
     expect(sent).toHaveLength(2);
     // q2 was answered meanwhile: only q1 is tried again.
-    store.set("s1", "ask.questions", form(questionnaire("q1")));
+    store.set("s1", "ask.questions", form(questionnaire("q0"), questionnaire("q1")));
     for (const retry of clock.pending.splice(0)) retry();
     await flush();
     expect(sent.map(({ data }) => data?.key)).toEqual([

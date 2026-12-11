@@ -7,10 +7,10 @@
  * Once the provider has answered, it sends the session's pi-surface views over
  * it, every view at once and then each changed view on its own (`views.ts`),
  * sends the subagents it started, for Paseo's subsessions (`subagents.ts`),
- * runs the actions and form answers the provider sends (`actions.ts`), and,
- * while the provider says a Paseo client that answers forms is watching
- * (`forms`), advertises itself as the session's form consumer `paseo`, so
- * pi-ask hands its questionnaires to Paseo rather than to Pi's dialogs.
+ * runs the actions and form answers the provider sends (`actions.ts`), and
+ * advertises itself as the session's form consumer `paseo`, so pi-ask hands
+ * its questionnaires to Paseo, each as one question request (`questions.ts`),
+ * rather than asking question by question through Pi's dialogs.
  *
  * Only the session Paseo started connects. Subagent children run in the same
  * process and may load this extension too: they run in print mode, not RPC,
@@ -40,12 +40,15 @@ import {
 } from "../shared/channel-protocol.js";
 import { FORM_CONSUMER, serveRequests, type RequestServer } from "./actions.js";
 import { handoffAgentModel } from "./model-handoff.js";
+import { askQuestionnaires, type QuestionAsker, type QuestionDialogs } from "./questions.js";
 import { sendSubagents, type SubagentSender } from "./subagents.js";
 import { sendViews, type ViewSender, type ViewTimers } from "./views.js";
 
 /** What this extension needs of a session's context: the part of Pi's `ExtensionContext` it reads. */
 export interface ChannelSessionContext {
   mode: string;
+  /** Pi's dialogs, where questionnaires are asked (`questions.ts`); without them pi-ask asks. */
+  ui?: QuestionDialogs;
   sessionManager: {
     getSessionId(): string;
     getSessionFile(): string | undefined;
@@ -173,6 +176,8 @@ export default function personalPiChannel(
     let subagents: SubagentSender | undefined;
     let requests: RequestServer | undefined;
     let revokeForms: (() => void) | undefined;
+    let questions: QuestionAsker | undefined;
+    const ui = ctx.ui;
     link = openLink({
       address,
       connect: dial,
@@ -206,28 +211,23 @@ export default function personalPiChannel(
         } catch (error) {
           warn(`Personal Pi: could not read the session's subagents: ${String(error)}`);
         }
-      },
-      onRequest: (message) => {
-        if (ended) return;
-        if (message.type !== "forms") {
-          requests?.handle(message);
-          return;
-        }
-        // Forms go to Paseo only while a client that answers them watches this session:
-        // otherwise pi-ask asks through Pi's dialogs, which Paseo shows as permission requests.
-        if (!message.answer) {
-          revokeForms?.();
-          revokeForms = undefined;
-        } else if (!revokeForms) {
+        // Every questionnaire goes to Paseo as one question request, whoever watches.
+        if (ui) {
           try {
-            revokeForms = advertiseFormConsumer(bus, {
-              name: FORM_CONSUMER,
-              singleQuestionDialogs: true,
-            });
+            questions = askQuestionnaires({ bus, ui, warn });
+            revokeForms = advertiseFormConsumer(bus, { name: FORM_CONSUMER });
           } catch (error) {
+            questions?.dispose();
+            questions = undefined;
             warn(`Personal Pi: could not offer to answer the session's forms: ${String(error)}`);
           }
         }
+      },
+      onRequest: (message) => {
+        if (ended) return;
+        // `forms` (whether an Attention client watches) changes nothing now: questionnaires
+        // go to Paseo as question requests either way. The provider stops sending it in step 7.
+        if (message.type !== "forms") requests?.handle(message);
       },
       onEnded: () => {
         if (ended) return;
@@ -235,6 +235,9 @@ export default function personalPiChannel(
         views?.dispose();
         subagents?.dispose();
         requests?.dispose();
+        // Its dialogs close first, so pi-ask's own dialogs take over what is still open.
+        questions?.dispose();
+        questions = undefined;
         revokeForms?.();
         revokeForms = undefined;
       },
