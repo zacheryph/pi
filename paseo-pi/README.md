@@ -77,7 +77,9 @@ Paseo agent names: Paseo does not expose rename to plugins.
   pill above its composer ("1 question", "2 need you") that opens it there.
   A question also notifies your phone while no Paseo client is open: Paseo
   alerts for an agent's first waiting question, and Personal Pi pushes each
-  further one that opens while another still waits.
+  further one that opens while another still waits. The
+  [Attention panel](#the-attention-panel) shows one agent's items beside its
+  chat, in the same reading pane; another plugin opens it on an item.
 - **What you type:** messages with images (sent to Pi as images when the
   model takes them, as file paths when it does not), a message while a turn
   runs (Pi takes it into the turn), Stop, and slash commands: the `/` menu
@@ -648,6 +650,38 @@ pushed, by agent, view and questionnaire id, in
 question again does not push it twice. A push Paseo rate-limits is tried again
 7 s later while the question is still open.
 
+### The Attention panel
+
+An agent panel (`addAgentPanel`, id `attention`, in the Explorer) with what
+one Personal Pi agent needs from you, one item at a time in the Attention
+screen's reading pane (`client/attention-pane.tsx`, which both use), read from
+the same store:
+
+- **Where it opens:** **Open the Attention panel** in the Command
+  Center, on the agent's first item, and from another plugin through a panel
+  target, for an item that plugin cannot reply to or dismiss itself. A target
+  takes `{ agentId, item }`: `agentId` is required, as for every agent panel,
+  and `item` is checked by the panel's `params` schema
+  (`attentionPanelParams`):
+
+  ```ts
+  client.workspaceLayout(workspaceId).open({
+    panelId: "personal-pi/attention",
+    params: { agentId, item },
+  });
+  ```
+
+- **`item`:** the row key a push names (`<agentId>/<viewId>/<itemId>`),
+  `<viewId>/<itemId>`, or the item id alone. The panel opens on that item once
+  the store has it; an item that is gone (answered, dismissed) opens the
+  agent's first, and an agent with none says "Nothing from this agent needs
+  you." An agent has one Attention tab: opening it again with another `item`
+  moves that tab to it.
+- **Moving:** "2 of 3" with Previous and Next above the pane; when an item
+  clears, the next takes its place.
+- **Acting:** reply, dismiss, answers, loaded details and links work as on the
+  screen, through `actions.run` and `forms.answer` by agent id.
+
 ### What is owed
 
 Paseo stops an agent's runtime once it has been idle for its idle period (60
@@ -838,7 +872,8 @@ agent's pill from its newest session, and the store's restart) and
 list arrives, every page of it), `client/live.test.ts` (resubscribing after a
 close, starting over for another key), `client/attention-model.test.ts` (the
 screen's rows, checked against pi-surface's `attentionRows`, counts,
-selection, what a row offers and answers) and `client/attention-store.test.ts`;
+selection, the Attention panel's items and the item it opens on, what a row
+offers and answers) and `client/attention-store.test.ts`;
 `client/model.test.ts` and `client/attention-model.test.ts` also check at
 compile time that the client's copies of pi-surface's types still match
 them. `server/push.test.ts` covers which items push, an agent's first question

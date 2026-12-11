@@ -10,6 +10,12 @@ import { Text, View } from "react-native";
 
 import { PERSONAL_PI, trackPersonalPiAgents } from "./client/agents.js";
 import { agentPillText, agentRows, countText } from "./client/attention-model.js";
+import {
+  ATTENTION_PANEL,
+  attentionPanelParams,
+  createAttentionPanel,
+} from "./client/attention-panel.js";
+import type { AttentionActions } from "./client/attention-pane.js";
 import { ATTENTION_SCREEN, createAttentionScreen } from "./client/attention-screen.js";
 import { createAttentionStore, type AttentionStore } from "./client/attention-store.js";
 import { createGitPillStore, GIT_SUMMARY, type GitSummaryEvent } from "./client/git.js";
@@ -46,19 +52,21 @@ export default function contribute(client: PluginClientContext) {
     { reset: () => undefined, event: () => undefined, status: () => undefined },
   );
 
+  // What the Attention screen and panel run: Personal Pi's own RPC, by agent id.
+  const attentionActions: AttentionActions = {
+    run: ({ agentId, action, args }) =>
+      client.rpc(actionsRun, {
+        agentId,
+        action,
+        ...(args === undefined ? {} : { args: args as JsonValue }),
+      }),
+    answer: (input) => client.rpc(formsAnswer, input as never),
+    openUrl: (url) => void openExternalUrl(url).catch(() => undefined),
+  };
   const removeScreen = client.addScreen({
     id: ATTENTION_SCREEN,
     title: "Attention",
-    Component: createAttentionScreen(attention, {
-      run: ({ agentId, action, args }) =>
-        client.rpc(actionsRun, {
-          agentId,
-          action,
-          ...(args === undefined ? {} : { args: args as JsonValue }),
-        }),
-      answer: (input) => client.rpc(formsAnswer, input as never),
-      openUrl: (url) => void openExternalUrl(url).catch(() => undefined),
-    }),
+    Component: createAttentionScreen(attention, attentionActions),
   });
   const removeSidebarItem = client.addSidebarHeaderItem({
     id: ATTENTION_SCREEN,
@@ -109,6 +117,17 @@ export default function contribute(client: PluginClientContext) {
       loadDetail: runAction,
       openUrl,
     }),
+  });
+  // One agent's attention items, in the screen's reading pane, opened on the item its `item`
+  // param names: another plugin opens `personal-pi/attention` with `{ agentId, item }` for an item
+  // it cannot reply to or dismiss itself.
+  const removeAttentionPanel = client.addAgentPanel({
+    id: ATTENTION_PANEL,
+    title: "Attention",
+    icon: "Inbox",
+    locations: ["explorer"],
+    params: attentionPanelParams,
+    Component: createAttentionPanel(attention, attentionActions),
   });
   // Every agent's `git.summary`, and nothing else, for the Git pills.
   const git = createGitPillStore((onEvent, onClosed) =>
@@ -247,6 +266,16 @@ export default function contribute(client: PluginClientContext) {
       if (agent.provider === PERSONAL_PI) openPanel(GIT_PANEL, { location: "explorer" });
     },
   });
+  const removeAgentAttentionCommand = client.addCommandCenterItem({
+    id: "open-attention-panel",
+    title: "Open the Attention panel",
+    icon: "Inbox",
+    keywords: ["attention", "inbox", "questions", "waiting", "reviews", "reply", "pi"],
+    context: "agent",
+    onSelect({ agent, openPanel }) {
+      if (agent.provider === PERSONAL_PI) openPanel(ATTENTION_PANEL, { location: "explorer" });
+    },
+  });
   const removeAttentionCommand = client.addCommandCenterItem({
     id: "open-attention",
     title: "Open Attention",
@@ -259,12 +288,14 @@ export default function contribute(client: PluginClientContext) {
   });
   return () => {
     removeAttentionCommand();
+    removeAgentAttentionCommand();
     removeGitCommand();
     removeCommand();
     stopTracking();
     stopGitPills();
     stopPills();
     git.stop();
+    removeAttentionPanel();
     removeGitPanel();
     removePanel();
     removeOpen();

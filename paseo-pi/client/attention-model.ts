@@ -1,8 +1,9 @@
 /**
  * What the Attention screen shows, worked out from `attention.watch` (`shared/attention-rpc.ts`):
  * every agent's entry, live or saved, turned into rows by pi-surface's `attentionRows` rule,
- * merged across agents, with the selection, the counts and what each row offers. Plain
- * functions with no React, so tests run them directly; `attention-screen.tsx` draws the result.
+ * merged across agents, with the selection, the counts and what each row offers, and one agent's
+ * rows for the `attention` agent panel. Plain functions with no React, so tests run them
+ * directly; `attention-screen.tsx` and `attention-panel.tsx` draw the result.
  *
  * The client bundle can't import pi-surface, so the attention and form types below are the parts
  * of its `attention.ts` and `form.ts` the screen reads (`attention-model.test.ts` checks them
@@ -365,6 +366,66 @@ export function nextSelection(
     }
   }
   return auto ? (rows[0]?.key ?? null) : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// One agent's items: the `attention` agent panel
+// ---------------------------------------------------------------------------------------------
+
+const NO_ROWS: AttentionList = { rows: [], blocking: 0, owed: 0, more: 0, failed: [] };
+
+/** One agent's rows; none while the agent owes nothing (`attention.watch` has no entry). */
+export const agentList = (entries: Entries, agentId: string): AttentionList => {
+  const entry = entries.get(agentId);
+  return entry ? agentRows(entry) : NO_ROWS;
+};
+
+/** The `item` panel parameter, trimmed, or null without one (missing or blank). */
+export const panelItem = (item: string | undefined): string | null => item?.trim() || null;
+
+/**
+ * The row an `item` names: its key (`<agentId>/<viewId>/<itemId>`, the key a push names), or,
+ * within one agent's rows, `<viewId>/<itemId>` or the bare item id, as a caller that knows only
+ * the agent's metadata (`pi.attention`) names it. The first match in order wins.
+ */
+export function findItem(rows: readonly AttentionRow[], item: string): string | null {
+  const match =
+    rows.find((row) => row.key === item) ??
+    rows.find((row) => `${row.viewId}/${row.itemId}` === item) ??
+    rows.find((row) => row.itemId === item);
+  return match?.key ?? null;
+}
+
+/**
+ * The agent panel's selection: the row `requested` names (the panel's `item` parameter) once it
+ * is there; while the subscription is still sending (`settled` false), nothing yet; else, as
+ * on a wide Attention screen, the same row while it is there, the one that took its place, or
+ * the first. With no rows, null: the panel says nothing needs you.
+ */
+export function panelSelection(
+  before: readonly AttentionRow[],
+  rows: readonly AttentionRow[],
+  selected: string | null,
+  requested: string | null,
+  settled: boolean,
+): string | null {
+  if (requested !== null) {
+    const named = findItem(rows, requested);
+    if (named !== null) return named;
+    if (!settled) return null;
+  }
+  return nextSelection(before, rows, selected, true);
+}
+
+/** The row before (`-1`) or after (`1`) the selected one; null at either end. */
+export function stepSelection(
+  rows: readonly AttentionRow[],
+  selected: string | null,
+  step: -1 | 1,
+): string | null {
+  const index = rows.findIndex((row) => row.key === selected);
+  if (index < 0) return null;
+  return rows[index + step]?.key ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------
