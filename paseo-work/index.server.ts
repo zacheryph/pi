@@ -1,6 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 
 import { createAgentFeed } from "./server/agents.ts";
+import { createLinkFeed } from "./server/links.ts";
 import { createWorkHub } from "./server/hub.ts";
 import { createJiraService } from "./server/jira/service.ts";
 import { createTwgClient, createTwgRunner } from "./server/jira/twg.ts";
@@ -33,7 +34,10 @@ export default function contribute(server: PluginServerContext) {
     settings,
     onError,
   });
-  serveWork(server, hub, jira);
+  // Tickets, agents and pull requests linked both ways, from the feeds the hub holds and the
+  // tickets already read: it never reads Jira itself.
+  const links = createLinkFeed({ feed, workspaces, jira, onError });
+  serveWork(server, hub, jira, links);
 
   // Pushes need the rows while no client is open (a phone is the point), and the server has no
   // `paseo` of its own. A hook hands over the same one on every call and it stays usable after
@@ -77,6 +81,7 @@ export default function contribute(server: PluginServerContext) {
     push.stop();
     for (const off of offHooks) off();
     held?.release();
+    links.close();
     jira.close();
     await hub.close();
   };

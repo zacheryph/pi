@@ -1,0 +1,76 @@
+/**
+ * What the link surfaces say and where a tap on them goes, as plain functions with no React:
+ * the composer pills (ticket key, pull request), how Work opens at a ticket or a pull request,
+ * and which Tickets filter shows a ticket that was asked for.
+ */
+import type { JiraEntry, SprintScope } from "../shared/jira.ts";
+import { SPRINT_SCOPES } from "../shared/jira.ts";
+import type { WorkRow } from "../shared/rows.ts";
+
+/** The Work screen's param that selects a ticket: `openScreen({ screenId, params: { ticket } })`. */
+export const TICKET_PARAM = "ticket";
+
+/** The params that open Work at a ticket. */
+export const ticketParams = (key: string): { ticket: string } => ({ ticket: key });
+
+/** The ticket a screen was opened at, or null; a blank or missing param is none. */
+export function requestedTicket(params: Record<string, string>): string | null {
+  const value = params[TICKET_PARAM]?.trim().toUpperCase();
+  return value ? value : null;
+}
+
+/** An agent's status in words, as the ticket row shows it. */
+export function agentStatusLabel(status: string): string {
+  switch (status) {
+    case "running":
+      return "Running";
+    case "idle":
+      return "Idle";
+    case "error":
+      return "Error";
+    case "initializing":
+      return "Starting";
+    case "closed":
+      return "Closed";
+    default:
+      return status || "Unknown";
+  }
+}
+
+/** A pull request as a link reads: `PR #7`, or `PR` when its number is unknown. */
+export const prLabel = (number: number | undefined): string =>
+  number === undefined ? "PR" : `PR #${number}`;
+
+/** The open pull request row of a workspace, if there is one. */
+export function prRowIn(rows: Iterable<WorkRow>, workspaceId: string): WorkRow | undefined {
+  for (const row of rows) if (row.pr && row.workspaceId === workspaceId) return row;
+  return undefined;
+}
+
+/** The composer pill for an agent's pull request: its label and the params that open its row. */
+export function prPill(
+  rows: Iterable<WorkRow>,
+  workspaceId: string | undefined,
+): { label: string; params: { item: string } } | null {
+  if (!workspaceId) return null;
+  const row = prRowIn(rows, workspaceId);
+  return row?.pr ? { label: prLabel(row.pr.number), params: { item: row.key } } : null;
+}
+
+/** The ticket entry with this key (any case), or undefined. */
+export const entryFor = (entries: readonly JiraEntry[], key: string): JiraEntry | undefined =>
+  entries.find((entry) => entry.ticket.key.toUpperCase() === key.toUpperCase());
+
+/**
+ * The filter to switch to so the ticket asked for is on the list: null when it is already in
+ * the current filter or in none (not one of my tickets). Prefers the narrowest list it is in.
+ */
+export function filterForTicket(
+  entries: readonly JiraEntry[],
+  key: string,
+  current: SprintScope,
+): SprintScope | null {
+  const entry = entryFor(entries, key);
+  if (!entry || entry.scopes.includes(current)) return null;
+  return SPRINT_SCOPES.find((scope) => entry.scopes.includes(scope)) ?? null;
+}

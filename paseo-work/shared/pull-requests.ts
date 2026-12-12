@@ -30,6 +30,8 @@ export interface PullRequestFacts {
   checks?: ReadonlyArray<{ status: "success" | "pending" | "failure" | "skipped" | "cancelled" }>;
   checksStatus?: "success" | "pending" | "none" | "failure" | undefined;
   reviewDecision?: "pending" | "approved" | "changes_requested" | null | undefined;
+  /** The pull request's head branch. */
+  headRefName?: string | undefined;
   repoOwner?: string | undefined;
   repoName?: string | undefined;
 }

@@ -58,6 +58,27 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   worktree not made) is shown in the sheet; if the worktree was made and the
   agent was not, the sheet selects that worktree, so **Try again** (even with
   another model) starts the agent there.
+- **Links between a ticket, its agents and its pull requests**, in every
+  direction:
+  - A ticket row lists its agents (with their status; a tap opens one) and its
+    pull requests (a tap opens it on GitHub). A pull request's pane has a
+    **Ticket** button that opens Work at the ticket, beside its agents; its
+    row also names the ticket.
+  - Each agent with a ticket gets a **ticket pill** (`PROJ-123`) in its
+    composer, which opens Work at the ticket: the Tickets section switches to a
+    filter that holds it, marks it and scrolls to it. An agent whose workspace
+    has an open pull request gets a **PR pill** (`PR #7`) that opens Work on
+    that pull request.
+  - A workspace row in the sidebar gets a badge with its ticket key.
+  - An agent belongs to a ticket by its `work.ticket` metadata (set by **Start
+    agent**), else a key in its workspace's branch, else a key in its title;
+    a pull request by its agents' tickets, else a key in its head branch or
+    title. Keys are matched in any case (`wrk-3-fix` is `WRK-3`). Branches and
+    titles only link a key whose project Work knows: those in Settings >
+    Plugins > Work > project keys, those of the tickets it has read (while a
+    Work screen is open) and those of tagged agents, so `utf-8` and `sha-256`
+    never link. Set the project keys to link branch-named agents before Jira
+    has been read. The links, pills and badges never make Work read Jira.
 - A Personal Pi review request for a pull request listed there is folded into
   its row (one row, not two) as **Review requested**, which opens Personal Pi's
   Attention panel on the item.

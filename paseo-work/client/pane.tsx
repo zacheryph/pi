@@ -78,6 +78,8 @@ interface InboxRowProps {
   row: WorkRow;
   selected: boolean;
   onPress: () => void;
+  /** A pull request row's tickets, from the link index. */
+  tickets?: readonly string[];
 }
 
 export function InboxRow(props: InboxRowProps) {
@@ -105,7 +107,12 @@ function PrListRow(props: InboxRowProps) {
   const { look, row } = props;
   const { colors } = look;
   const pr = row.pr!;
-  const status = [checksText(pr), reviewText(pr), pr.reviews.length ? "Review requested" : null]
+  const status = [
+    props.tickets?.length ? props.tickets.join(", ") : null,
+    checksText(pr),
+    reviewText(pr),
+    pr.reviews.length ? "Review requested" : null,
+  ]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -227,6 +234,9 @@ interface WorkPaneProps {
   actions: WorkActions;
   onOpenAgent: ((agentId: string) => void) | undefined;
   onOpenWorkspace: ((workspaceId: string) => void) | undefined;
+  /** A pull request's tickets (from the link index), and what a tap on one does. */
+  ticketKeys?: readonly string[];
+  onOpenTicket?: ((key: string) => void) | undefined;
   onBack: (() => void) | undefined;
 }
 
@@ -304,6 +314,24 @@ function PrPane(props: WorkPaneProps) {
               />
             ) : null}
           </View>
+          {props.ticketKeys?.length && props.onOpenTicket ? (
+            <View style={{ gap: 8 }} testID="work-pr-tickets">
+              <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
+                Ticket
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {props.ticketKeys.map((key) => (
+                  <Button
+                    key={key}
+                    look={look}
+                    label={key}
+                    testID={`work-open-ticket-${key}`}
+                    onPress={() => props.onOpenTicket?.(key)}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
           {pr.reviews.length ? (
             <View style={{ gap: 8 }} testID="work-pr-reviews">
               <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>

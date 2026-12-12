@@ -3,11 +3,13 @@ import {
   type PluginClientContext,
   type PluginSidebarItemProps,
 } from "@getpaseo/plugin/client";
-import { SidebarRow } from "@getpaseo/plugin/client/ui";
+import { SidebarRow, WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
 import { useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 
 import { trackAgents } from "./client/agents.ts";
+import { createLinkStore, type LinkStore } from "./client/links.ts";
+import { prPill, ticketParams } from "./client/links-model.ts";
 import {
   agentPillText,
   agentRows,
@@ -26,16 +28,25 @@ import { listProviderOptions, listWorkspaceOptions } from "./client/start-paseo.
 import { createTicketSource } from "./client/tickets.ts";
 import type { TicketActions } from "./client/tickets-section.tsx";
 import { workTickets, workJiraRefresh } from "./shared/jira.ts";
+import { workLinks } from "./shared/links.ts";
 import { workAnswer, workRun, workWatch } from "./shared/rows.ts";
 import { workTicketPrompt, workTicketStart } from "./shared/start.ts";
 
 /** The composer pill that says how much an agent needs you. */
 const NEEDS_PILL = "needs-you";
+/** The composer pill with an agent's ticket key, and the one with its pull request. */
+const TICKET_PILL = "ticket";
+const PR_PILL = "pull-request";
 
 export default function contribute(client: PluginClientContext) {
   // Every row, for as long as the plugin runs here: the sidebar's count and the screen read it.
   const store = createWorkStore((onEvent, onClosed) =>
     client.subscribe(workWatch, {}, onEvent, { onClosed: ({ error }) => onClosed(error) }),
+  );
+  // Which tickets, agents and pull requests belong together, from the server's link index. It
+  // reads no Jira: the pills and badges need it with no Work screen open.
+  const links = createLinkStore((onEvent, onClosed) =>
+    client.subscribe(workLinks, {}, onEvent, { onClosed: ({ error }) => onClosed(error) }),
   );
   const actions: WorkActions = {
     answer: (key, response) => client.rpc(workAnswer, { key, response }),
@@ -75,6 +86,7 @@ export default function contribute(client: PluginClientContext) {
       refresh: refreshTickets,
     }),
     navigation,
+    links,
     start: createStartSheet({
       workspaces: () => listWorkspaceOptions(client.paseo),
       providers: (directory) => listProviderOptions(client.paseo, directory),
@@ -127,15 +139,16 @@ export default function contribute(client: PluginClientContext) {
 
   // Every agent's composer, whatever its provider: a pill that says how much the agent needs
   // from you, shown only while it has rows, and opens the screen on its first.
-  const pills = new Map<string, { update(text: string | null): void }>();
+  const pills = new Map<string, { update(): void }>();
   const refreshPills = () => {
-    const { rows } = store.get();
-    for (const [agentId, pill] of pills)
-      pill.update(agentPillText(agentRows(rows.values(), agentId)));
+    for (const pill of pills.values()) pill.update();
   };
   const stopPills = store.listen(refreshPills);
+  const stopLinkPills = links.listen(refreshPills);
   const stopTracking = trackAgents(client.paseo, (agent) => {
     let shown: string | null | undefined;
+    let shownTicket: string | null | undefined;
+    let shownPr: string | null | undefined;
     const needs = client.addComposerPill({
       id: NEEDS_PILL,
       workspaceId: agent.workspaceId,
@@ -155,11 +168,63 @@ export default function contribute(client: PluginClientContext) {
         },
       },
     });
+    // The ticket this agent belongs to, in its key: opens Work at the ticket.
+    const ticketKey = () => links.get().lookups.ticketOfAgent(agent.id)?.key ?? null;
+    const ticket = client.addComposerPill({
+      id: TICKET_PILL,
+      workspaceId: agent.workspaceId,
+      agentId: agent.id,
+      button: {
+        title: "Open this agent's ticket in Work",
+        label: "Ticket",
+        icon: "Ticket",
+        visible: false,
+        behavior: {
+          kind: "action",
+          onPress: () => {
+            const key = ticketKey();
+            if (key) client.openScreen({ screenId: WORK_SCREEN, params: ticketParams(key) });
+          },
+        },
+      },
+    });
+    // The agent's workspace's open pull request: opens Work at its row.
+    const prFor = () => prPill(store.get().rows.values(), agent.workspaceId);
+    const pr = client.addComposerPill({
+      id: PR_PILL,
+      workspaceId: agent.workspaceId,
+      agentId: agent.id,
+      button: {
+        title: "Open this agent's pull request in Work",
+        label: "PR",
+        icon: "GitPullRequest",
+        visible: false,
+        behavior: {
+          kind: "action",
+          onPress: () => {
+            const found = prFor();
+            if (found) client.openScreen({ screenId: WORK_SCREEN, params: found.params });
+          },
+        },
+      },
+    });
     pills.set(agent.id, {
-      update(text) {
-        if (text === shown) return;
-        shown = text;
-        needs.update({ visible: text !== null, ...(text ? { label: text } : {}) });
+      update() {
+        const text = agentPillText(agentRows(store.get().rows.values(), agent.id));
+        if (text !== shown) {
+          shown = text;
+          needs.update({ visible: text !== null, ...(text ? { label: text } : {}) });
+        }
+        const key = ticketKey();
+        if (key !== shownTicket) {
+          shownTicket = key;
+          ticket.update({ visible: key !== null, ...(key ? { label: key } : {}) });
+        }
+        const found = prFor()?.label ?? null;
+        if (found !== shownPr) {
+          shownPr = found;
+          pr.update({ visible: found !== null, ...(found ? { label: found } : {}) });
+        }
       },
     });
     refreshPills();
@@ -167,12 +232,24 @@ export default function contribute(client: PluginClientContext) {
       remove() {
         pills.delete(agent.id);
         needs.remove();
+        ticket.remove();
+        pr.remove();
       },
     };
+  });
+  // A badge with the ticket's key on every workspace that belongs to one.
+  const removeBadge = client.addWorkspaceRowBadgeItem({
+    id: TICKET_PILL,
+    title: "Ticket",
+    icon: "Ticket",
+    Component: createWorkspaceBadge(links),
   });
   return () => {
     stopTracking();
     stopPills();
+    stopLinkPills();
+    void removeBadge();
+    links.stop();
     void removeOpen();
     void removeCommand();
     void removeSettings();
@@ -182,6 +259,24 @@ export default function contribute(client: PluginClientContext) {
     tickets.signIn.stop();
     tickets.start.close();
     tickets.source.stop();
+  };
+}
+
+/** A workspace row's badge: the ticket its agents or branch name, nothing when it has none. */
+function createWorkspaceBadge(links: LinkStore) {
+  return function WorkspaceTicketBadge(props: { workspaceId: string }) {
+    const { lookups } = useSyncExternalStore(links.listen, links.get);
+    const keys = lookups.keysOfWorkspace(props.workspaceId);
+    if (!keys.length) return null;
+    const label = keys.length > 1 ? `${keys[0]} +${keys.length - 1}` : (keys[0] ?? "");
+    return (
+      <WorkspaceRowBadge
+        icon="Ticket"
+        label={label}
+        tone="info"
+        accessibilityLabel={`Ticket ${keys.join(", ")}`}
+      />
+    );
   };
 }
 

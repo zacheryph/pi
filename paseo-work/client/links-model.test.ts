@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+
+import type { JiraEntry } from "../shared/jira.ts";
+import type { WorkRow } from "../shared/rows.ts";
+import {
+  agentStatusLabel,
+  entryFor,
+  filterForTicket,
+  prLabel,
+  prPill,
+  requestedTicket,
+  ticketParams,
+} from "./links-model.ts";
+
+const entry = (key: string, scopes: JiraEntry["scopes"]): JiraEntry => ({
+  ticket: {
+    key,
+    summary: key,
+    url: `https://j/${key}`,
+    status: { name: "To Do", category: "new" },
+  },
+  scopes,
+});
+
+const prRow = (workspaceId: string, number?: number): WorkRow => ({
+  key: `${workspaceId}/pr`,
+  agentId: "",
+  workspaceId,
+  source: "pr",
+  kind: "pr",
+  title: "Change",
+  since: 1,
+  blocking: false,
+  capabilities: [],
+  pr: {
+    group: "waiting",
+    ...(number === undefined ? {} : { number }),
+    workspaceName: "w",
+    draft: false,
+    conflicting: false,
+    agentIds: [],
+    reviews: [],
+  },
+});
+
+describe("opening Work at a ticket", () => {
+  it("passes the key as the screen's ticket param", () => {
+    expect(ticketParams("WRK-3")).toEqual({ ticket: "WRK-3" });
+    expect(requestedTicket({ ticket: "WRK-3" })).toBe("WRK-3");
+    expect(requestedTicket({ ticket: " wrk-3 " })).toBe("WRK-3");
+    expect(requestedTicket({ ticket: "" })).toBeNull();
+    expect(requestedTicket({})).toBeNull();
+  });
+
+  it("switches to the narrowest filter that holds the ticket", () => {
+    const entries = [
+      entry("WRK-1", ["current", "any"]),
+      entry("WRK-2", ["next", "any"]),
+      entry("WRK-3", ["any"]),
+    ];
+    expect(filterForTicket(entries, "WRK-1", "current")).toBeNull();
+    expect(filterForTicket(entries, "WRK-2", "current")).toBe("next");
+    expect(filterForTicket(entries, "wrk-3", "current")).toBe("any");
+    expect(filterForTicket(entries, "WRK-1", "next")).toBe("current");
+    // Not one of my tickets: leave the filter alone.
+    expect(filterForTicket(entries, "WRK-9", "current")).toBeNull();
+    expect(entryFor(entries, "wrk-2")?.ticket.key).toBe("WRK-2");
+  });
+});
+
+describe("agent and pull request wording", () => {
+  it("names the daemon's statuses", () => {
+    expect(agentStatusLabel("running")).toBe("Running");
+    expect(agentStatusLabel("idle")).toBe("Idle");
+    expect(agentStatusLabel("error")).toBe("Error");
+    expect(agentStatusLabel("initializing")).toBe("Starting");
+    expect(agentStatusLabel("closed")).toBe("Closed");
+    expect(agentStatusLabel("odd")).toBe("odd");
+  });
+
+  it("labels a pull request with its number when it has one", () => {
+    expect(prLabel(7)).toBe("PR #7");
+    expect(prLabel(undefined)).toBe("PR");
+  });
+});
+
+describe("an agent's pull request pill", () => {
+  it("opens Work at the pull request row of the agent's workspace", () => {
+    const rows = [prRow("w1", 7), prRow("w2", 8)];
+    expect(prPill(rows, "w2")).toEqual({ label: "PR #8", params: { item: "w2/pr" } });
+  });
+
+  it("shows nothing without one", () => {
+    expect(prPill([prRow("w1", 7)], "w9")).toBeNull();
+    expect(prPill([prRow("w1", 7)], undefined)).toBeNull();
+    expect(prPill([], "w1")).toBeNull();
+  });
+});

@@ -58,6 +58,11 @@ export interface JiraService {
   ready(): Promise<{ settings: JiraSettings; error: string | null }>;
   /** Hear the state now and after each change. Counts as a reason to read. Returns the release. */
   watch(listener: (state: JiraState) => void): () => void;
+  /**
+   * Hear the state after each change, and when the settings change, WITHOUT being a reason to
+   * read: a listener never makes Work read Jira (the link index uses it). Returns the release.
+   */
+  listen(listener: (state: JiraState) => void): () => void;
   /** Read now (when enabled), unless a read is running (joined) or one ended moments ago. */
   refresh(): Promise<JiraState>;
   /** The client, for what is read on demand rather than cached (one ticket's detail). */
@@ -88,6 +93,8 @@ export function createJiraService(options: {
   let refreshedAt: number | undefined;
   let status: JiraStatus = { state: "loading", message: "Reading your tickets.", checkedAt: now() };
   const listeners = new Set<(state: JiraState) => void>();
+  /** Listeners that are not reasons to read. */
+  const passive = new Set<(state: JiraState) => void>();
   let reasons = 0;
   let timer: unknown = null;
   let running: Promise<JiraState> | null = null;
@@ -108,7 +115,7 @@ export function createJiraService(options: {
   });
   const emit = () => {
     const current = state();
-    for (const listener of Array.from(listeners)) {
+    for (const listener of [...listeners, ...passive]) {
       try {
         listener(current);
       } catch (error) {
@@ -274,6 +281,8 @@ export function createJiraService(options: {
     await loadSettings();
     settingsLoaded = Promise.resolve();
     if (closed) return;
+    // The link index reads the project keys: tell it, whether or not anything reads Jira.
+    if (settings.enabled && !settingsError && !reasons) emit();
     if (!settings.enabled || settingsError) {
       entries = [];
       truncated = false;
@@ -304,6 +313,10 @@ export function createJiraService(options: {
         release();
       };
     },
+    listen(listener) {
+      passive.add(listener);
+      return () => void passive.delete(listener);
+    },
     async refresh() {
       if (running) return running;
       await (settingsLoaded ??= loadSettings());
@@ -317,6 +330,7 @@ export function createJiraService(options: {
       reasons = 0;
       clearTimer();
       listeners.clear();
+      passive.clear();
       offSettings();
     },
   };

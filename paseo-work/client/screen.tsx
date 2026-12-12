@@ -7,9 +7,11 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Text, View } from "react-native";
+import { Text, View, type ScrollView as NativeScrollView } from "react-native";
 
+import type { LinkLookups } from "../shared/links.ts";
 import type { WorkRow } from "../shared/rows.ts";
+import { requestedTicket } from "./links-model.ts";
 import { foldedInto, nextSelection, prSections, summaryText } from "./model.ts";
 import { InboxRow, Message, WorkPane, type Look, type WorkActions } from "./pane.tsx";
 import type { WorkStore } from "./store.ts";
@@ -24,6 +26,7 @@ const LIST_WIDTH = 360;
 export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets: TicketActions) {
   return function WorkScreen(props: PluginScreenProps) {
     const snapshot = useSyncExternalStore(store.listen, store.get);
+    const linked = useSyncExternalStore(tickets.links.listen, tickets.links.get).lookups;
     const compact = props.layout.compact;
     const look: Look = { colors: props.theme.colors, inset: compact ? 16 : 24 };
     const rows = snapshot.list.rows;
@@ -51,6 +54,22 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
       setSelected(key);
     };
     const row = rows.find((each) => each.key === current);
+
+    // The ticket the screen was opened at, or chosen from a pull request: the Tickets section
+    // marks it and the list scrolls to it.
+    const [ticket, setTicket] = useState<string | null>(() => requestedTicket(props.params));
+    const wanted = requestedTicket(props.params);
+    useEffect(() => {
+      if (wanted) setTicket(wanted);
+    }, [wanted]);
+    const scroll = useRef<NativeScrollView | null>(null);
+    const reveal = (y: number) =>
+      scroll.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
+    const openTicket = (key: string) => {
+      setTicket(key.toUpperCase());
+      // On a phone the list and the pane take turns: the ticket is in the list.
+      if (compact) select(null);
+    };
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
       const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -90,6 +109,10 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
         error={snapshot.error}
         onSelect={select}
         tickets={tickets}
+        linked={linked}
+        ticket={ticket}
+        scroll={scroll}
+        onReveal={reveal}
         now={now}
       />
     );
@@ -102,6 +125,8 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
         actions={actions}
         onOpenAgent={openAgent}
         onOpenWorkspace={openWorkspace}
+        ticketKeys={row.pr ? linked.keysOfPr(row.workspaceId) : []}
+        onOpenTicket={openTicket}
         onBack={compact ? () => select(null) : undefined}
       />
     ) : null;
@@ -145,6 +170,11 @@ function Inbox(props: {
   error: Error | undefined;
   onSelect: (key: string) => void;
   tickets: TicketActions;
+  /** The ticket to mark and scroll to. */
+  ticket: string | null;
+  linked: LinkLookups;
+  scroll: { current: NativeScrollView | null };
+  onReveal: (y: number) => void;
   now: number;
 }) {
   const { look, needs, prs } = props;
@@ -160,6 +190,7 @@ function Inbox(props: {
           : "Nothing needs you.";
   return (
     <ScrollView
+      ref={props.scroll}
       style={{ flex: 1 }}
       contentContainerStyle={{ paddingVertical: look.inset, gap: 12 }}
       testID="work-list"
@@ -222,6 +253,7 @@ function Inbox(props: {
                   key={row.key}
                   look={look}
                   row={row}
+                  tickets={props.linked.keysOfPr(row.workspaceId)}
                   selected={row.key === props.selected}
                   onPress={() => props.onSelect(row.key)}
                 />
@@ -230,7 +262,13 @@ function Inbox(props: {
           ))}
         </View>
       ) : null}
-      <TicketsSection look={look} now={props.now} actions={props.tickets} />
+      <TicketsSection
+        look={look}
+        now={props.now}
+        actions={props.tickets}
+        focus={props.ticket}
+        onReveal={props.onReveal}
+      />
     </ScrollView>
   );
 }
