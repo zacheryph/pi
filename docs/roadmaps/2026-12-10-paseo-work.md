@@ -408,8 +408,8 @@ anyone resuming the run:
 - **Every verification runs the full `npm run precommit`:** step 3's
   regression in `test/scenarios/paseo-actions.test.ts` slipped past
   workspace-only checks.
-- **Paused** after step 6 (616677f) for compaction. **Next: step 7**, on
-  Sonnet, alone.
+- Step 7 landed after the compaction that followed step 6. **Next: step 8**,
+  on Sonnet, alone.
 - **twg** is installed in `~/.local/bin` and signed in. Test data is in Jira
   project WRK (see Spike results, step 2).
 
@@ -596,15 +596,15 @@ through a panel target from another plugin.
   **Ships alone:** yes: it runs alongside the old screen. **Rollback:**
   uninstall the plugin.
   **Depends on:** 3, 4, 5 · **Size:** L. It cannot shrink much: server feed,
+  client screen and package wiring land together for the first usable version.
+  To review it in smaller parts, land the server feed first (6a) and the
+  screen second (6b).
   **Landed:** 7d3b798 (server feed) and 616677f (Work screen) · 2026-12-11.
   Before them, e93fc86 fixed a regression from step 3: Personal Pi re-asked a
   refused questionnaire with no limit, and `test/scenarios/paseo-actions.test.ts`
   still expected the old routing, so it ran out of memory. Now a questionnaire is
   cancelled after five refused answers in a row, and the scenario follows the
   new routing. The full `npm run precommit` passes.
-  client screen and package wiring land together for the first usable version.
-  To review it in smaller parts, land the server feed first (6a) and the
-  screen second (6b).
 
 ### 7. Hand attention over from Personal Pi to Work
 
@@ -637,6 +637,19 @@ through a panel target from another plugin.
   **Ships alone:** yes · **Rollback:** revert. Step 4's metadata keeps working
   either way.
   **Depends on:** 6 · **Size:** M
+  **Landed:** 2b0f284 (Work's pill, pushes and capability controls), 47ae3fe
+  (Personal Pi hands over) and c0aabdd (pi-ask README) · 2026-12-11.
+  - The panel now reads a per-agent subscription, `attention.agent`, which
+    merges live views with saved files, so a stopped agent's owed items still
+    show.
+  - `forms.watch` is gone entirely; nothing read it any more.
+  - Work's server borrows `paseo` from the non-blocking hooks
+    `agent.create.after`, `agent.turn.before` and `agent.permission.before`,
+    so it can push while no client is open.
+  - Harness: a questionnaire and a waiting task, the "needs you" pill opening
+    Work on the row, and a stopped agent's owed task opening the panel. The PR
+    review request and a real push were not exercised.
+  - The full `npm run precommit` passes.
 
 ### 8. List every workspace's pull request with its status
 
@@ -775,15 +788,29 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
     so a stopped agent's owed items show on a busy daemon;
   - hide **Open in agent** when a row has no `workspaceId`
     (`index.client.tsx:25-29`, `client/pane.tsx:273-276`).
-- **Delete from `paseo-pi/`:** `server/attention.ts`,
-  `server/attention-files.ts` and its saved files, `shared/attention-rpc.ts`,
-  the screen and store, and their tests. Moving the reading pane into the
-  step 5 panel keeps `attention-model.ts` if the panel still uses it.
+- **Harden step 7's handover** (its review found these):
+  - `paseo-work/server/push.ts:223-228`: when an agent's old and new
+    requests first appear in the same list, they tie on `since`, so the push
+    may name the old one. Prefer the request id that `agent.permission.before`
+    reports.
+  - Move `keepOpen` (`paseo-work/index.server.ts:21-46`) into a tested
+    helper. Cover hooks firing together, a failed start, and a close during
+    `ready`.
+  - `paseo-pi/server/attention.ts:212,226` prunes saved files only while an
+    Attention panel is open. Either document that, or prune on a timer.
+  - `docs/paseo/verification.md:37,46,51-53` still cites `attention.list`,
+    `forms.watch`, `server/push.test.ts` and the Attention screen. Mark it
+    historical, or update it.
+- **Delete from `paseo-pi/`** what the panel no longer needs. Step 7 removed
+  the screen, `push.ts`, `attention.list`, `attention.watch` and
+  `forms.watch`. The panel still reads `attention.agent`, which needs
+  `server/attention.ts` and `server/attention-files.ts` for stopped agents.
+  Keep those unless `pi.attention` metadata can replace the files.
 - **Docs:** update `paseo-pi/README.md` (At a glance, What is owed, The
   Attention screen). Write `paseo-work/README.md` with screenshots from
   `paseo-screenshot`. Update the root README's table and its "Who imports
   what" section. List Work in `CONTRIBUTING.md` where host plugins are listed.
-  **Done when:** no code reads `attention.watch`, `npm run precommit` passes,
+  **Done when:** no dead attention code is left, `npm run precommit` passes,
   and the READMEs describe Work.
   **Verification:** precommit and a final harness pass through step 7's
   scenario.
