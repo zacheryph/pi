@@ -401,13 +401,18 @@ These are how this roadmap is being carried out (`execute-roadmap`), for
 anyone resuming the run:
 
 - **Delivery:** local commits on `docs/paseo-attention-roadmap` (PR #323's
-  branch), one PR at the end, nothing pushed until then (user, 2026-12-11).
+  branch), one PR at the end (user, 2026-12-11). The branch was pushed at
+  22036a1 (step 9) on 2026-12-12, so PR #323's CI runs on it.
 - **One step at a time,** even when two are ready (user, 2026-12-11).
 - **Implementation workers run on Sonnet** from step 7 on. Reviewers keep the
   default model (user, 2026-12-11).
 - **Every verification runs the full `npm run precommit`:** step 3's
   regression in `test/scenarios/paseo-actions.test.ts` slipped past
   workspace-only checks.
+- **Also run `paseo-work`'s tests on Node 24** (`mise exec node@24 -- npx
+  vitest run` in `paseo-work/`). The local Node is 26, but CI uses `.nvmrc`
+  (24). A step 9 test passed locally and overflowed the stack in CI (fixed in
+  820bc58).
 - Steps 7 to 10 landed after the compaction that followed step 6.
   **Next: step 11**, on Sonnet, alone.
 - **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
@@ -756,7 +761,7 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
 **Verification:** model tests and a capture.
 **Ships alone:** yes · **Rollback:** hide the section.
 **Depends on:** 9 · **Size:** S
-**Landed:** 9a1e49c · 2026-12-12.
+**Landed:** 5092ae6, with the review fixes after it · 2026-12-12.
 
 - The section (`client/tickets-section.tsx`) sits under the pull requests in
   the list. Logic is in `client/tickets-model.ts`: one pass over the single
@@ -802,6 +807,14 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   reload. Captures are not in the README; step 13 takes them again.
 - `npm run precommit` passes (it needs `npm run deps` first for the other
   host plugins' `node_modules`).
+- Review fixes:
+  - If the terminal's tab cannot be opened after the terminal is created,
+    the login keeps running and the wait still starts. The screen says which
+    workspace the terminal is in, and the workspace is shown anyway.
+  - A failed refresh after the terminal ends now says so.
+  - The sign-in terminal's workspace navigation is keyed on the screen's
+    `navigation` prop. Closing an older Work screen no longer clears a
+    newer one's.
 
 ### 11. Start agents from a ticket
 
@@ -846,6 +859,8 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   at the ticket, or a chat footer item if the step 1 harness shows the pill
   is crowded;
 - workspace rows get a badge with the key (`addWorkspaceRowBadgeItem`).
+- Opening Work at a ticket needs a selected-ticket state on the Work screen.
+  Step 10's ticket rows only open Jira (found in step 10's review).
   **Done when:** from any one of a ticket, an agent or a PR that are linked,
   the other two are one tap away. An agent started outside Work on a branch
   named `PROJ-123-x` links to PROJ-123.
@@ -905,6 +920,18 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   - A twg that ignores SIGTERM would block every later read, because each
     read waits for the previous one.
   - "At a glance" does not mention Settings > Plugins > Work.
+- **Harden step 10's Tickets section** (its review found these):
+  - A refresh within 3 s (`MIN_GAP_MS`) of a scheduled signed-out read
+    returns the cached signed-out state, so a fast sign-in can show "Still
+    signed out". Let `work.jira.refresh` skip the gap when the last read was
+    signed out.
+  - Under All mine, a ticket that is only in `any` takes its sprint name from
+    `mainSprint`, which can be a closed sprint.
+  - The server's signed-out message suggests `twg login --new-profile
+    default`, but the button runs plain `twg login`. Check real `twg login`
+    with no default profile.
+  - The signed-out capture already shows the last tickets, so it does not
+    prove tickets arrive after sign-in. Retake it from an empty cache.
 - **Delete from `paseo-pi/`** what the panel no longer needs. Step 7 removed
   the screen, `push.ts`, `attention.list`, `attention.watch` and
   `forms.watch`. The panel still reads `attention.agent`, which needs
