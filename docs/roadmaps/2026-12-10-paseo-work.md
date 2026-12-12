@@ -414,7 +414,7 @@ anyone resuming the run:
   (24). A step 9 test passed locally and overflowed the stack in CI (fixed in
   820bc58).
 - Steps 7 to 10 landed after the compaction that followed step 6.
-  **Next: step 12**, on Sonnet, alone.
+  Step 12 landed (475af41). **Next: step 13**, alone.
 - **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
   `devbox-octo-sts token zacheryph/pi` in the daemon's own command. Never
   print the token or save it. See step 8's Landed note.
@@ -948,6 +948,54 @@ named `PROJ-123-x` links to PROJ-123.
 several agents), and a harness walk through all six directions.
 **Ships alone:** yes · **Rollback:** revert the step.
 **Depends on:** 8, 11 · **Size:** M
+**Landed:** 475af41 · 2026-12-12.
+
+- **Where it runs:** on the server, as the roadmap says. `shared/links.ts` is the
+  pure index (`buildLinks`, `keyIn`, `linkLookups`); `server/links.ts` runs it
+  over the agent feed, the workspace feed and the Jira service, and
+  `work.links` (a whole-state subscription of only what is linked) serves it.
+  The client keeps it in `client/links.ts`, one subscription for as long as
+  the plugin runs, because the pills and badges need it with no Work screen
+  open. A subscriber to `work.links` holds the hub's feeds like a `work.watch`
+  one. The server was chosen because it already holds the agents' metadata,
+  titles and workspace branches, and the known Jira projects.
+- **Rule** (documented in `shared/links.ts` and the README): an agent's ticket
+  is `work.ticket` metadata, else a key in its workspace branch, else in its
+  title, one per agent. A PR's tickets are its agents', then its head branch
+  (`headRefName`, else the workspace's), then its title. Keys in text match
+  case-insensitively (`wrk-3-fix`), are not glued to a letter or digit before
+  them, and come out upper case. They only count when the project is known:
+  `projectKeys`, the projects of tickets already read, and the projects of
+  metadata keys. With none of those, branches and titles link nothing (set
+  `projectKeys`). Jira switched off links nothing.
+- **No Jira reads:** the link feed hears the Jira service through a new
+  passive `JiraService.listen`, which is not a reason to read (it also hears
+  settings changes). Settings are read once, on the first `work.links`
+  subscriber. Tested: `watch` and `refresh` are never called.
+- **Surfaces:** ticket rows list agents (status; tap opens the agent) and PRs
+  (tap opens the URL); the PR pane has a **Ticket** button and its list row
+  names the ticket; composer pills `ticket` (`WRK-3`, opens Work at the
+  ticket) and `pull-request` (`PR #323`, opens Work on the PR row; shown for any
+  agent whose workspace has an open PR, from the existing `work.watch` rows);
+  `addWorkspaceRowBadgeItem` badge with the key. Pills, not a chat footer: the
+  composer showed three pills without crowding. Work opens at a ticket with
+  the screen param `ticket`: the section switches once to the narrowest filter
+  that holds it, marks the row and scrolls to it. A key that is not one of my
+  tickets shows a small row with its links. Tapping the PR pane's **Ticket**
+  does the same in the open screen.
+- **Harness** (private daemon 0.20.3, `/tmp/pw-step12`, `GH_TOKEN` from
+  `devbox-octo-sts` in the daemon's command only): real PR #323 (open, no PR
+  created) through a worktree on its head branch, an agent started from Work
+  there on WRK-3 (metadata), a worktree agent on WRK-4 from Work, an agent on
+  branch `WRK-5-outside-work` made outside Work, and an agent titled "Look at
+  WRK-6 flaky test". All six directions were walked live: ticket to agent,
+  ticket to PR (opened the PR's URL), PR to ticket, PR to agent, agent to
+  ticket (pill, scrolled and marked) and agent to PR (pill). The sidebar badge
+  shows WRK-3 to WRK-6. Captures: `/tmp/work-links-*.png`, not in the README
+  (step 13 takes them again). Not seen: a PR linked only through its branch or
+  title (tests only), and a phone layout.
+- `paseo-work` has 273 tests on Node 26 and Node 24; the full `npm run
+  precommit` passes.
 
 ### Clean up
 
