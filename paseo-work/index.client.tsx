@@ -27,7 +27,7 @@ import { createTicketSource } from "./client/tickets.ts";
 import type { TicketActions } from "./client/tickets-section.tsx";
 import { workTickets, workJiraRefresh } from "./shared/jira.ts";
 import { workAnswer, workRun, workWatch } from "./shared/rows.ts";
-import { workTicketStart } from "./shared/start.ts";
+import { workTicketPrompt, workTicketStart } from "./shared/start.ts";
 
 /** The composer pill that says how much an agent needs you. */
 const NEEDS_PILL = "needs-you";
@@ -79,7 +79,12 @@ export default function contribute(client: PluginClientContext) {
       workspaces: () => listWorkspaceOptions(client.paseo),
       providers: (directory) => listProviderOptions(client.paseo, directory),
       start: (request) => client.rpc(workTicketStart, request),
+      prompt: (key) => client.rpc(workTicketPrompt, { key }),
       newKey: newIdempotencyKey,
+      onStarted: ({ agentId }) => navigation.openAgent?.(agentId),
+      // A start that ended after its sheet was closed: do not lose what it made.
+      onOrphan: (result) =>
+        console.warn("Work: a start finished after its sheet was closed", result),
     }),
     refresh: refreshTickets,
     openUrl: (url) => actions.openUrl(url),

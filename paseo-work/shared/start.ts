@@ -49,7 +49,23 @@ export const startPlacementSchema = z.discriminatedUnion("kind", [
 ]);
 export type StartPlacement = z.infer<typeof startPlacementSchema>;
 
+/**
+ * A branch name that no existing branch has, compared case-insensitively: the daemon names a
+ * worktree's branch from a lowercased slug and cuts a branch that already exists from that
+ * branch's tip, so Work never asks for a name that is taken. `-2`, `-3`, … follow the wanted one.
+ */
+export function freeBranchName(wanted: string, existing: Iterable<string>): string {
+  const taken = new Set([...existing].map((name) => name.toLowerCase()));
+  if (!taken.has(wanted.toLowerCase())) return wanted;
+  for (let n = 2; ; n++) {
+    const candidate = `${wanted}-${n}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
 export const START_FAILURES = [
+  "disabled",
+  "settings",
   "signed-out",
   "missing",
   "jira",
@@ -75,17 +91,31 @@ export const workTicketStart = defineRpc({
       ok: z.literal(true),
       agentId: z.string(),
       workspaceId: z.string(),
-      /** With a new worktree: its branch. */
+      /** With a new worktree: the branch the workspace really has. */
       branch: z.string().optional(),
+      /** With a new worktree: the branch Work asked for, when it is not the one it got. */
+      requestedBranch: z.string().optional(),
     }),
     z.object({
       ok: z.literal(false),
       /** What to show: never a stack, never secret. */
       message: z.string(),
       reason: z.enum(START_FAILURES),
-      /** A worktree created before the agent failed: a retry with the same key reuses it. */
+      /** A worktree created before the agent failed, and its branch. */
       workspaceId: z.string().optional(),
+      branch: z.string().optional(),
     }),
   ]),
 });
 export type StartResult = z.infer<typeof workTicketStart.output>;
+
+/** `work.ticket.prompt`: the prompt a start would send now, for the sheet to show. */
+export const workTicketPrompt = defineRpc({
+  name: "work.ticket.prompt",
+  input: z.object({ key: z.string().regex(TICKET_KEY, "A ticket key such as WRK-3") }),
+  output: z.discriminatedUnion("ok", [
+    z.object({ ok: z.literal(true), prompt: z.string() }),
+    z.object({ ok: z.literal(false), message: z.string(), reason: z.enum(START_FAILURES) }),
+  ]),
+});
+export type PromptResult = z.infer<typeof workTicketPrompt.output>;

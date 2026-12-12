@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PROMPT_TEMPLATE, type JiraTicketDetail } from "../shared/jira.ts";
 import { TICKET_METADATA_KEY } from "../shared/start.ts";
 import { JiraError } from "./jira/types.ts";
-import { agentTitle, startTicketAgent, type StartInput, type StartPaseo } from "./start.ts";
+import {
+  agentTitle,
+  previewPrompt,
+  startTicketAgent,
+  type StartDeps,
+  type StartInput,
+  type StartPaseo,
+} from "./start.ts";
 
 const detail: JiraTicketDetail = {
   key: "WRK-3",
@@ -19,16 +26,26 @@ interface AgentCall {
   options: Record<string, any>;
 }
 
-/** A fake daemon that records every call; each part fails when told to. */
-function fake(options: { missing?: boolean; worktree?: Error; agent?: Error } = {}) {
+/**
+ * A fake daemon that records every call; each part fails when told to. `descriptorBranch` is the
+ * branch the daemon says a new workspace has (the real one lowercases what it was asked for).
+ */
+function fake(
+  options: {
+    missing?: boolean;
+    worktree?: Error;
+    agent?: Error;
+    descriptorBranch?: (requested: string) => string;
+  } = {},
+) {
   const calls: { workspaceCreate: any[]; agentCreate: AgentCall[] } = {
     workspaceCreate: [],
     agentCreate: [],
   };
   let made = 0;
-  const handle = (id: string, found: boolean) => ({
+  const handle = (id: string, found: boolean, branch: string | null) => ({
     id,
-    refresh: async () => (found ? {} : null),
+    refresh: async () => (found ? { branch } : null),
     agents: {
       async create(request: Record<string, any>) {
         calls.agentCreate.push({ workspaceId: id, options: request });
@@ -39,12 +56,17 @@ function fake(options: { missing?: boolean; worktree?: Error; agent?: Error } = 
   });
   const paseo: StartPaseo = {
     workspaces: {
-      ref: (id) => handle(id, !options.missing),
+      ref: (id) => handle(id, !options.missing, "main"),
       async create(request) {
         calls.workspaceCreate.push(request);
         if (options.worktree) throw options.worktree;
         made += 1;
-        return handle(`wt-${made}`, true);
+        const requested = (request.source as { branchName: string }).branchName;
+        return handle(
+          `wt-${made}`,
+          true,
+          (options.descriptorBranch ?? ((name) => name))(requested),
+        );
       },
     },
   };
@@ -66,9 +88,24 @@ const jira = (ticket: JiraTicketDetail | Error = detail) => ({
     return ticket;
   },
 });
-const settings = () => ({ promptTemplate: DEFAULT_PROMPT_TEMPLATE });
-const run = (f: ReturnType<typeof fake>, i: StartInput, j = jira()) =>
-  startTicketAgent({ paseo: f.paseo, jira: j, settings }, i);
+const settings = (
+  extra: Partial<StartDeps["settings"]["settings"]> = {},
+  error: string | null = null,
+): StartDeps["settings"] => ({
+  settings: { enabled: true, promptTemplate: DEFAULT_PROMPT_TEMPLATE, ...extra },
+  error,
+});
+const run = (f: ReturnType<typeof fake>, i: StartInput, extra: Partial<StartDeps> = {}) =>
+  startTicketAgent(
+    {
+      paseo: f.paseo,
+      jira: jira(),
+      settings: settings(),
+      branches: async () => [],
+      ...extra,
+    },
+    i,
+  );
 const worktree = { kind: "worktree", projectId: "p1" } as const;
 
 describe("startTicketAgent", () => {
@@ -111,10 +148,58 @@ describe("startTicketAgent", () => {
     expect(f.calls.agentCreate[0]!.options.metadata).toEqual({ "work.ticket": "WRK-3" });
   });
 
-  it("uses the branch you gave", async () => {
+  it("asks for -2 when the branch exists, and -3 when -2 does too", async () => {
     const f = fake();
-    const result = await run(f, input({ placement: { ...worktree, branch: "mine" } }));
-    expect(result).toMatchObject({ ok: true, branch: "mine" });
+    const asked = async (existing: string[]) => {
+      await run(f, input({ placement: worktree }), { branches: async () => existing });
+      return (f.calls.workspaceCreate.at(-1).source as { branchName: string }).branchName;
+    };
+    expect(await asked(["main", "WRK-3-fix-login-redirect"])).toBe("WRK-3-fix-login-redirect-2");
+    expect(await asked(["WRK-3-fix-login-redirect", "WRK-3-fix-login-redirect-2"])).toBe(
+      "WRK-3-fix-login-redirect-3",
+    );
+  });
+
+  it("counts a branch that differs only in case as taken", async () => {
+    const f = fake();
+    await run(f, input({ placement: worktree }), {
+      branches: async () => ["wrk-3-fix-login-redirect"],
+    });
+    expect((f.calls.workspaceCreate[0].source as { branchName: string }).branchName).toBe(
+      "WRK-3-fix-login-redirect-2",
+    );
+  });
+
+  it("makes a branch you named free as well", async () => {
+    const f = fake();
+    await run(f, input({ placement: { ...worktree, branch: "mine" } }), {
+      branches: async () => ["Mine"],
+    });
+    expect((f.calls.workspaceCreate[0].source as { branchName: string }).branchName).toBe("mine-2");
+  });
+
+  it("reports the branch the workspace really has, and the one it asked for when they differ", async () => {
+    const f = fake({ descriptorBranch: (name) => name.toLowerCase() });
+    const result = await run(f, input({ placement: worktree }));
+    expect(result).toEqual({
+      ok: true,
+      agentId: "agent-1",
+      workspaceId: "wt-1",
+      branch: "wrk-3-fix-login-redirect",
+      requestedBranch: "WRK-3-fix-login-redirect",
+    });
+  });
+
+  it("says a project's branches could not be listed, making nothing", async () => {
+    const f = fake();
+    const result = await run(f, input({ placement: worktree }), {
+      branches: async () => {
+        throw new Error("no daemon");
+      },
+    });
+    expect(result).toMatchObject({ ok: false, reason: "worktree" });
+    expect(f.calls.workspaceCreate).toEqual([]);
+    expect(f.calls.agentCreate).toEqual([]);
   });
 
   it("starts twice from one ticket: two agents, both tagged, each under its own key", async () => {
@@ -138,11 +223,26 @@ describe("startTicketAgent", () => {
       [new Error("boom"), "jira"],
     ] as const) {
       const f = fake();
-      const result = await run(f, input({ placement: worktree }), jira(error));
+      const result = await run(f, input({ placement: worktree }), { jira: jira(error) });
       expect(result).toMatchObject({ ok: false, reason });
       expect(f.calls.workspaceCreate).toEqual([]);
       expect(f.calls.agentCreate).toEqual([]);
     }
+  });
+
+  it("makes nothing when Jira is switched off or the settings are invalid", async () => {
+    const off = fake();
+    const disabled = await run(off, input(), { settings: settings({ enabled: false }) });
+    expect(disabled).toMatchObject({ ok: false, reason: "disabled" });
+    expect(disabled.ok === false && disabled.message).toContain("switched off");
+    const bad = fake();
+    const invalid = await run(bad, input(), {
+      settings: settings({}, "Unknown placeholders: {{x}}"),
+    });
+    expect(invalid).toMatchObject({ ok: false, reason: "settings" });
+    expect(invalid.ok === false && invalid.message).toContain("Unknown placeholders");
+    expect(off.calls.agentCreate).toEqual([]);
+    expect(bad.calls.agentCreate).toEqual([]);
   });
 
   it("refuses a workspace that is gone, making no agent", async () => {
@@ -160,25 +260,53 @@ describe("startTicketAgent", () => {
     expect(f.calls.agentCreate).toEqual([]);
   });
 
-  it("names the worktree when only the agent failed, and a retry reuses its key", async () => {
+  it("names the worktree and its branch when only the agent failed", async () => {
     const f = fake({ agent: new Error("provider down") });
     const result = await run(f, input({ placement: worktree }));
-    expect(result).toMatchObject({ ok: false, reason: "agent", workspaceId: "wt-1" });
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "agent",
+      workspaceId: "wt-1",
+      branch: "WRK-3-fix-login-redirect",
+    });
     expect(result.ok === false && result.message).toContain(
       "worktree WRK-3-fix-login-redirect was created",
     );
-    await run(f, input({ placement: worktree }));
-    expect(f.calls.workspaceCreate.map((call) => call.idempotencyKey)).toEqual([
-      "press-0001:workspace",
-      "press-0001:workspace",
-    ]);
   });
 
   it("falls back to the bare key with no summary", async () => {
     const f = fake();
-    const result = await run(f, input({ placement: worktree }), jira({ ...detail, summary: "" }));
+    const result = await run(f, input({ placement: worktree }), {
+      jira: jira({ ...detail, summary: "" }),
+    });
     expect(result).toMatchObject({ ok: true, branch: "WRK-3" });
     expect(f.calls.agentCreate[0]!.options.title).toBe("WRK-3");
+  });
+});
+
+describe("previewPrompt", () => {
+  it("is the prompt a start would send, without your text", async () => {
+    const result = await previewPrompt({ jira: jira(), settings: settings() }, "WRK-3");
+    expect(result.ok && result.prompt).toContain("Work on Jira ticket WRK-3: Fix login redirect");
+    expect(result.ok && result.prompt).not.toContain("Additional instructions");
+  });
+  it("follows a custom template", async () => {
+    const result = await previewPrompt(
+      { jira: jira(), settings: settings({ promptTemplate: "Do {{key}} now." }) },
+      "WRK-3",
+    );
+    expect(result).toEqual({ ok: true, prompt: "Do WRK-3 now." });
+  });
+  it("answers why it cannot", async () => {
+    expect(
+      await previewPrompt({ jira: jira(), settings: settings({ enabled: false }) }, "WRK-3"),
+    ).toMatchObject({ ok: false, reason: "disabled" });
+    expect(
+      await previewPrompt(
+        { jira: jira(new JiraError("signed-out", "Sign in.")), settings: settings() },
+        "WRK-3",
+      ),
+    ).toMatchObject({ ok: false, reason: "signed-out" });
   });
 });
 

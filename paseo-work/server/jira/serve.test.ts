@@ -37,6 +37,7 @@ describe("serving tickets", () => {
       "work.answer",
       "work.jira.refresh",
       "work.run",
+      "work.ticket.prompt",
       "work.ticket.start",
       "work.tickets",
       "work.watch",

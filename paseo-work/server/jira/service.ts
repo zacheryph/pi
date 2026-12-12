@@ -54,8 +54,8 @@ export interface JiraService {
   state(): JiraState;
   /** The settings in force: what the client reads on each call. */
   settings(): JiraSettings;
-  /** The settings once they have been read (they are read lazily, with the first reason to read). */
-  ready(): Promise<JiraSettings>;
+  /** The settings once read (lazily, with the first reason to read), and why they are invalid, if so. */
+  ready(): Promise<{ settings: JiraSettings; error: string | null }>;
   /** Hear the state now and after each change. Counts as a reason to read. Returns the release. */
   watch(listener: (state: JiraState) => void): () => void;
   /** Read now (when enabled), unless a read is running (joined) or one ended moments ago. */
@@ -293,7 +293,7 @@ export function createJiraService(options: {
     settings: () => settings,
     async ready() {
       await (settingsLoaded ??= loadSettings());
-      return settings;
+      return { settings, error: settingsError };
     },
     watch(listener) {
       listeners.add(listener);

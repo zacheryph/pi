@@ -3,20 +3,27 @@
  * create the agent tagged with its ticket. Everything the client cannot be trusted with happens
  * here: the description and comments come from Jira fresh and bounded, never from the client.
  *
- * Failing is safe. Nothing is made before the ticket is read and the workspace is checked; the
- * agent's create call comes last. When a new worktree was made and the agent could not be, the
- * answer says so and names the worktree, and a retry with the same idempotency key reuses it (the
- * daemon returns the workspace it already made for that key) instead of making a second one.
+ * Failing is safe. Nothing is made before the settings are checked, the ticket is read and the
+ * workspace is checked; the agent's create call comes last. When a new worktree was made and the
+ * agent could not be, the answer says so and names the worktree (the sheet then points at it, so
+ * a retry makes no second one).
+ *
+ * A new worktree gets a branch no other branch has. The daemon would otherwise cut a branch that
+ * exists from that branch's tip (the new agent would inherit the old one's commits) and name the
+ * new one after a lowercased slug; so Work looks the branches up (`branches.ts`), asks for a free
+ * name, and reports the branch the new workspace really has, from its descriptor.
  */
 import type {
-  PaseoWorkspaceCreateOptions,
   PaseoWorkspaceAgentCreateOptions,
+  PaseoWorkspaceCreateOptions,
 } from "@getpaseo/client";
 
-import type { JiraSettings } from "../shared/jira.ts";
+import type { JiraSettings, JiraTicketDetail } from "../shared/jira.ts";
 import {
   branchName,
+  freeBranchName,
   TICKET_METADATA_KEY,
+  type PromptResult,
   type StartResult,
   type workTicketStart,
 } from "../shared/start.ts";
@@ -34,13 +41,28 @@ export interface StartPaseo {
 }
 export interface StartWorkspace {
   readonly id: string;
-  refresh(): Promise<{ archivingAt?: string | null; archivedAt?: string | null } | null>;
+  refresh(): Promise<{
+    archivingAt?: string | null;
+    archivedAt?: string | null;
+    branch?: string | null;
+  } | null>;
   agents: {
     create(options: PaseoWorkspaceAgentCreateOptions): Promise<{ id: string }>;
   };
 }
 
 export type StartInput = z.output<typeof workTicketStart.input>;
+
+export interface StartDeps {
+  paseo: StartPaseo;
+  jira: Pick<JiraClient, "ticket">;
+  /** The settings as read, and why they are invalid when they are. */
+  settings: { settings: Pick<JiraSettings, "enabled" | "promptTemplate">; error: string | null };
+  /** The names of every branch the project has, as far as Work can tell. */
+  branches(projectId: string): Promise<string[]>;
+}
+
+type Failure = Extract<StartResult, { ok: false }>;
 
 const errorText = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).slice(0, 500);
@@ -51,32 +73,75 @@ export function agentTitle(key: string, summary: string): string {
   return title.length > 120 ? `${title.slice(0, 119)}…` : title;
 }
 
-export async function startTicketAgent(
-  deps: {
-    paseo: StartPaseo;
-    jira: Pick<JiraClient, "ticket">;
-    settings: () => Pick<JiraSettings, "promptTemplate">;
-  },
-  input: StartInput,
-): Promise<StartResult> {
-  const { paseo } = deps;
-  const fail = (
-    reason: Extract<StartResult, { ok: false }>["reason"],
-    message: string,
-    workspaceId?: string,
-  ): StartResult => ({ ok: false, reason, message, ...(workspaceId ? { workspaceId } : {}) });
+/** Settings that let Work act: Jira on, and a valid template. Otherwise what to tell the user. */
+function settingsFailure(settings: StartDeps["settings"]): Failure | null {
+  if (settings.error)
+    return {
+      ok: false,
+      reason: "settings",
+      message: `Work's Jira settings are invalid, so no agent was started: ${settings.error}`,
+    };
+  if (!settings.settings.enabled)
+    return {
+      ok: false,
+      reason: "disabled",
+      message: "Jira is switched off in Work's settings (Settings > Plugins > Work).",
+    };
+  return null;
+}
 
-  let ticket;
+async function readTicket(
+  deps: Pick<StartDeps, "jira">,
+  key: string,
+): Promise<{ ticket: JiraTicketDetail } | Failure> {
   try {
-    ticket = await deps.jira.ticket(input.key);
+    return { ticket: await deps.jira.ticket(key) };
   } catch (error) {
     if (error instanceof JiraError) {
-      if (error.kind === "missing") return fail("missing", error.message);
-      if (error.kind === "signed-out") return fail("signed-out", error.message);
+      if (error.kind === "missing") return { ok: false, reason: "missing", message: error.message };
+      if (error.kind === "signed-out")
+        return { ok: false, reason: "signed-out", message: error.message };
     }
-    return fail("jira", `Could not read ${input.key} from Jira: ${errorText(error)}`);
+    return {
+      ok: false,
+      reason: "jira",
+      message: `Could not read ${key} from Jira: ${errorText(error)}`,
+    };
   }
-  const prompt = buildPrompt(deps.settings().promptTemplate, ticket, input.extra);
+}
+
+/** `work.ticket.prompt`: the prompt a start would send now, without your own text. */
+export async function previewPrompt(
+  deps: Pick<StartDeps, "jira" | "settings">,
+  key: string,
+): Promise<PromptResult> {
+  const blocked = settingsFailure(deps.settings);
+  if (blocked) return blocked;
+  const read = await readTicket(deps, key);
+  if ("ok" in read) return read;
+  return { ok: true, prompt: buildPrompt(deps.settings.settings.promptTemplate, read.ticket, "") };
+}
+
+export async function startTicketAgent(deps: StartDeps, input: StartInput): Promise<StartResult> {
+  const { paseo } = deps;
+  const fail = (
+    reason: Failure["reason"],
+    message: string,
+    worktree?: { workspaceId: string; branch?: string },
+  ): StartResult => ({
+    ok: false,
+    reason,
+    message,
+    ...(worktree?.workspaceId ? { workspaceId: worktree.workspaceId } : {}),
+    ...(worktree?.branch ? { branch: worktree.branch } : {}),
+  });
+
+  const blocked = settingsFailure(deps.settings);
+  if (blocked) return blocked;
+  const read = await readTicket(deps, input.key);
+  if ("ok" in read) return read;
+  const { ticket } = read;
+  const prompt = buildPrompt(deps.settings.settings.promptTemplate, ticket, input.extra);
   const base = {
     config: { provider: `${input.provider}/${input.model}` },
     prompt,
@@ -86,6 +151,7 @@ export async function startTicketAgent(
 
   let workspace: StartWorkspace;
   let branch: string | undefined;
+  let requested: string | undefined;
   if (input.placement.kind === "current") {
     workspace = paseo.workspaces.ref(input.placement.workspaceId);
     let found;
@@ -97,19 +163,35 @@ export async function startTicketAgent(
     if (!found || found.archivedAt || found.archivingAt)
       return fail("workspace", "That workspace is gone or being archived. Choose another one.");
   } else {
-    branch = input.placement.branch ?? branchName(ticket.key, ticket.summary);
+    const { projectId } = input.placement;
+    let existing: string[];
+    try {
+      existing = await deps.branches(projectId);
+    } catch (error) {
+      return fail("worktree", `Could not list the project's branches: ${errorText(error)}`);
+    }
+    requested = freeBranchName(
+      input.placement.branch ?? branchName(ticket.key, ticket.summary),
+      existing,
+    );
     try {
       workspace = await paseo.workspaces.create({
         idempotencyKey: `${input.idempotencyKey}:workspace`,
         source: {
           kind: "worktree",
-          projectId: input.placement.projectId,
+          projectId,
           action: "branch-off",
-          branchName: branch,
+          branchName: requested,
         },
       });
     } catch (error) {
-      return fail("worktree", `Could not create the worktree ${branch}: ${errorText(error)}`);
+      return fail("worktree", `Could not create the worktree ${requested}: ${errorText(error)}`);
+    }
+    // What the daemon made is what counts: it may have named the branch differently.
+    try {
+      branch = (await workspace.refresh())?.branch ?? requested;
+    } catch {
+      branch = requested;
     }
   }
 
@@ -123,13 +205,14 @@ export async function startTicketAgent(
       agentId: agent.id,
       workspaceId: workspace.id,
       ...(branch ? { branch } : {}),
+      ...(branch && requested && branch !== requested ? { requestedBranch: requested } : {}),
     };
   } catch (error) {
     return branch
       ? fail(
           "agent",
-          `The worktree ${branch} was created, but the agent could not be started: ${errorText(error)}. Try again to use it.`,
-          workspace.id,
+          `The worktree ${branch} was created, but the agent could not be started: ${errorText(error)}. It is now selected: try again to start the agent there.`,
+          { workspaceId: workspace.id, branch },
         )
       : fail("agent", `Could not start the agent: ${errorText(error)}`);
   }

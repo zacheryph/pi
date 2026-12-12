@@ -47,13 +47,17 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   to take the project from (the most recently active is chosen), and provider
   and model. The prompt comes from the Jira prompt in Settings > Plugins >
   Work, filled in by the server from the ticket as it is now: key, summary,
-  link, description and latest comments. A new worktree branches off as
-  `<KEY>-<summary words>` (just the key with no summary). The agent is tagged
-  `work.ticket` with the key and opens when it is made. Start as many agents
-  as you like from one ticket; pressing twice quickly makes one. A failure
-  (signed out, no `twg`, workspace gone, worktree not made) is shown in the
-  sheet; if the worktree was made and the agent was not, it says so and
-  **Try again** reuses the worktree.
+  link, description and latest comments; **Show prompt** previews it. A new
+  worktree branches off as `<KEY>-<summary words>` (just the key with no
+  summary), with `-2`, `-3`, … when a branch of that name already exists, so
+  a second agent never starts from the first one's commits. If the daemon
+  names the branch otherwise, the sheet says which branch the agent got. The
+  agent is tagged `work.ticket` with the key and opens when it is made. Start
+  as many agents as you like from one ticket; pressing twice quickly makes
+  one. A failure (Jira switched off or signed out, no `twg`, workspace gone,
+  worktree not made) is shown in the sheet; if the worktree was made and the
+  agent was not, the sheet selects that worktree, so **Try again** (even with
+  another model) starts the agent there.
 - A Personal Pi review request for a pull request listed there is folded into
   its row (one row, not two) as **Review requested**, which opens Personal Pi's
   Attention panel on the item.

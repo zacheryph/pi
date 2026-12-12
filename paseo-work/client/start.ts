@@ -7,13 +7,18 @@
  *   with the most recent activity (as **Sign in to Jira** does); a new worktree is cut from the
  *   picked workspace's project.
  * - Providers and models are those the daemon offers for the picked workspace's directory. The
- *   first ready provider and its default model are chosen until you choose.
+ *   first ready provider and its default model are chosen until you choose. A failed read can be
+ *   retried.
  * - The press holds one idempotency key. Pressing again while a start is running joins it, and
- *   after a failure pressing with the same choices reuses the key, so a worktree that was made
- *   is reused instead of made twice. Any change, or a success, takes a new key.
+ *   after a failure pressing with the same choices reuses the key. Any change, or a success,
+ *   takes a new key.
+ * - When a worktree was made and the agent could not be, the sheet points at that worktree (it
+ *   becomes the current workspace), so the retry puts the agent there and makes no second one.
+ * - A result that arrives after the sheet was closed or opened again never acts on the new
+ *   sheet: no closing, no navigation. A worktree or agent it made is reported to `onOrphan`.
  */
 import type { JiraTicket } from "../shared/jira.ts";
-import { branchName, type StartResult } from "../shared/start.ts";
+import { branchName, type PromptResult, type StartResult } from "../shared/start.ts";
 
 export interface WorkspaceOption {
   id: string;
@@ -52,11 +57,25 @@ export interface StartDeps {
   providers(directory: string): Promise<ProviderOption[]>;
   /** `work.ticket.start`. */
   start(request: StartRequest): Promise<StartResult>;
+  /** `work.ticket.prompt`: the default prompt for a ticket, as the server builds it. */
+  prompt(key: string): Promise<PromptResult>;
   /** A fresh idempotency key. */
   newKey(): string;
+  /** An agent was started and the sheet is done with it: show it. */
+  onStarted(agent: { agentId: string; workspaceId: string }): void;
+  /** A start that ended after its sheet was closed or reopened, and made something. */
+  onOrphan?(result: StartResult): void;
 }
 
 export type Placement = "current" | "worktree";
+
+/** An agent that started on another branch than the one asked for: the sheet says so. */
+export interface StartedNote {
+  agentId: string;
+  workspaceId: string;
+  branch: string;
+  requestedBranch: string;
+}
 
 export interface StartSheetState {
   /** The ticket the sheet is open for; null while closed. */
@@ -75,7 +94,17 @@ export interface StartSheetState {
   starting: boolean;
   /** The last start's failure: its message, and a worktree it made before failing. */
   error: { message: string; workspaceId?: string } | null;
+  /** The default prompt preview: shown or not, and read, reading or failed. */
+  promptOpen: boolean;
+  promptPhase: "idle" | "loading" | "ready" | "error";
+  promptText: string;
+  promptError: string | null;
+  /** Set when the agent started on another branch than asked: the sheet stays to say so. */
+  started: StartedNote | null;
 }
+
+export const NO_WORKSPACES = "Open a workspace first: an agent needs one to run in.";
+export const NO_PROVIDERS = "No provider is ready for this workspace.";
 
 /** A fresh idempotency key for one press of Start. */
 export function newIdempotencyKey(): string {
@@ -84,9 +113,6 @@ export function newIdempotencyKey(): string {
     crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   return `work-${id}`;
 }
-
-export const NO_WORKSPACES = "Open a workspace first: an agent needs one to run in.";
-export const NO_PROVIDERS = "No provider is ready for this workspace.";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -103,6 +129,11 @@ const CLOSED: StartSheetState = {
   extra: "",
   starting: false,
   error: null,
+  promptOpen: false,
+  promptPhase: "idle",
+  promptText: "",
+  promptError: null,
+  started: null,
 };
 
 /** The model a provider starts on: its default, else its first. */
@@ -110,7 +141,7 @@ export function defaultModel(provider: ProviderOption | undefined): string | nul
   return (provider?.models.find((model) => model.isDefault) ?? provider?.models[0])?.id ?? null;
 }
 
-/** The branch a new worktree for this ticket gets, for the sheet to show. */
+/** The branch a new worktree for this ticket would get, before the server makes it unique. */
 export function branchPreview(ticket: JiraTicket): string {
   return branchName(ticket.key, ticket.summary);
 }
@@ -121,6 +152,7 @@ export function selectedWorkspace(state: StartSheetState): WorkspaceOption | und
 
 /** Whether Start can be pressed, and why not. */
 export function startBlocker(state: StartSheetState): string | null {
+  if (state.started) return "Started";
   if (state.starting) return "Starting…";
   if (state.loading) return "Loading…";
   if (state.loadError) return state.loadError;
@@ -134,14 +166,20 @@ export interface StartSheet {
   listen: (listener: () => void) => () => void;
   /** Open the sheet for a ticket and read what it offers. */
   open(ticket: JiraTicket): void;
+  /** Read workspaces and providers again after a failure, keeping what you typed. */
+  reload(): void;
   close(): void;
   setExtra(text: string): void;
   setPlacement(placement: Placement): void;
   setWorkspace(workspaceId: string): void;
   setProvider(providerId: string): void;
   setModel(modelId: string): void;
+  /** Show or hide the default prompt; the first time reads it from the server. */
+  togglePrompt(): void;
   /** Start the agent. Resolves with the outcome; a press while one is running joins it. */
   submit(): Promise<StartResult | null>;
+  /** After a start that took another branch than asked: open the agent and close the sheet. */
+  openStarted(): void;
 }
 
 export function createStartSheet(deps: StartDeps): StartSheet {
@@ -149,6 +187,8 @@ export function createStartSheet(deps: StartDeps): StartSheet {
   const listeners = new Set<() => void>();
   /** Bumped by open and close, so an old read or start never touches a newer sheet. */
   let generation = 0;
+  /** Bumped by every load, so an old read never overwrites a newer one. */
+  let loads = 0;
   let running: Promise<StartResult | null> | null = null;
   let lastRequest: { signature: string; key: string } | null = null;
 
@@ -165,11 +205,11 @@ export function createStartSheet(deps: StartDeps): StartSheet {
   /** A change to what would be sent: the last failure no longer applies. */
   const edit = (patch: Partial<StartSheetState>) => set({ ...patch, error: null });
 
-  const loadProviders = async (workspace: WorkspaceOption, mine: number) => {
+  const loadProviders = async (workspace: WorkspaceOption, mine: number, load: number) => {
     set({ loading: true, loadError: null, providers: [], providerId: null, modelId: null });
     try {
       const providers = await deps.providers(workspace.directory);
-      if (mine !== generation) return;
+      if (mine !== generation || load !== loads) return;
       const provider = providers[0];
       set({
         loading: false,
@@ -179,11 +219,38 @@ export function createStartSheet(deps: StartDeps): StartSheet {
         loadError: provider ? null : NO_PROVIDERS,
       });
     } catch (error) {
-      if (mine === generation) set({ loading: false, loadError: errorText(error) });
+      if (mine === generation && load === loads)
+        set({ loading: false, loadError: errorText(error) });
+    }
+  };
+
+  /** Read the workspaces, keep the picked one if it is still there, then its providers. */
+  const loadAll = async (mine: number) => {
+    loads += 1;
+    const load = loads;
+    set({ loading: true, loadError: null });
+    try {
+      const workspaces = await deps.workspaces();
+      if (mine !== generation || load !== loads) return;
+      const kept = workspaces.find((each) => each.id === state.workspaceId);
+      const workspace = kept ?? workspaces[0];
+      if (!workspace) {
+        set({ loading: false, workspaces, workspaceId: null, loadError: NO_WORKSPACES });
+        return;
+      }
+      set({ workspaces, workspaceId: workspace.id });
+      await loadProviders(workspace, mine, load);
+    } catch (error) {
+      if (mine === generation && load === loads)
+        set({ loading: false, loadError: errorText(error) });
     }
   };
 
   const signature = (request: Omit<StartRequest, "idempotencyKey">) => JSON.stringify(request);
+
+  const finishStale = (result: StartResult) => {
+    if (result.ok || result.workspaceId) deps.onOrphan?.(result);
+  };
 
   return {
     get: () => state,
@@ -195,26 +262,15 @@ export function createStartSheet(deps: StartDeps): StartSheet {
     },
     open(ticket) {
       generation += 1;
-      const mine = generation;
       running = null;
       lastRequest = null;
       state = { ...CLOSED, ticket, loading: true };
       set({});
-      void (async () => {
-        try {
-          const workspaces = await deps.workspaces();
-          if (mine !== generation) return;
-          const workspace = workspaces[0];
-          if (!workspace) {
-            set({ loading: false, workspaces, loadError: NO_WORKSPACES });
-            return;
-          }
-          set({ workspaces, workspaceId: workspace.id });
-          await loadProviders(workspace, mine);
-        } catch (error) {
-          if (mine === generation) set({ loading: false, loadError: errorText(error) });
-        }
-      })();
+      void loadAll(generation);
+    },
+    reload() {
+      if (!state.ticket || state.starting) return;
+      void loadAll(generation);
     },
     close() {
       generation += 1;
@@ -229,13 +285,45 @@ export function createStartSheet(deps: StartDeps): StartSheet {
       const workspace = state.workspaces.find((each) => each.id === workspaceId);
       if (!workspace || workspaceId === state.workspaceId) return;
       edit({ workspaceId });
-      void loadProviders(workspace, generation);
+      loads += 1;
+      void loadProviders(workspace, generation, loads);
     },
     setProvider(providerId) {
       const provider = state.providers.find((each) => each.id === providerId);
       if (provider) edit({ providerId, modelId: defaultModel(provider) });
     },
     setModel: (modelId) => edit({ modelId }),
+    togglePrompt() {
+      const { ticket } = state;
+      if (!ticket) return;
+      if (state.promptOpen) {
+        set({ promptOpen: false });
+        return;
+      }
+      set({ promptOpen: true });
+      if (state.promptPhase === "ready" || state.promptPhase === "loading") return;
+      const mine = generation;
+      set({ promptPhase: "loading", promptError: null });
+      void (async () => {
+        let result: PromptResult;
+        try {
+          result = await deps.prompt(ticket.key);
+        } catch (error) {
+          result = { ok: false, reason: "jira", message: errorText(error) };
+        }
+        if (mine !== generation) return;
+        if (result.ok) set({ promptPhase: "ready", promptText: result.prompt });
+        else set({ promptPhase: "error", promptError: result.message });
+      })();
+    },
+    openStarted() {
+      const { started } = state;
+      if (!started) return;
+      generation += 1;
+      state = CLOSED;
+      set({});
+      deps.onStarted({ agentId: started.agentId, workspaceId: started.workspaceId });
+    },
     submit() {
       if (running) return running;
       const { ticket } = state;
@@ -252,7 +340,7 @@ export function createStartSheet(deps: StartDeps): StartSheet {
         provider: state.providerId as string,
         model: state.modelId as string,
       };
-      // The same choices after a failure keep the key: the worktree it made is reused.
+      // The same choices after a failure keep the key; any change takes a new one.
       const sig = signature(request);
       const idempotencyKey = lastRequest?.signature === sig ? lastRequest.key : deps.newKey();
       lastRequest = { signature: sig, key: idempotencyKey };
@@ -268,21 +356,50 @@ export function createStartSheet(deps: StartDeps): StartSheet {
             message: `Could not reach Work's server: ${errorText(error)}`,
           };
         }
-        if (mine !== generation) return result;
+        if (mine !== generation) {
+          finishStale(result);
+          return result;
+        }
+        running = null;
         if (result.ok) {
           // Done: the next press, from this or another sheet, is a new agent with a new key.
           lastRequest = null;
-          running = null;
-          set({ starting: false });
-        } else {
-          running = null;
+          if (result.branch && result.requestedBranch) {
+            set({
+              starting: false,
+              started: {
+                agentId: result.agentId,
+                workspaceId: result.workspaceId,
+                branch: result.branch,
+                requestedBranch: result.requestedBranch,
+              },
+            });
+          } else {
+            generation += 1;
+            state = CLOSED;
+            set({});
+            deps.onStarted({ agentId: result.agentId, workspaceId: result.workspaceId });
+          }
+        } else if (result.workspaceId) {
+          // A worktree was made: point at it, so a retry starts the agent there and makes no
+          // second worktree (with a new model, if you like).
+          const from = selectedWorkspace(state);
+          const worktree: WorkspaceOption = {
+            id: result.workspaceId,
+            name: result.branch ?? "New worktree",
+            projectId: from?.projectId ?? "",
+            projectName: from?.projectName ?? "",
+            directory: from?.directory ?? "",
+          };
           set({
             starting: false,
-            error: {
-              message: result.message,
-              ...(result.workspaceId ? { workspaceId: result.workspaceId } : {}),
-            },
+            workspaces: [worktree, ...state.workspaces.filter((each) => each.id !== worktree.id)],
+            workspaceId: worktree.id,
+            placement: "current",
+            error: { message: result.message, workspaceId: result.workspaceId },
           });
+        } else {
+          set({ starting: false, error: { message: result.message } });
         }
         return result;
       })();

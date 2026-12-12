@@ -8,10 +8,11 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 
 import { workAnswer, workRun, workWatch } from "../shared/rows.ts";
 import { workJiraRefresh, workTickets } from "../shared/jira.ts";
-import { workTicketStart } from "../shared/start.ts";
+import { workTicketPrompt, workTicketStart } from "../shared/start.ts";
 import type { WorkHub } from "./hub.ts";
 import type { JiraService } from "./jira/service.ts";
-import { startTicketAgent } from "./start.ts";
+import { createBranchLister } from "./branches.ts";
+import { previewPrompt, startTicketAgent } from "./start.ts";
 
 export type WorkRpcServer = Pick<PluginServerContext, "handle">;
 
@@ -60,9 +61,19 @@ export function serveWork(server: WorkRpcServer, hub: WorkHub, jira?: JiraServic
     });
   });
   server.handle(workJiraRefresh, () => jira.refresh());
-  server.handle(workTicketStart, async (input, { paseo }) => {
+  server.handle(workTicketStart, async (input, { paseo }) =>
     // The template and the Jira site come from the settings, which are read lazily.
-    const settings = await jira.ready();
-    return startTicketAgent({ paseo, jira: jira.client, settings: () => settings }, input);
-  });
+    startTicketAgent(
+      {
+        paseo,
+        jira: jira.client,
+        settings: await jira.ready(),
+        branches: createBranchLister(paseo),
+      },
+      input,
+    ),
+  );
+  server.handle(workTicketPrompt, async (input) =>
+    previewPrompt({ jira: jira.client, settings: await jira.ready() }, input.key),
+  );
 }

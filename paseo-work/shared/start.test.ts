@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { branchName, MAX_SLUG_CHARS, slugify, workTicketStart } from "./start.ts";
+import { branchName, freeBranchName, MAX_SLUG_CHARS, slugify, workTicketStart } from "./start.ts";
 
 describe("slugify", () => {
   it("lowercases and joins words with dashes", () => {
@@ -31,6 +31,16 @@ describe("branchName", () => {
   it("is just the key with no summary", () => {
     expect(branchName("WRK-3", "")).toBe("WRK-3");
     expect(branchName("WRK-3", "***")).toBe("WRK-3");
+  });
+});
+
+describe("freeBranchName", () => {
+  it("keeps a free name", () => {
+    expect(freeBranchName("WRK-3-x", ["main"])).toBe("WRK-3-x");
+  });
+  it("adds -2, then -3, comparing without case", () => {
+    expect(freeBranchName("WRK-3-x", ["wrk-3-x"])).toBe("WRK-3-x-2");
+    expect(freeBranchName("WRK-3-x", ["WRK-3-x", "wrk-3-X-2"])).toBe("WRK-3-x-3");
   });
 });
 

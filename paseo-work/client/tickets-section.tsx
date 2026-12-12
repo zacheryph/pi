@@ -185,11 +185,7 @@ export function TicketsSection(props: { look: Look; now: number; actions: Ticket
           onStart={() => actions.start.open(ticket)}
         />
       ))}
-      <StartSheetModal
-        look={look}
-        sheet={actions.start}
-        onStarted={({ agentId }) => actions.navigation.openAgent?.(agentId)}
-      />
+      <StartSheetModal look={look} sheet={actions.start} />
     </View>
   );
 }
