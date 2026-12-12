@@ -66,9 +66,15 @@ export type SprintScope = (typeof SPRINT_SCOPES)[number];
  * Every state but `ok` leaves the last tickets in place (they may be stale).
  */
 export const JIRA_STATES = ["loading", "ok", "missing", "signed-out", "error", "disabled"] as const;
+/** How to sign in: a command for a terminal, and what to call the button. Set by the client in use. */
+export const jiraSignInSchema = z.object({ command: z.array(z.string()), label: z.string() });
+export type JiraSignIn = z.infer<typeof jiraSignInSchema>;
+
 export const jiraStatusSchema = z.object({
   state: z.enum(JIRA_STATES),
   message: z.string(),
+  /** With `signed-out`: how to sign in. */
+  signIn: jiraSignInSchema.optional(),
   /** When this status was set, epoch milliseconds. */
   checkedAt: z.number(),
 });
@@ -87,6 +93,8 @@ export const jiraStateSchema = z.object({
   tickets: z.array(jiraEntrySchema),
   /** When the tickets were last read, epoch milliseconds; absent before the first read. */
   refreshedAt: z.number().optional(),
+  /** A list reached the most one read brings, so some of your tickets may be missing. */
+  truncated: z.boolean().optional(),
 });
 export type JiraState = z.infer<typeof jiraStateSchema>;
 

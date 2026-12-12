@@ -9,8 +9,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const attrsOf = (node: Record<string, unknown>): Record<string, unknown> =>
   isRecord(node.attrs) ? node.attrs : {};
 
-function inline(node: unknown): string {
-  if (!isRecord(node)) return "";
+/** Deeper than any real document nests: what is below is left out, so a hostile one cannot overflow the stack. */
+export const MAX_DEPTH = 32;
+
+function inline(node: unknown, depth = 0): string {
+  if (!isRecord(node) || depth > MAX_DEPTH) return "";
   const attrs = attrsOf(node);
   switch (node.type) {
     case "text": {
@@ -36,15 +39,15 @@ function inline(node: unknown): string {
     case "status":
       return typeof attrs.text === "string" ? `[${attrs.text}]` : "";
     default:
-      return inlineChildren(node);
+      return inlineChildren(node, depth);
   }
 }
 
-const inlineChildren = (node: Record<string, unknown>): string =>
-  Array.isArray(node.content) ? node.content.map(inline).join("") : "";
+const inlineChildren = (node: Record<string, unknown>, depth: number): string =>
+  Array.isArray(node.content) ? node.content.map((child) => inline(child, depth + 1)).join("") : "";
 
-function lines(node: unknown, prefix = ""): string[] {
-  if (!isRecord(node)) return [];
+function lines(node: unknown, prefix = "", depth = 0): string[] {
+  if (!isRecord(node) || depth > MAX_DEPTH) return [];
   const content: unknown[] = Array.isArray(node.content) ? node.content : [];
   switch (node.type) {
     case "doc":
@@ -53,28 +56,30 @@ function lines(node: unknown, prefix = ""): string[] {
     case "panel":
     case "blockquote":
     case "listItem":
-      return content.flatMap((child) => lines(child, prefix));
+      return content.flatMap((child) => lines(child, prefix, depth + 1));
     case "bulletList":
     case "orderedList":
       return content.flatMap((item, index) => {
         const mark = node.type === "orderedList" ? `${index + 1}. ` : "- ";
-        const inner = lines(item, "  ");
+        const inner = lines(item, "  ", depth + 1);
         return inner.length ? [`${prefix}${mark}${inner[0]!.trimStart()}`, ...inner.slice(1)] : [];
       });
     case "tableRow":
-      return [`${prefix}${content.map((cell) => lines(cell).join(" ")).join(" | ")}`];
+      return [
+        `${prefix}${content.map((cell) => lines(cell, "", depth + 1).join(" ")).join(" | ")}`,
+      ];
     case "rule":
       return [`${prefix}---`];
     case "paragraph":
     case "heading":
     case "codeBlock":
-      return inlineChildren(node)
+      return inlineChildren(node, depth)
         .split("\n")
         .map((line) => prefix + line);
     default: {
       if (content.length && !["text", "mention", "emoji"].includes(String(node.type)))
-        return content.flatMap((child) => lines(child, prefix));
-      const text = inline(node);
+        return content.flatMap((child) => lines(child, prefix, depth + 1));
+      const text = inline(node, depth);
       return text ? text.split("\n").map((line) => prefix + line) : [];
     }
   }

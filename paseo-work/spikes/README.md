@@ -27,3 +27,14 @@ the question card) to `$TMPDIR/pi-paseo-work-spike/spike-out/`. Override with
 | `metadata.mjs`        | (b) 2 KB to 1 MB values, one write a second, what an `agents.list` subscriber receives         |
 | `server-metadata.mjs` | (c) create hook, hook `paseo` reused later, provider writes, plugin reload, daemon restart     |
 | `lib.mjs`             | Harness start, SDK connection, spike agent creation                                            |
+
+## Step 9 (twg)
+
+`twg/` holds redacted twg output used as test fixtures (`current.json`, `future.json`,
+`all-mine.json`, `signed-out.json`, `get-comments.json`). `twg/real-run.ts` runs the real
+twg client against the signed-in site and prints each list, read-only (nothing is
+installed or written):
+
+```bash
+node paseo-work/spikes/twg/real-run.ts WRK     # project keys optional
+```

@@ -1,0 +1,145 @@
+{
+  "apiVersion": "v2",
+  "command": "jira.workitem.get",
+  "request": {
+    "issueIdOrKey": "WRK-3",
+    "site": "example.atlassian.net",
+    "comments": true
+  },
+  "data": [
+    {
+      "key": "WRK-3",
+      "summary": "Filter tickets by current sprint",
+      "url": "https://example.atlassian.net/browse/WRK-3",
+      "status": {
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/status/10008",
+        "description": "",
+        "name": "To Do",
+        "id": "10008",
+        "statusCategory": {
+          "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/statuscategory/2",
+          "id": 2,
+          "key": "new",
+          "colorName": "blue-gray",
+          "name": "To Do"
+        }
+      },
+      "priority": {
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/priority/3",
+        "name": "Medium",
+        "id": "3"
+      },
+      "issuetype": {
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issuetype/10010",
+        "id": "10010",
+        "description": "A small, distinct piece of work.",
+        "name": "Task",
+        "subtask": false,
+        "avatarId": 10318,
+        "hierarchyLevel": 0
+      },
+      "updated": "2026-12-12T00:22:50.357-0600",
+      "description": null,
+      "comments": [
+        {
+          "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10021/comment/10000",
+          "id": "10000",
+          "author": {
+            "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/user?accountId=557058%3Atest-account",
+            "accountId": "557058:test-account",
+            "displayName": "Test User",
+            "active": true,
+            "accountType": "atlassian"
+          },
+          "body": {
+            "type": "doc",
+            "version": 1,
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Fixture comment for the Work plugin tests: "
+                  },
+                  {
+                    "type": "text",
+                    "text": "bold",
+                    "marks": [
+                      {
+                        "type": "strong"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": " and a "
+                  },
+                  {
+                    "type": "text",
+                    "text": "link",
+                    "marks": [
+                      {
+                        "type": "link",
+                        "attrs": {
+                          "href": "https://example.com/docs"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": "."
+                  }
+                ]
+              },
+              {
+                "type": "bulletList",
+                "content": [
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "first point"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "second point"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "updateAuthor": {
+            "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/user?accountId=557058%3Atest-account",
+            "accountId": "557058:test-account",
+            "displayName": "Test User",
+            "active": true,
+            "accountType": "atlassian"
+          },
+          "created": "2026-12-12T00:22:50.357-0600",
+          "updated": "2026-12-12T00:22:50.357-0600",
+          "jsdPublic": true
+        }
+      ]
+    }
+  ]
+}

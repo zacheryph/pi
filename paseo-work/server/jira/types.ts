@@ -3,16 +3,28 @@
  * that talks OAuth to Atlassian directly can replace it without touching the service, the RPC
  * or any screen.
  */
-import type { JiraTicket, JiraTicketDetail, SprintScope } from "../../shared/jira.ts";
+import type { JiraSignIn, JiraTicket, JiraTicketDetail, SprintScope } from "../../shared/jira.ts";
+
+/** One list of my tickets; `truncated` says the list reached the most a read brings. */
+export interface JiraTickets {
+  tickets: JiraTicket[];
+  truncated: boolean;
+}
 
 export interface JiraClient {
   /**
-   * The tickets assigned to me: `current` is in an open sprint, `next` in the future sprint
-   * that starts first on its board, `any` is everything not done. Rejects with a `JiraError`.
+   * How to sign in when Jira says you are signed out: a command a terminal can run. Shown by
+   * the client, which never names the tool itself.
    */
-  myTickets(query: { sprint: SprintScope }): Promise<JiraTicket[]>;
+  readonly signIn?: JiraSignIn;
+  /**
+   * The tickets assigned to me: `current` is in an open sprint, `next` in the future sprint
+   * that starts first on its board, `any` is everything not done. Rejects with a `JiraError`;
+   * aborting `signal` stops the read.
+   */
+  myTickets(query: { sprint: SprintScope; signal?: AbortSignal }): Promise<JiraTickets>;
   /** One ticket with its description (plain text) and comments. Rejects with a `JiraError`. */
-  ticket(key: string): Promise<JiraTicketDetail>;
+  ticket(key: string, options?: { signal?: AbortSignal }): Promise<JiraTicketDetail>;
 }
 
 export type JiraFailure = "missing" | "signed-out" | "error";

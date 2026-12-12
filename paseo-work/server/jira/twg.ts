@@ -15,7 +15,6 @@ import {
   type JiraSprint,
   type JiraTicket,
   type JiraTicketDetail,
-  type SprintScope,
 } from "../../shared/jira.ts";
 import { adfToText } from "./adf.ts";
 import { JiraError, type JiraClient } from "./types.ts";
@@ -25,12 +24,13 @@ export type TwgResult =
   | { kind: "exit"; code: number; stdout: string; stderr: string }
   | { kind: "missing" }
   | { kind: "timeout" }
-  | { kind: "overflow" };
+  | { kind: "overflow" }
+  | { kind: "aborted" };
 
 /** Run `twg` with these arguments. Tests pass a fake; `createTwgRunner` is the real one. */
 export type TwgRunner = (
   args: readonly string[],
-  options: { timeoutMs: number },
+  options: { timeoutMs: number; signal?: AbortSignal },
 ) => Promise<TwgResult>;
 
 /** What the client reads from the settings, on every call. */
@@ -45,7 +45,14 @@ const OUTPUT_FLAGS = ["-o", "json", "--output-summary", "none"] as const;
 const DEFAULT_TIMEOUT_MS = 30_000;
 /** Enough for a hundred tickets with `*all` fields many times over. */
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
-const LIMIT = "100";
+/** The most tickets one list reads; a list that reaches it is flagged `truncated`. */
+export const TICKET_LIMIT = 100;
+/** How long a sprint-field lookup that found nothing is trusted. */
+const MISS_MS = 60_000;
+/** What a prompt can take from Jira's text. */
+export const MAX_DESCRIPTION = 20_000;
+export const MAX_COMMENTS = 20;
+export const MAX_COMMENT = 4_000;
 const TICKET_KEY = /^[A-Za-z][A-Za-z0-9_]*-\d+$/;
 
 /** Where `twg` is: the first directory on PATH that has it, else the installer's `~/.local/bin`. */
@@ -78,8 +85,9 @@ export function findTwg(
 /** The real runner: finds `twg` on each call, so installing it takes effect with no restart. */
 export function createTwgRunner(options: { find?: () => string | null } = {}): TwgRunner {
   const find = options.find ?? findTwg;
-  return (args, { timeoutMs }) =>
+  return (args, { timeoutMs, signal }) =>
     new Promise<TwgResult>((resolve) => {
+      if (signal?.aborted) return resolve({ kind: "aborted" });
       const file = find();
       if (!file) return resolve({ kind: "missing" });
       const child = execFile(
@@ -87,6 +95,7 @@ export function createTwgRunner(options: { find?: () => string | null } = {}): T
         [...args],
         {
           timeout: timeoutMs,
+          ...(signal ? { signal } : {}),
           maxBuffer: MAX_OUTPUT_BYTES,
           encoding: "utf8",
           windowsHide: true,
@@ -95,6 +104,7 @@ export function createTwgRunner(options: { find?: () => string | null } = {}): T
         (error, stdout, stderr) => {
           if (!error) return resolve({ kind: "exit", code: 0, stdout, stderr });
           const failure = error as NodeJS.ErrnoException & { killed?: boolean };
+          if (signal?.aborted || failure.code === "ABORT_ERR") return resolve({ kind: "aborted" });
           if (failure.code === "ENOENT" || failure.code === "EACCES")
             return resolve({ kind: "missing" });
           if (failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
@@ -196,17 +206,22 @@ export function createTwgClient(options: {
   run: TwgRunner;
   config: () => TwgConfig;
   timeoutMs?: number;
+  now?: () => number;
 }): JiraClient {
   const { run } = options;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const now = options.now ?? Date.now;
   /** The sprint field found by its shape, for the site it was found on. */
   let discovered: { site: string; id: string } | null = null;
+  /** A lookup that found nothing, for the site and projects it asked about, until it is stale. */
+  let missed: { scope: string; until: number } | null = null;
 
   /** Run one command and return its parsed JSON `data`. */
-  async function call(args: readonly string[]): Promise<unknown> {
+  async function call(args: readonly string[], signal?: AbortSignal): Promise<unknown> {
     const { site } = options.config();
     const result = await run([...(site ? ["--site", site] : []), ...args, ...OUTPUT_FLAGS], {
       timeoutMs,
+      ...(signal ? { signal } : {}),
     });
     switch (result.kind) {
       case "missing":
@@ -218,6 +233,8 @@ export function createTwgClient(options: {
         );
       case "overflow":
         throw new JiraError("error", "twg printed more output than Work reads.");
+      case "aborted":
+        throw new JiraError("error", "The read was cancelled.");
     }
     let body: unknown;
     try {
@@ -246,51 +263,72 @@ export function createTwgClient(options: {
     return isRecord(body) ? body.data : undefined;
   }
 
+  /** Project keys are checked by the settings; quoting keeps one that is a JQL word harmless. */
   const projectClause = () => {
     const keys = options.config().projectKeys;
-    return keys.length ? ` AND project in (${keys.join(", ")})` : "";
+    return keys.length ? ` AND project in (${keys.map((key) => `"${key}"`).join(", ")})` : "";
   };
 
-  async function query(jql: string, fields: readonly string[]): Promise<Record<string, unknown>[]> {
-    const data = await call([
-      "jira",
-      "workitem",
-      "query",
-      "--jql",
-      jql,
-      "--fields",
-      fields.join(","),
-      "--limit",
-      LIMIT,
-    ]);
+  async function query(
+    jql: string,
+    fields: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown>[]> {
+    const data = await call(
+      [
+        "jira",
+        "workitem",
+        "query",
+        "--jql",
+        jql,
+        "--fields",
+        fields.join(","),
+        "--limit",
+        String(TICKET_LIMIT),
+      ],
+      signal,
+    );
     const issues = isRecord(data) ? data.issues : undefined;
     if (!Array.isArray(issues)) throw new JiraError("error", "twg's answer has no issues list.");
     return issues.filter(isRecord);
   }
 
-  /** The sprint field: the setting, else found once by its shape on one of my tickets in a sprint. */
-  async function sprintField(): Promise<string | null> {
-    const configured = options.config().sprintField;
+  /**
+   * The sprint field: the setting, else found by its shape on one of my tickets in a sprint. A
+   * lookup that finds nothing is not repeated for a minute, so one read asks once, not per list.
+   */
+  async function sprintField(signal?: AbortSignal): Promise<string | null> {
+    const { sprintField: configured, site, projectKeys } = options.config();
     if (configured) return configured;
-    if (discovered?.site === options.config().site) return discovered.id;
-    const data = await call([
-      "jira",
-      "workitem",
-      "query",
-      "--jql",
-      `assignee = currentUser() AND sprint is not EMPTY${projectClause()}`,
-      "--fields",
-      "*all",
-      "--limit",
-      "1",
-    ]);
+    if (discovered?.site === site) return discovered.id;
+    const scope = `${site}|${projectKeys.join(",")}`;
+    if (missed?.scope === scope && now() < missed.until) return null;
+    const data = await call(
+      [
+        "jira",
+        "workitem",
+        "query",
+        "--jql",
+        `assignee = currentUser() AND sprint is not EMPTY${projectClause()}`,
+        "--fields",
+        "*all",
+        "--limit",
+        "1",
+      ],
+      signal,
+    );
     const issue = isRecord(data) && Array.isArray(data.issues) ? data.issues[0] : undefined;
-    if (!isRecord(issue)) return null;
-    for (const [id, value] of Object.entries(issue))
-      if (/^customfield_\d+$/.test(id) && isSprintValue(value)) {
-        discovered = { site: options.config().site, id };
-        return id;
-      }
+    const id = isRecord(issue)
+      ? Object.keys(issue).find(
+          (each) => /^customfield_\d+$/.test(each) && isSprintValue(issue[each]),
+        )
+      : undefined;
+    if (id) {
+      discovered = { site, id };
+      missed = null;
+      return id;
+    }
+    missed = { scope, until: now() + MISS_MS };
     return null;
   }
 
@@ -303,36 +341,67 @@ export function createTwgClient(options: {
     ...(sprint ? [sprint] : []),
   ];
 
-  async function tickets(
-    jql: string,
-  ): Promise<{ issue: Record<string, unknown>; sprints: JiraSprint[] }[]> {
-    const field = await sprintField();
-    const issues = await query(jql, fieldsFor(field));
-    return issues.map((issue) => ({ issue, sprints: field ? sprintsOf(issue[field]) : [] }));
+  async function tickets(jql: string, signal?: AbortSignal) {
+    const field = await sprintField(signal);
+    const issues = await query(jql, fieldsFor(field), signal);
+    return {
+      truncated: issues.length >= TICKET_LIMIT,
+      found: issues.map((issue) => ({
+        issue,
+        sprints: field ? sprintsOf(issue[field]) : [],
+      })),
+    };
+  }
+
+  /** Jira's text for a prompt, bounded; a document that cannot be read becomes a failure. */
+  function plain(value: unknown, max: number): string {
+    try {
+      const text = adfToText(value);
+      return text.length > max ? `${text.slice(0, max)}\n[cut: too long]` : text;
+    } catch (error) {
+      throw new JiraError(
+        "error",
+        `Jira's text could not be read: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   return {
-    async myTickets({ sprint }: { sprint: SprintScope }) {
+    signIn: { command: ["twg", "login"], label: "Sign in to Jira" },
+
+    async myTickets({ sprint, signal }) {
       const mine = "assignee = currentUser()";
       if (sprint === "any") {
-        const found = await tickets(
+        const { found, truncated } = await tickets(
           `${mine} AND statusCategory != Done${projectClause()} ORDER BY updated DESC`,
+          signal,
         );
-        return found.flatMap(({ issue, sprints }) => ticketOf(issue, mainSprint(sprints)) ?? []);
+        return {
+          truncated,
+          tickets: found.flatMap(
+            ({ issue, sprints }) => ticketOf(issue, mainSprint(sprints)) ?? [],
+          ),
+        };
       }
       if (sprint === "current") {
-        const found = await tickets(
+        const { found, truncated } = await tickets(
           `${mine} AND sprint in openSprints()${projectClause()} ORDER BY Rank`,
+          signal,
         );
-        return found.flatMap(({ issue, sprints }) => {
-          const active = sprints.find((each) => each.state === "active") ?? mainSprint(sprints);
-          return ticketOf(issue, active) ?? [];
-        });
+        return {
+          truncated,
+          tickets: found.flatMap(({ issue, sprints }) => {
+            const active = sprints.find((each) => each.state === "active") ?? mainSprint(sprints);
+            return ticketOf(issue, active) ?? [];
+          }),
+        };
       }
-      const found = await tickets(
+      const { found, truncated } = await tickets(
         `${mine} AND sprint in futureSprints()${projectClause()} ORDER BY Rank`,
+        signal,
       );
-      // Each board's next sprint is the future one that starts first, among the ones my tickets are in.
+      // Each board's next sprint is the future one that starts first, among the sprints my own
+      // tickets are in; one with no start date comes after those that have one, by id.
       const next = new Map<number, JiraSprint>();
       for (const { sprints } of found)
         for (const each of sprints) {
@@ -340,15 +409,18 @@ export function createTwgClient(options: {
           const best = next.get(each.boardId);
           if (!best || byStart(each, best) < 0) next.set(each.boardId, each);
         }
-      return found.flatMap(({ issue, sprints }) => {
-        const chosen = sprints.find((each) => next.get(each.boardId)?.id === each.id);
-        return chosen ? (ticketOf(issue, chosen) ?? []) : [];
-      });
+      return {
+        truncated,
+        tickets: found.flatMap(({ issue, sprints }) => {
+          const chosen = sprints.find((each) => next.get(each.boardId)?.id === each.id);
+          return chosen ? (ticketOf(issue, chosen) ?? []) : [];
+        }),
+      };
     },
 
-    async ticket(key: string): Promise<JiraTicketDetail> {
+    async ticket(key, { signal } = {}): Promise<JiraTicketDetail> {
       if (!TICKET_KEY.test(key)) throw new JiraError("error", `${key} is not a Jira ticket key.`);
-      const data = await call(["jira", "workitem", "get", key, "--comments"]);
+      const data = await call(["jira", "workitem", "get", key, "--comments"], signal);
       const issue = Array.isArray(data) ? data[0] : data;
       if (!isRecord(issue)) throw new JiraError("error", `twg found no ticket ${key}.`);
       // `get` brings every field: the setting, or the one that has a sprint's shape.
@@ -362,19 +434,23 @@ export function createTwgClient(options: {
         : isRecord(issue.comment) && Array.isArray(issue.comment.comments)
           ? issue.comment.comments
           : [];
-      const comments: JiraComment[] = raw.filter(isRecord).flatMap((comment) => {
-        const body = adfToText(comment.body);
-        if (!body) return [];
-        const author = isRecord(comment.author) ? text(comment.author.displayName) : undefined;
-        return [
-          {
-            ...(author ? { author } : {}),
-            ...(text(comment.created) ? { created: text(comment.created)! } : {}),
-            body,
-          },
-        ];
-      });
-      return { ...ticket, description: adfToText(issue.description), comments };
+      // The latest comments are the useful ones; each is cut to a size a prompt can hold.
+      const comments: JiraComment[] = raw
+        .filter(isRecord)
+        .slice(-MAX_COMMENTS)
+        .flatMap((comment) => {
+          const body = plain(comment.body, MAX_COMMENT);
+          if (!body) return [];
+          const author = isRecord(comment.author) ? text(comment.author.displayName) : undefined;
+          return [
+            {
+              ...(author ? { author } : {}),
+              ...(text(comment.created) ? { created: text(comment.created)! } : {}),
+              body,
+            },
+          ];
+        });
+      return { ...ticket, description: plain(issue.description, MAX_DESCRIPTION), comments };
     },
   };
 }

@@ -32,7 +32,7 @@ const fieldsOf = (args: string[]) => args[args.indexOf("--fields") + 1]?.split("
 describe("the twg client", () => {
   it("reads my current-sprint tickets with status, priority, sprint and url", async () => {
     const { client, twg } = setup();
-    const tickets = await client.myTickets({ sprint: "current" });
+    const tickets = (await client.myTickets({ sprint: "current" })).tickets;
     expect(keys(tickets)).toEqual(["WRK-2", "WRK-3", "WRK-4"]);
     expect(tickets[0]).toMatchObject({
       key: "WRK-2",
@@ -58,14 +58,14 @@ describe("the twg client", () => {
 
   it("next is the earliest future sprint per board: Sprint 2 over Sprint 3", async () => {
     const { client } = setup();
-    const tickets = await client.myTickets({ sprint: "next" });
+    const tickets = (await client.myTickets({ sprint: "next" })).tickets;
     expect(keys(tickets)).toEqual(["WRK-5", "WRK-6"]);
     expect(tickets[0]!.sprint?.name).toBe("WRK Sprint 2");
   });
 
   it("any is everything of mine that is not done", async () => {
     const { client, twg } = setup();
-    const tickets = await client.myTickets({ sprint: "any" });
+    const tickets = (await client.myTickets({ sprint: "any" })).tickets;
     expect(keys(tickets)).toContain("WRK-8");
     expect(keys(tickets)).toHaveLength(7);
     expect(tickets.find((ticket) => ticket.key === "WRK-8")?.sprint).toBeUndefined();
@@ -78,7 +78,7 @@ describe("the twg client", () => {
     const { client, twg } = setup({ projectKeys: ["WRK", "ABC"], site: "team.atlassian.net" });
     await client.myTickets({ sprint: "current" });
     expect(twg.jql().at(-1)).toBe(
-      "assignee = currentUser() AND sprint in openSprints() AND project in (WRK, ABC) ORDER BY Rank",
+      'assignee = currentUser() AND sprint in openSprints() AND project in ("WRK", "ABC") ORDER BY Rank',
     );
     expect(twg.calls.at(-1)!.slice(0, 2)).toEqual(["--site", "team.atlassian.net"]);
   });
@@ -102,18 +102,18 @@ describe("the twg client", () => {
 
   it("uses the sprint field the settings name, with no discovery", async () => {
     const { client, twg } = setup({ sprintField: "customfield_10020" });
-    expect(keys(await client.myTickets({ sprint: "next" }))).toEqual(["WRK-5", "WRK-6"]);
+    expect(keys((await client.myTickets({ sprint: "next" })).tickets)).toEqual(["WRK-5", "WRK-6"]);
     expect(twg.calls.some((args) => args.includes("*all"))).toBe(false);
 
     const other = setup({ sprintField: "customfield_99999" });
-    expect(keys(await other.client.myTickets({ sprint: "next" }))).toEqual([]);
+    expect(keys((await other.client.myTickets({ sprint: "next" })).tickets)).toEqual([]);
     expect(fieldsOf(other.twg.calls.at(-1)!)).toContain("customfield_99999");
   });
 
   it("lists tickets even when none of mine is in a sprint to learn the field from", async () => {
     const { client, twg } = setup();
     twg.override = ok(JSON.stringify({ data: { issues: [] } }));
-    expect(await client.myTickets({ sprint: "any" })).toEqual([]);
+    expect((await client.myTickets({ sprint: "any" })).tickets).toEqual([]);
   });
 
   it("maps a signed-out profile to signed-out", async () => {
@@ -241,6 +241,23 @@ describe("the real runner", () => {
     const file = script('cat >/dev/null; echo "args: $*"; echo oops >&2; exit 3');
     const result = await createTwgRunner({ find: () => file })(["a", "b"], { timeoutMs: 5000 });
     expect(result).toEqual({ kind: "exit", code: 3, stdout: "args: a b\n", stderr: "oops\n" });
+  });
+
+  it("kills the process when the signal aborts, and does not start after it", async () => {
+    const slow = script("exec sleep 5");
+    const controller = new AbortController();
+    const running = createTwgRunner({ find: () => slow })([], {
+      timeoutMs: 10_000,
+      signal: controller.signal,
+    });
+    setTimeout(() => controller.abort(), 50);
+    expect(await running).toEqual({ kind: "aborted" });
+    expect(
+      await createTwgRunner({ find: () => slow })([], {
+        timeoutMs: 10_000,
+        signal: controller.signal,
+      }),
+    ).toEqual({ kind: "aborted" });
   });
 
   it("reports a missing binary, a timeout and too much output", async () => {

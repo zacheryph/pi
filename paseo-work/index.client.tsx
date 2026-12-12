@@ -17,6 +17,7 @@ import {
 } from "./client/model.ts";
 import type { WorkActions } from "./client/pane.tsx";
 import { createWorkScreen, WORK_SCREEN } from "./client/screen.tsx";
+import { WorkSettings } from "./client/settings.tsx";
 import { createWorkStore, type WorkStore } from "./client/store.ts";
 import { workAnswer, workRun, workWatch } from "./shared/rows.ts";
 
@@ -46,6 +47,12 @@ export default function contribute(client: PluginClientContext) {
     id: WORK_SCREEN,
     title: "Work",
     Component: createWorkScreen(store, actions),
+  });
+  const removeSettings = client.addSettingsScreen({
+    id: "work",
+    title: "Work",
+    icon: "Inbox",
+    Component: WorkSettings,
   });
   const removeSidebarItem = client.addSidebarHeaderItem({
     id: WORK_SCREEN,
@@ -122,6 +129,7 @@ export default function contribute(client: PluginClientContext) {
     stopPills();
     void removeOpen();
     void removeCommand();
+    void removeSettings();
     void removeSidebarItem();
     void removeScreen();
     store.stop();

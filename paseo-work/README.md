@@ -125,20 +125,31 @@ subscribes and after each change. Each ticket has its key, summary, URL, status
 (and its category), priority, type, last update and sprint, and says which lists
 it is in: `current` (an open sprint), `next` (per board, the future sprint that
 starts first) and `any` (everything not done). The server reads only while a
-client watches `work.tickets` or the agent hooks hold the plugin open, every
-refresh interval and on `work.jira.refresh`.
+client watches `work.tickets` (then every refresh interval) or something calls
+`work.jira.refresh`. With nobody watching, nothing runs: the agent hooks that keep
+the pushes going do not hold Jira open.
 
 The status is one of `loading`, `ok`, `missing` (no `twg`), `signed-out` (run
 `twg login`), `error` (a timeout, output that is not JSON, a failure twg
-reported) or `disabled`, with a message. A failure keeps the last tickets and
-never loops: the next read waits the refresh interval, and repeated errors wait
-twice as long each time, up to eight intervals.
+reported) or `disabled`, with a message. `signed-out` carries `signIn` (a command
+and a button label, `twg login` today) so a screen never names the tool. A failure keeps the last tickets and
+never loops: the next read waits the refresh interval, and only repeated `error`s
+wait twice as long each time, up to eight intervals (`missing` and `signed-out`
+keep the plain interval). A settings change cancels a read that is running, and
+no two twg processes run at once. A list stops at 100 tickets; the state then has
+`truncated`.
 
-Settings (Work, host scope, nothing secret): `enabled` (on), `site` (empty: twg's
+Settings are on Settings > Plugins > Work (host scope, nothing secret): `enabled` (on), `site` (empty: twg's
 profile decides), `projectKeys` (empty: every project), `refreshMinutes` (5),
 `sprintField` (empty: found once by its shape, `customfield_10020` on most
 sites) and `promptTemplate` for starting agents from a ticket, with
 `{{key}}`, `{{summary}}`, `{{url}}`, `{{description}}` and `{{comments}}`.
+
+"Next" is chosen from the sprints my own tickets are in: per board, the future
+one with the earliest `startDate`. A future sprint with no `startDate` comes after
+those that have one, in sprint-id order. A future sprint that holds none of my
+tickets cannot be "next". Jira text for a prompt is bounded: a description of
+20,000 characters, the last 20 comments of 4,000 each, and nesting 32 deep.
 
 `server/jira/types.ts` is the `JiraClient` contract (`myTickets`, `ticket`);
 `twg.ts` implements it, and a direct-OAuth client could replace it without

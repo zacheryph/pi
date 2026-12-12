@@ -22,7 +22,8 @@ export default function contribute(server: PluginServerContext) {
     sources: [paseoNativeSource(feed), piMetadataSource(feed), workspacePrSource(feed, workspaces)],
     onError,
   });
-  // Jira through twg: read only while a client watches `work.tickets` or `keepOpen` holds it.
+  // Jira through twg: read only while a client watches `work.tickets`, or when asked
+  // (`work.jira.refresh`, `ticket(key)`). The agent hooks do not hold it open.
   const settings = server.registerSettings(jiraSettings);
   const jira = createJiraService({
     client: createTwgClient({
@@ -39,7 +40,6 @@ export default function contribute(server: PluginServerContext) {
   // the hook returns, so the first hook that runs lends it: the hub holds its feed open from
   // then on. A hook never throws (that would fail the agent's creation) and returns nothing.
   let held: { release(): void } | null = null;
-  let heldJira: (() => void) | null = null;
   let closed = false;
   const keepOpen = async (
     _payload: unknown,
@@ -49,7 +49,6 @@ export default function contribute(server: PluginServerContext) {
       if (held || closed || !context?.paseo) return;
       const watch = hub.watch(context.paseo, () => undefined);
       held = watch;
-      heldJira ??= jira.hold();
       watch.ready.catch((error: unknown) => {
         onError(error);
         // The feed could not start: the next hook tries again.
@@ -78,7 +77,6 @@ export default function contribute(server: PluginServerContext) {
     push.stop();
     for (const off of offHooks) off();
     held?.release();
-    heldJira?.();
     jira.close();
     await hub.close();
   };

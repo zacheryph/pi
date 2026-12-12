@@ -164,9 +164,9 @@ describe("the jira service", () => {
     expect(time.nextIn()).toBe(2 * MINUTE);
   });
 
-  it("a second watcher gets the cache without a new read, and a hold keeps it fresh", async () => {
+  it("a second watcher gets the cache without a new read", async () => {
     const { service, twg, time } = setupTwg();
-    const hold = service.hold();
+    const first = service.watch(() => undefined);
     await settle();
     const calls = twg.calls.length;
     const seen: JiraState[] = [];
@@ -175,7 +175,7 @@ describe("the jira service", () => {
     expect(seen[0]!.status.state).toBe("ok");
     expect(twg.calls.length).toBe(calls);
     expect(service.holders()).toBe(2);
-    hold();
+    first();
     expect(time.timersSet()).toBe(1);
   });
 
@@ -285,7 +285,10 @@ describe("the jira service", () => {
       status: { name: "Open", category: "new" },
     });
     const client: JiraClient = {
-      myTickets: async ({ sprint }) => (sprint === "next" ? [ticket("B-1")] : [ticket("A-1")]),
+      myTickets: async ({ sprint }) => ({
+        tickets: sprint === "next" ? [ticket("B-1")] : [ticket("A-1")],
+        truncated: false,
+      }),
       ticket: async () => {
         throw new Error("unused");
       },
@@ -298,12 +301,80 @@ describe("the jira service", () => {
     ]);
   });
 
+  it("only errors back off: a signed-out or missing twg waits the plain interval, however often", async () => {
+    const { service, twg, time } = setupTwg();
+    twg.override = { kind: "exit", code: 1, stdout: FIXTURES.signedOut, stderr: "" };
+    service.watch(() => undefined);
+    await settle();
+    for (let i = 0; i < 3; i++) {
+      expect(time.nextIn()).toBe(5 * MINUTE);
+      await time.advance(5 * MINUTE);
+    }
+    twg.override = { kind: "missing" };
+    await time.advance(5 * MINUTE);
+    expect(service.state().status.state).toBe("missing");
+    expect(time.nextIn()).toBe(5 * MINUTE);
+  });
+
+  it("tells the client how to sign in, only while signed out", async () => {
+    const { service, twg, time } = setupTwg();
+    twg.override = { kind: "exit", code: 1, stdout: FIXTURES.signedOut, stderr: "" };
+    const signedOut = await service.refresh();
+    expect(signedOut.status.signIn).toEqual({
+      command: ["twg", "login"],
+      label: "Sign in to Jira",
+    });
+    twg.override = null;
+    time.tick(MIN_GAP_MS);
+    expect((await service.refresh()).status.signIn).toBeUndefined();
+  });
+
+  it("says when a list reached the most a read brings", async () => {
+    const client: JiraClient = {
+      myTickets: async () => ({ tickets: [], truncated: true }),
+      ticket: async () => {
+        throw new Error("unused");
+      },
+    };
+    const { service } = setup({ client });
+    const state = await service.refresh();
+    expect(state.truncated).toBe(true);
+    expect(state.status).toMatchObject({ state: "ok", message: expect.stringContaining("100") });
+  });
+
+  it("cancels a read when the settings change, and the next one starts after it has exited", async () => {
+    const { service, twg, settings } = setupTwg();
+    twg.hang = true;
+    service.watch(() => undefined);
+    await settle();
+    expect(twg.running).toBe(1);
+    twg.hang = false;
+    await settings.change({ refreshMinutes: 10 });
+    await settle();
+    expect(twg.peak).toBe(1);
+    expect(twg.running).toBe(0);
+    expect(service.state().status.state).toBe("ok");
+  });
+
+  it("cancels a read that is running when it closes", async () => {
+    const { service, twg } = setupTwg();
+    twg.hang = true;
+    service.watch(() => undefined);
+    await settle();
+    expect(twg.running).toBe(1);
+    service.close();
+    await settle();
+    expect(twg.running).toBe(0);
+  });
+
   describe("settings", () => {
     it("reads nothing while disabled, and says so", async () => {
       const { service, twg } = setupTwg({ settings: { enabled: false } });
-      service.watch(() => undefined);
+      const seen: JiraState[] = [];
+      service.watch((state) => seen.push(state));
       await settle();
       expect(twg.calls).toEqual([]);
+      expect(seen.map((state) => state.status.state)).toEqual(["loading", "disabled"]);
       expect(service.state().status.state).toBe("disabled");
       expect((await service.refresh()).status.state).toBe("disabled");
       expect(twg.calls).toEqual([]);
@@ -331,7 +402,7 @@ describe("the jira service", () => {
       await settle();
       await settings.change({ projectKeys: ["WRK"], refreshMinutes: 10 });
       await settle();
-      expect(twg.jql().at(-1)).toContain("project in (WRK)");
+      expect(twg.jql().at(-1)).toContain('project in ("WRK")');
       expect(time.nextIn()).toBe(10 * MINUTE);
     });
 

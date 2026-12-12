@@ -2,8 +2,8 @@
  * My tickets, cached in the server process and served to every client that watches.
  *
  * Reading Jira costs a few `twg` runs, so it happens only while something has a reason to
- * want the tickets: a client watching `work.tickets`, or a `hold` (the plugin's `keepOpen`).
- * With none, no timer runs and nothing is read. Each read runs the three lists one after the
+ * want the tickets: a client watching `work.tickets`, or a call for them (`refresh`). With no
+ * watcher, no timer runs and nothing is read. Each read runs the three lists one after the
  * other and stops at the first failure.
  *
  * A failure becomes a status (`missing`, `signed-out`, `error`) and leaves the last tickets in
@@ -56,14 +56,13 @@ export interface JiraService {
   settings(): JiraSettings;
   /** Hear the state now and after each change. Counts as a reason to read. Returns the release. */
   watch(listener: (state: JiraState) => void): () => void;
-  /** Keep the tickets fresh with no listener. Returns the release. */
-  hold(): () => void;
   /** Read now (when enabled), unless a read is running (joined) or one ended moments ago. */
   refresh(): Promise<JiraState>;
   /** The client, for what is read on demand rather than cached (one ticket's detail). */
   readonly client: JiraClient;
-  /** How many reasons to read are open. */
+  /** How many watchers are open. */
   holders(): number;
+  /** Stop everything, cancelling a read that is running. */
   close(): void;
 }
 
@@ -83,12 +82,16 @@ export function createJiraService(options: {
   let settingsError: string | null = null;
   let settingsLoaded: Promise<void> | null = null;
   let entries: JiraEntry[] = [];
+  let truncated = false;
   let refreshedAt: number | undefined;
   let status: JiraStatus = { state: "loading", message: "Reading your tickets.", checkedAt: now() };
   const listeners = new Set<(state: JiraState) => void>();
   let reasons = 0;
   let timer: unknown = null;
   let running: Promise<JiraState> | null = null;
+  /** The read last started, running or ended: a new one waits for it, so no two twg processes overlap. */
+  let previous: Promise<unknown> = Promise.resolve();
+  let abort = new AbortController();
   let lastEndedAt = Number.NEGATIVE_INFINITY;
   let failures = 0;
   let closed = false;
@@ -99,6 +102,7 @@ export function createJiraService(options: {
     status,
     tickets: entries,
     ...(refreshedAt === undefined ? {} : { refreshedAt }),
+    ...(truncated ? { truncated } : {}),
   });
   const emit = () => {
     const current = state();
@@ -111,7 +115,16 @@ export function createJiraService(options: {
     }
   };
   const setStatus = (next: Omit<JiraStatus, "checkedAt">) => {
-    status = { ...next, checkedAt: now() };
+    status = {
+      ...next,
+      ...(next.state === "signed-out" && client.signIn ? { signIn: client.signIn } : {}),
+      checkedAt: now(),
+    };
+  };
+  /** Cancel the read that is running, if any: its twg process is killed. */
+  const cancelRead = () => {
+    abort.abort();
+    abort = new AbortController();
   };
 
   const intervalMs = () => settings.refreshMinutes * 60_000;
@@ -121,9 +134,12 @@ export function createJiraService(options: {
   };
   /** The wait after the read that just ended: the interval, longer after repeated errors. */
   const delay = () => {
+    // Only `error` backs off: a missing or signed-out twg is not hurt by an interval's retry.
     const steps =
-      status.state === "error" ? Math.min(2 ** (failures - 1), MAX_BACKOFF_INTERVALS) : 1;
-    return intervalMs() * Math.max(steps, 1);
+      status.state === "error" && failures > 0
+        ? Math.min(2 ** (failures - 1), MAX_BACKOFF_INTERVALS)
+        : 1;
+    return intervalMs() * steps;
   };
   const schedule = (ms: number) => {
     clearTimer();
@@ -148,64 +164,72 @@ export function createJiraService(options: {
   };
 
   /** Read the three lists and merge them: every ticket once, with the lists it is in. */
-  async function readAll(): Promise<JiraEntry[]> {
+  async function readAll(signal: AbortSignal) {
     const byKey = new Map<string, { ticket: JiraTicket; scopes: SprintScope[] }>();
+    let cut = false;
     for (const scope of SPRINT_SCOPES) {
-      for (const ticket of await client.myTickets({ sprint: scope })) {
+      const list = await client.myTickets({ sprint: scope, signal });
+      cut ||= list.truncated;
+      for (const ticket of list.tickets) {
         const known = byKey.get(ticket.key);
         // The first list a ticket is in (current, then next) decides the sprint it shows.
         if (known) known.scopes.push(scope);
         else byKey.set(ticket.key, { ticket, scopes: [scope] });
       }
     }
-    return [...byKey.values()];
+    return { entries: [...byKey.values()], truncated: cut };
   }
 
   async function read(): Promise<JiraState> {
     if (running) return running;
     const mine = epoch;
+    const { signal } = abort;
+    const before = previous;
     const attempt = (async () => {
+      await before;
       await (settingsLoaded ??= loadSettings());
       if (closed || mine !== epoch) return state();
       if (settingsError) {
         setStatus({ state: "error", message: `Jira settings are invalid: ${settingsError}` });
-        emit();
         return state();
       }
       if (!settings.enabled) {
         setStatus({ state: "disabled", message: "Jira is switched off in Work's settings." });
-        emit();
         return state();
       }
       try {
-        const found = await readAll();
+        const found = await readAll(signal);
         if (mine !== epoch) return state();
-        entries = found;
+        entries = found.entries;
+        truncated = found.truncated;
         refreshedAt = now();
         failures = 0;
-        setStatus({ state: "ok", message: "" });
+        setStatus({
+          state: "ok",
+          message: found.truncated
+            ? "A list was cut short: Work reads at most 100 tickets per list."
+            : "",
+        });
       } catch (error) {
         if (mine !== epoch) return state();
-        failures += 1;
-        if (error instanceof JiraError) setStatus({ state: error.kind, message: error.message });
-        else {
-          report(error);
-          setStatus({
-            state: "error",
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
+        const kind = error instanceof JiraError ? error.kind : "error";
+        failures = kind === "error" ? failures + 1 : 0;
+        if (!(error instanceof JiraError)) report(error);
+        setStatus({
+          state: kind,
+          message: error instanceof Error ? error.message : String(error),
+        });
       }
       return state();
     })();
     running = attempt;
+    previous = attempt.catch(() => undefined);
     try {
-      const result = await attempt;
-      return result;
+      return await attempt;
     } finally {
       if (running === attempt) running = null;
       lastEndedAt = now();
-      if (mine === epoch) {
+      if (mine === epoch && !closed) {
         emit();
         schedule(delay());
       }
@@ -216,11 +240,11 @@ export function createJiraService(options: {
   const begin = async () => {
     await (settingsLoaded ??= loadSettings());
     if (closed || reasons === 0) return;
+    if (running) return;
     if (!settings.enabled || settingsError) {
       void read();
       return;
     }
-    if (running) return;
     const wait = delay() - (now() - lastEndedAt);
     if (wait <= 0) void read();
     else schedule(wait);
@@ -239,6 +263,8 @@ export function createJiraService(options: {
 
   const offSettings = options.settings.subscribe(async () => {
     epoch += 1;
+    // The read under the old settings is cancelled; the next one waits until it has exited.
+    cancelRead();
     running = null;
     settingsLoaded = null;
     failures = 0;
@@ -248,6 +274,7 @@ export function createJiraService(options: {
     if (closed) return;
     if (!settings.enabled || settingsError) {
       entries = [];
+      truncated = false;
       refreshedAt = undefined;
       setStatus(
         settingsError
@@ -271,7 +298,6 @@ export function createJiraService(options: {
         release();
       };
     },
-    hold: open,
     async refresh() {
       if (running) return running;
       await (settingsLoaded ??= loadSettings());
@@ -281,6 +307,7 @@ export function createJiraService(options: {
     holders: () => reasons,
     close() {
       closed = true;
+      cancelRead();
       reasons = 0;
       clearTimer();
       listeners.clear();
