@@ -395,6 +395,24 @@ without changing the screen, the rows or Personal Pi's view handling:
 - The row shape (`WorkRow`) lives in `paseo-work/shared/`. Every source
   produces it; the screen reads nothing else.
 
+## Run notes
+
+These are how this roadmap is being carried out (`execute-roadmap`), for
+anyone resuming the run:
+
+- **Delivery:** local commits on `docs/paseo-attention-roadmap` (PR #323's
+  branch), one PR at the end, nothing pushed until then (user, 2026-12-11).
+- **One step at a time,** even when two are ready (user, 2026-12-11).
+- **Implementation workers run on Sonnet** from step 7 on. Reviewers keep the
+  default model (user, 2026-12-11).
+- **Every verification runs the full `npm run precommit`:** step 3's
+  regression in `test/scenarios/paseo-actions.test.ts` slipped past
+  workspace-only checks.
+- **Paused** after step 6 (616677f) for compaction. **Next: step 7**, on
+  Sonnet, alone.
+- **twg** is installed in `~/.local/bin` and signed in. Test data is in Jira
+  project WRK (see Spike results, step 2).
+
 ## Roadmap
 
 Steps 1 and 2 are spikes and can run in parallel. Each step names what it
@@ -578,6 +596,12 @@ through a panel target from another plugin.
   **Ships alone:** yes: it runs alongside the old screen. **Rollback:**
   uninstall the plugin.
   **Depends on:** 3, 4, 5 · **Size:** L. It cannot shrink much: server feed,
+  **Landed:** 7d3b798 (server feed) and 616677f (Work screen) · 2026-12-11.
+  Before them, e93fc86 fixed a regression from step 3: Personal Pi re-asked a
+  refused questionnaire with no limit, and `test/scenarios/paseo-actions.test.ts`
+  still expected the old routing, so it ran out of memory. Now a questionnaire is
+  cancelled after five refused answers in a row, and the scenario follows the
+  new routing. The full `npm run precommit` passes.
   client screen and package wiring land together for the first usable version.
   To review it in smaller parts, land the server feed first (6a) and the
   screen second (6b).
@@ -593,6 +617,12 @@ through a panel target from another plugin.
   agent: an `agent_attention_required` event, pushed to a phone only when no
   client is active. So Work pushes a question only when the agent already
   had one waiting, and Paseo's own push covers the first.
+- **Work's client follows capabilities** (step 6 review): render reply,
+  dismiss, open and load-detail controls from `row.capabilities`, and wire
+  RPC `work.run`. Then a later socket source that declares `reply` and
+  `dismiss` gets inline controls with no client change. Today the client
+  reads only `answer` (`paseo-work/client/pane.tsx:173,264`,
+  `index.client.tsx:20-31`).
 - **Personal Pi removes:** its Attention screen, sidebar item, "Open
   Attention" command and composer pill, its `forms.watch` hold, `push.ts`,
   and the `attention.list` and `attention.watch` RPC.
@@ -740,6 +770,11 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   - clear `live` items even when Paseo disposes the plugin before the
     sessions close (`index.server.ts:53`);
   - let `boundedValue` skip one oversized item and keep the rest.
+- **Harden step 6's feed** (its review found these):
+  - page past the first 200 agents in `paseo-work/server/agents.ts:72,123`,
+    so a stopped agent's owed items show on a busy daemon;
+  - hide **Open in agent** when a row has no `workspaceId`
+    (`index.client.tsx:25-29`, `client/pane.tsx:273-276`).
 - **Delete from `paseo-pi/`:** `server/attention.ts`,
   `server/attention-files.ts` and its saved files, `shared/attention-rpc.ts`,
   the screen and store, and their tests. Moving the reading pane into the
