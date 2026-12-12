@@ -20,6 +20,11 @@ Nothing touches your own setup:
   `$TMPDIR/pi-paseo-harness`, or `--work <dir>` / `PI_PASEO_HARNESS`. `~/.paseo`,
   `~/.pi` and their sessions are never read. The daemon listens on loopback,
   port 38770 by default (`--port`), so it can run beside a Paseo on 6767.
+- The harness also runs from inside a Paseo agent: it strips the caller's
+  `PASEO_AGENT_ID`, `PASEO_AGENT_CWD` and `PASEO_WORKSPACE_ID` from the CLI
+  and daemon environment, since `paseo run` without `--workspace` would
+  otherwise default to the caller's workspace, which the harness daemon does
+  not know (`WORKSPACE_NOT_FOUND`).
 - The relay is off, and Paseo's other default providers (Claude, Codex,
   Copilot, OpenCode, Oh My Pi, Antigravity, Muse Code) are disabled, so the daemon never probes your
   own CLIs or accounts.
