@@ -9,8 +9,9 @@
  *
  * A questionnaire that closes another way (answered on the Attention screen, aborted, the
  * session ended) closes its dialog and tells the provider, which withdraws the request. An
- * answer pi-ask refuses (a question left blank) leaves the questionnaire open, and it is asked
- * again.
+ * answer pi-ask refuses (a question left blank), or one that is not a form answer at all,
+ * leaves the questionnaire open, and it is asked again; after `MAX_REFUSED_ANSWERS` such answers
+ * in a row it is cancelled instead, so a client that keeps sending bad answers cannot loop.
  */
 import { dispatchAction, type ActionBus } from "pi-surface/actions";
 import { isFormAnswer, isFormModel, type FormQuestionnaire } from "pi-surface/form";
@@ -22,6 +23,9 @@ import {
   questionnaireDialogTitle,
   type QuestionnaireRequest,
 } from "../shared/questionnaire.js";
+
+/** How many answers in a row one questionnaire may be refused before it is cancelled. */
+export const MAX_REFUSED_ANSWERS = 5;
 
 /** The part of Pi's `ExtensionUIContext` the asker uses. */
 export interface QuestionDialogs {
@@ -83,6 +87,8 @@ export function askQuestionnaires(input: {
   const warn = input.warn ?? (() => undefined);
   /** The questionnaires asked now: their dialog, and whether its answer is being run. */
   const asked = new Map<string, { controller: AbortController; answering: boolean }>();
+  /** Answers refused in a row, by questionnaire id. */
+  const refused = new Map<string, number>();
   let disposed = false;
   let queued = false;
 
@@ -134,9 +140,19 @@ export function askQuestionnaires(input: {
         }
         return settle(id, answer);
       })
-      .catch((error: unknown) => {
-        warn(`Personal Pi: the answer to "${id}" was not accepted: ${String(error)}`);
-      })
+      .then(
+        () => void refused.delete(id),
+        async (error: unknown) => {
+          warn(`Personal Pi: the answer to "${id}" was not accepted: ${String(error)}`);
+          const count = (refused.get(id) ?? 0) + 1;
+          refused.set(id, count);
+          if (count < MAX_REFUSED_ANSWERS || disposed) return;
+          // Too many bad answers: stop asking and decline the questionnaire for the model.
+          refused.delete(id);
+          warn(`Personal Pi: "${id}" was cancelled after ${count} answers that were not accepted.`);
+          await settle(id, null).catch(() => undefined);
+        },
+      )
       .finally(() => {
         if (asked.get(id) === entry) asked.delete(id);
         // Still open (pi-ask refused the answer): ask again.
@@ -151,6 +167,7 @@ export function askQuestionnaires(input: {
     for (const [id, entry] of [...asked]) {
       if (open.has(id) || entry.answering) continue;
       asked.delete(id);
+      refused.delete(id);
       entry.controller.abort();
       tellClosed(id);
     }

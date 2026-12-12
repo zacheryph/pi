@@ -3,7 +3,7 @@ import { viewRegistry } from "pi-surface/views";
 import { describe, expect, it, vi } from "vitest";
 
 import { readQuestionnaireClosed, readQuestionnaireDialog } from "../shared/questionnaire.js";
-import { askQuestionnaires, type QuestionDialogs } from "./questions.js";
+import { askQuestionnaires, MAX_REFUSED_ANSWERS, type QuestionDialogs } from "./questions.js";
 import { testBus } from "./test-utils/bus.js";
 
 /**
@@ -140,6 +140,26 @@ describe("askQuestionnaires", () => {
     await vi.waitFor(() => expect(opened).toHaveLength(2));
     expect(calls).toEqual([["ask.submit", { id: "call-1", ...partial }]]);
     expect(warnings).toEqual([expect.stringContaining("Answer every question.")]);
+  });
+
+  it("cancels the questionnaire after answers that are not form answers keep coming", async () => {
+    const warnings: string[] = [];
+    const { bus, calls } = session(["call-1"]);
+    const opened: string[] = [];
+    // A client that answers every dialog at once with text that is no form answer.
+    const ui: QuestionDialogs = {
+      input: async (title) => {
+        opened.push(title);
+        return "Log each retry";
+      },
+      notify: () => undefined,
+    };
+    askQuestionnaires({ bus, ui, warn: (message) => warnings.push(message) });
+    await vi.waitFor(() => expect(calls).toEqual([["ask.cancel", { id: "call-1" }]]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(opened).toHaveLength(MAX_REFUSED_ANSWERS);
+    expect(warnings).toHaveLength(MAX_REFUSED_ANSWERS + 1);
+    expect(warnings.at(-1)).toContain("cancelled");
   });
 
   it("closes the dialog and tells the provider when the questionnaire closes elsewhere", async () => {
