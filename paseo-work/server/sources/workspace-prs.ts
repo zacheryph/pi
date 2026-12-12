@@ -39,27 +39,35 @@ export function openPullRequest(workspace: WorkWorkspace): PullRequestFacts | nu
   return pr && isOpen(pr) ? pr : null;
 }
 
-/** The review requests of `agents` for the pull request at `url`. */
-function reviewsFor(agents: ReturnType<AgentFeed["agents"]>, url: string) {
-  const wanted = sameUrl(url);
-  const reviews: WorkPr["reviews"] = [];
+type Agents = ReturnType<AgentFeed["agents"]>;
+/** Every agent's review requests, by the normalised URL of the pull request they name. */
+export type ReviewIndex = Map<string, WorkPr["reviews"]>;
+
+/** Reads each agent's `pi.attention` once: build it once per update, not once per workspace. */
+export function reviewIndex(agents: Agents): ReviewIndex {
+  const index: ReviewIndex = new Map();
   for (const agent of agents.values())
-    for (const row of piRows(agent))
-      if (row.category === "review" && row.link && sameUrl(row.link.url) === wanted)
-        reviews.push({
-          key: row.key,
-          agentId: agent.id,
-          workspaceId: row.workspaceId,
-          title: row.title,
-          ...(row.deepLink ? { deepLink: row.deepLink } : {}),
-        });
-  return reviews;
+    for (const row of piRows(agent)) {
+      if (row.category !== "review" || !row.link) continue;
+      const url = sameUrl(row.link.url);
+      const reviews = index.get(url) ?? [];
+      reviews.push({
+        key: row.key,
+        agentId: agent.id,
+        workspaceId: row.workspaceId,
+        title: row.title,
+        ...(row.deepLink ? { deepLink: row.deepLink } : {}),
+      });
+      index.set(url, reviews);
+    }
+  return index;
 }
 
 /** One workspace's `pr` row; null when it has no open pull request. */
 export function prRow(
   workspace: WorkWorkspace,
-  agents: ReturnType<AgentFeed["agents"]>,
+  agents: Agents,
+  reviews: ReviewIndex = reviewIndex(agents),
 ): WorkRow | null {
   const pr = openPullRequest(workspace);
   const group = pr && prGroup(pr);
@@ -81,7 +89,7 @@ export function prRow(
     ...(pr.checksStatus ? { checksStatus: pr.checksStatus } : {}),
     ...(checks ? { checks } : {}),
     agentIds,
-    reviews: reviewsFor(agents, pr.url),
+    reviews: reviews.get(sameUrl(pr.url)) ?? [],
   };
   return {
     key: prKey(workspace.id),
@@ -102,11 +110,14 @@ export function prRow(
 }
 
 export function workspacePrSource(feed: AgentFeed, workspaces: WorkspaceFeed): AttentionSource {
-  const rows = (): WorkRow[] =>
-    [...workspaces.workspaces().values()].flatMap((workspace) => {
-      const row = prRow(workspace, feed.agents());
+  const rows = (): WorkRow[] => {
+    const agents = feed.agents();
+    const reviews = reviewIndex(agents);
+    return [...workspaces.workspaces().values()].flatMap((workspace) => {
+      const row = prRow(workspace, agents, reviews);
       return row ? [row] : [];
     });
+  };
   return {
     id: PR_SOURCE,
     capabilities: [],

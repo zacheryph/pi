@@ -105,7 +105,9 @@ function PrListRow(props: InboxRowProps) {
   const { look, row } = props;
   const { colors } = look;
   const pr = row.pr!;
-  const status = [checksText(pr), reviewText(pr)].filter(Boolean).join(" · ");
+  const status = [checksText(pr), reviewText(pr), pr.reviews.length ? "Review requested" : null]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <Pressable
       accessibilityRole="button"

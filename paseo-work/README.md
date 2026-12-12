@@ -9,8 +9,8 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
 
 ## At a glance
 
-- **Work** in the sidebar, with a count of everything listed. The count turns
-  red while an agent waits on you. Command Center's **Open Work** opens it too.
+- **Work** in the sidebar, with a count of what needs you (pull requests are
+  not counted). The count turns red while an agent waits on you. Command Center's **Open Work** opens it too.
 - The list sits beside a reading pane; on a phone, the pane replaces the list,
   with Back.
 - **Questions** from any provider's agent are answered inline: pick one option
@@ -63,20 +63,20 @@ workspace-list subscription its server holds while any client watches:
 | `pr`         | a workspace's `githubRuntime.pullRequest`, from one workspace-list subscription | open the PR, workspace or agent, in the client |
 
 A waiting permission request does not set `requiresAttention`, so questions
-come from `pendingPermissions` only.
-
-A pull request is in the first group that fits: failing (`checksStatus:
-"failure"`), changes requested, conflicting (`mergeable: "CONFLICTING"`), then
-ready (approved, checks not pending, not a draft), waiting on review, or draft.
-`shared/pull-requests.ts` holds the rule. Answers go back as Paseo's chat sends
+come from `pendingPermissions` only. Answers go back as Paseo's chat sends
 them, `updatedInput.answers` keyed by each question's `header` (a multi-select
 answer is the chosen labels and then your words, joined with `", "`), plus
 `notes` per header and one `note`, which Paseo passes to the provider
 untouched. Personal Pi turns them back into pi-ask's answers, notes included.
 
+A pull request is in the first group that fits: failing (`checksStatus:
+"failure"`), changes requested, conflicting (`mergeable: "CONFLICTING"`), then
+ready (approved, or no review required, with checks green or none, not a
+draft), waiting on review, or draft. `shared/pull-requests.ts` holds the rule.
+
 ```mermaid
 flowchart LR
-  paseo["Paseo daemon<br/>agent list"] -->|"pendingPermissions,<br/>requiresAttention, metadata"| feed["Work server<br/>one subscription"]
+  paseo["Paseo daemon<br/>agent and workspace lists"] -->|"pendingPermissions,<br/>requiresAttention, metadata"| feed["Work server<br/>one subscription per list"]
   paseo -->|"githubRuntime.pullRequest"| feed
   feed --> prs["workspacePrSource"]
   prs --> hub

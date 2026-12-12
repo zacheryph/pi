@@ -54,6 +54,14 @@ describe("a pull request's group", () => {
     ).toBe("draft");
     // Approved but still running checks is not ready yet.
     expect(prGroup(pr({ reviewDecision: "approved", checksStatus: "pending" }))).toBe("waiting");
+    // No review required (a null decision): green or no checks is ready; pending review is not.
+    expect(prGroup(pr({ reviewDecision: null, checksStatus: "success" }))).toBe("ready");
+    expect(prGroup(pr({ reviewDecision: null, checksStatus: "none" }))).toBe("ready");
+    expect(prGroup(pr({ reviewDecision: null, checksStatus: "pending" }))).toBe("waiting");
+    expect(prGroup(pr({ reviewDecision: "pending", checksStatus: "success" }))).toBe("waiting");
+    expect(prGroup(pr({ reviewDecision: null, checksStatus: "success", isDraft: true }))).toBe(
+      "draft",
+    );
   });
 
   it("gives a merged or closed pull request no group", () => {
@@ -63,7 +71,7 @@ describe("a pull request's group", () => {
     expect(isOpen(pr({ state: "OPEN" }))).toBe(true);
   });
 
-  it("counts the checks that ran, with cancelled as failed and skipped left out", () => {
+  it("counts the checks that ran, leaving out skipped and cancelled ones", () => {
     expect(checkCounts(pr())).toBeUndefined();
     expect(checkCounts(pr({ checks: [{ status: "skipped" }] }))).toBeUndefined();
     expect(
@@ -79,6 +87,6 @@ describe("a pull request's group", () => {
           ],
         }),
       ),
-    ).toEqual({ passed: 2, failed: 2, pending: 1 });
+    ).toEqual({ passed: 2, failed: 1, pending: 1 });
   });
 });

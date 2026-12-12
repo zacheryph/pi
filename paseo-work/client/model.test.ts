@@ -334,7 +334,10 @@ describe("pull request rows", () => {
     expect(workList(rows).rows.map((each) => each.key)).toEqual(["w/pr"]);
     expect(foldedInto(rows, review.key)).toBe("w/pr");
     expect(foldedInto(rows, "w/pr")).toBeNull();
-    expect(countText(workList(rows))).toBeNull();
+    // The review is still owed, so the sidebar counts it (not blocking), though its row is hidden.
+    expect(workList(rows).blocking).toBe(0);
+    expect(workList(rows).other).toBe(1);
+    expect(countText(workList(rows))).toBe("1");
   });
 
   it("says how a pull request reads", () => {

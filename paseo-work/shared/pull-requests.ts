@@ -8,7 +8,8 @@
  * 1. `failing`: its checks failed (`checksStatus: "failure"`);
  * 2. `changes`: a reviewer asked for changes (`reviewDecision: "changes_requested"`);
  * 3. `conflicting`: it cannot merge cleanly (`mergeable: "CONFLICTING"`);
- * 4. `ready`: approved, checks green (or none), not a draft;
+ * 4. `ready`: approved, or in a repository that requires no review (`reviewDecision: null`),
+ *    with checks green or none, not a draft;
  * 5. `waiting`: any other pull request that is not a draft (waiting on a review or on checks);
  * 6. `draft`: what is left, a draft.
  *
@@ -44,17 +45,19 @@ export function prGroup(pr: PullRequestFacts): PrGroup | null {
   if (pr.reviewDecision === "changes_requested") return "changes";
   if (pr.mergeable === "CONFLICTING") return "conflicting";
   if (pr.isDraft) return "draft";
-  if (pr.reviewDecision === "approved" && pr.checksStatus !== "pending") return "ready";
+  // GitHub's null decision means no review is required; `pending` means one is.
+  const reviewed = pr.reviewDecision === "approved" || pr.reviewDecision === null;
+  if (reviewed && (pr.checksStatus === "success" || pr.checksStatus === "none")) return "ready";
   return "waiting";
 }
 
-/** The checks that ran, by outcome: skipped ones are left out and a cancelled one counts as failed. */
+/** The checks that ran, by outcome: skipped and cancelled ones are left out, as Paseo's own status leaves them. */
 export function checkCounts(pr: PullRequestFacts): WorkPr["checks"] {
   if (!pr.checks?.length) return undefined;
   const counts = { passed: 0, failed: 0, pending: 0 };
   for (const { status } of pr.checks) {
     if (status === "success") counts.passed += 1;
-    else if (status === "failure" || status === "cancelled") counts.failed += 1;
+    else if (status === "failure") counts.failed += 1;
     else if (status === "pending") counts.pending += 1;
   }
   return counts.passed + counts.failed + counts.pending ? counts : undefined;

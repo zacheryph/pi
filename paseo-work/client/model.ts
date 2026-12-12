@@ -45,7 +45,10 @@ export interface WorkList {
   prs: readonly WorkRow[];
   /** Rows an agent waits on. */
   blocking: number;
-  /** Every other row that needs you: errors and what agents owe. Pull requests are not counted. */
+  /**
+   * Every other row that needs you: errors and what agents owe, including the review requests
+   * folded into a pull request's row. Pull requests themselves are not counted.
+   */
   other: number;
 }
 
@@ -66,12 +69,14 @@ export function workList(rows: Rows): WorkList {
   const sorted = sortRows([...rows.values()].filter((row) => !folded.has(row.key)));
   const needs = sorted.filter((row) => row.kind !== "pr");
   const blocking = needs.filter((row) => row.blocking).length;
+  // A folded review request is still owed: it counts, though its row is hidden.
+  const foldedOwed = [...rows.values()].filter((row) => folded.has(row.key)).length;
   return {
     rows: sorted,
     needs,
     prs: sorted.filter((row) => row.kind === "pr"),
     blocking,
-    other: needs.length - blocking,
+    other: needs.length - blocking + foldedOwed,
   };
 }
 

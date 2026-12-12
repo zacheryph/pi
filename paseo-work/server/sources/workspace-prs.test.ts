@@ -140,6 +140,31 @@ describe("the pull request source", () => {
     expect(paseo.calls.workspaceRelease).toBe(1);
   });
 
+  it("releases a subscription whose start finished after the feed was stopped", async () => {
+    let finish!: () => void;
+    const released: string[] = [];
+    const workspaces = createWorkspaceFeed();
+    const started = workspaces.start({
+      workspaces: {
+        async list() {
+          await new Promise<void>((resolve) => (finish = resolve));
+          return {
+            entries: [workspace("w1", pullRequest(1))],
+            subscription: {
+              subscribe: () => () => undefined,
+              release: async () => void released.push("released"),
+            },
+          };
+        },
+      },
+    });
+    await workspaces.stop();
+    finish();
+    await started;
+    expect(released).toEqual(["released"]);
+    expect(workspaces.workspaces().size).toBe(0);
+  });
+
   it("flows through the hub with the other rows, and a failing workspace list does not stop them", async () => {
     const paseo = fakePaseo(
       [agent("pi", { workspaceId: "w1", ...review("https://github.com/acme/repo/pull/1") })],

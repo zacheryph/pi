@@ -79,7 +79,7 @@ export const workPrSchema = z.object({
   conflicting: z.boolean(),
   review: z.enum(["approved", "changes_requested", "pending"]).optional(),
   checksStatus: z.enum(["success", "pending", "failure", "none"]).optional(),
-  /** Counts of the checks that ran (skipped ones left out); cancelled counts as failed. */
+  /** Counts of the checks that ran (skipped and cancelled ones left out). */
   checks: z.object({ passed: z.number(), failed: z.number(), pending: z.number() }).optional(),
   /** The agents in the workspace, each of which the pane can open. */
   agentIds: z.array(z.string()),
