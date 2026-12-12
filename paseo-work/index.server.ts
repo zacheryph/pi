@@ -2,12 +2,15 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 
 import { createAgentFeed } from "./server/agents.ts";
 import { createWorkHub } from "./server/hub.ts";
+import { createJiraService } from "./server/jira/service.ts";
+import { createTwgClient, createTwgRunner } from "./server/jira/twg.ts";
 import { createBlockingPush } from "./server/push.ts";
 import { serveWork } from "./server/serve.ts";
 import { paseoNativeSource } from "./server/sources/paseo-native.ts";
 import { piMetadataSource } from "./server/sources/pi-metadata.ts";
 import { workspacePrSource } from "./server/sources/workspace-prs.ts";
 import { createWorkspaceFeed } from "./server/workspaces.ts";
+import { jiraSettings } from "./shared/jira.ts";
 
 export default function contribute(server: PluginServerContext) {
   const onError = (error: unknown) => console.error("Work:", error);
@@ -19,13 +22,24 @@ export default function contribute(server: PluginServerContext) {
     sources: [paseoNativeSource(feed), piMetadataSource(feed), workspacePrSource(feed, workspaces)],
     onError,
   });
-  serveWork(server, hub);
+  // Jira through twg: read only while a client watches `work.tickets` or `keepOpen` holds it.
+  const settings = server.registerSettings(jiraSettings);
+  const jira = createJiraService({
+    client: createTwgClient({
+      run: createTwgRunner(),
+      config: () => jira.settings(),
+    }),
+    settings,
+    onError,
+  });
+  serveWork(server, hub, jira);
 
   // Pushes need the rows while no client is open (a phone is the point), and the server has no
   // `paseo` of its own. A hook hands over the same one on every call and it stays usable after
   // the hook returns, so the first hook that runs lends it: the hub holds its feed open from
   // then on. A hook never throws (that would fail the agent's creation) and returns nothing.
   let held: { release(): void } | null = null;
+  let heldJira: (() => void) | null = null;
   let closed = false;
   const keepOpen = async (
     _payload: unknown,
@@ -35,6 +49,7 @@ export default function contribute(server: PluginServerContext) {
       if (held || closed || !context?.paseo) return;
       const watch = hub.watch(context.paseo, () => undefined);
       held = watch;
+      heldJira ??= jira.hold();
       watch.ready.catch((error: unknown) => {
         onError(error);
         // The feed could not start: the next hook tries again.
@@ -63,6 +78,8 @@ export default function contribute(server: PluginServerContext) {
     push.stop();
     for (const off of offHooks) off();
     held?.release();
+    heldJira?.();
+    jira.close();
     await hub.close();
   };
 }

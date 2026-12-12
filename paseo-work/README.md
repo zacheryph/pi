@@ -91,11 +91,13 @@ flowchart LR
 
 ## Plugin RPC
 
-| Name          | Kind         | Does                                                                  |
-| ------------- | ------------ | --------------------------------------------------------------------- |
-| `work.watch`  | subscription | a `snapshot` of every row, then `changed` events (`upsert`, `remove`) |
-| `work.answer` | RPC          | `{ key, response }`: answers or a decision, sent to the row's source  |
-| `work.run`    | RPC          | `{ key, action, args }`: an action a source declares (none do yet)    |
+| Name                | Kind         | Does                                                                  |
+| ------------------- | ------------ | --------------------------------------------------------------------- |
+| `work.watch`        | subscription | a `snapshot` of every row, then `changed` events (`upsert`, `remove`) |
+| `work.answer`       | RPC          | `{ key, response }`: answers or a decision, sent to the row's source  |
+| `work.run`          | RPC          | `{ key, action, args }`: an action a source declares (none do yet)    |
+| `work.tickets`      | subscription | my Jira tickets and the Jira status, the whole state on each change   |
+| `work.jira.refresh` | RPC          | read the tickets now; answers with the state                          |
 
 Work's server holds the agent list open from the first agent hook it hears
 (`agent.create.after`, `agent.turn.before`, `agent.permission.before`), so pushes
@@ -110,3 +112,34 @@ over another transport can join without changing the screen.
 
 `shared/pi-attention-metadata.ts` is a byte-identical copy of Personal Pi's
 contract; a test fails when the two differ.
+
+## My Jira tickets
+
+The server reads the tickets assigned to you through `twg` (Atlassian's
+command line), so Work holds no API key: **install `twg` and sign in with
+`twg login`**. It is found on `PATH`, else in `~/.local/bin`. Nothing shows them
+yet; the Tickets section comes next.
+
+`work.tickets` sends the whole state (the tickets and a status) when a client
+subscribes and after each change. Each ticket has its key, summary, URL, status
+(and its category), priority, type, last update and sprint, and says which lists
+it is in: `current` (an open sprint), `next` (per board, the future sprint that
+starts first) and `any` (everything not done). The server reads only while a
+client watches `work.tickets` or the agent hooks hold the plugin open, every
+refresh interval and on `work.jira.refresh`.
+
+The status is one of `loading`, `ok`, `missing` (no `twg`), `signed-out` (run
+`twg login`), `error` (a timeout, output that is not JSON, a failure twg
+reported) or `disabled`, with a message. A failure keeps the last tickets and
+never loops: the next read waits the refresh interval, and repeated errors wait
+twice as long each time, up to eight intervals.
+
+Settings (Work, host scope, nothing secret): `enabled` (on), `site` (empty: twg's
+profile decides), `projectKeys` (empty: every project), `refreshMinutes` (5),
+`sprintField` (empty: found once by its shape, `customfield_10020` on most
+sites) and `promptTemplate` for starting agents from a ticket, with
+`{{key}}`, `{{summary}}`, `{{url}}`, `{{description}}` and `{{comments}}`.
+
+`server/jira/types.ts` is the `JiraClient` contract (`myTickets`, `ticket`);
+`twg.ts` implements it, and a direct-OAuth client could replace it without
+touching the service or the RPC.
