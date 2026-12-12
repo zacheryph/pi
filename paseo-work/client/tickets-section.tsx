@@ -2,8 +2,8 @@
  * The Tickets section of the Work screen: my Jira tickets under Current sprint, Next sprint and
  * All mine, each row showing its key, summary, status and priority and opening in Jira. The
  * logic is in `tickets-model.ts` (what to show) and `sign-in.ts` (the login); this draws it.
- * Step 11's **Start agent** and step 12's linked agents and pull requests go in `TicketRow`,
- * under its meta line.
+ * **Start agent** (the launch sheet, `start-sheet.tsx`) is in `TicketRow`, under its meta line;
+ * step 12's linked agents and pull requests go there too.
  */
 import { useSettings } from "@getpaseo/plugin/client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -13,6 +13,8 @@ import type { JiraState, JiraTicket, SprintScope } from "../shared/jira.ts";
 import { DEFAULT_FILTER, ticketView } from "../shared/ticket-view.ts";
 import { Button, Message, type Look } from "./pane.tsx";
 import type { SignIn } from "./sign-in.ts";
+import type { StartSheet } from "./start.ts";
+import { StartSheetModal } from "./start-sheet.tsx";
 import type { TicketSource } from "./tickets.ts";
 import {
   asFilter,
@@ -30,11 +32,17 @@ export interface TicketActions {
   /** `work.jira.refresh`: read Jira now. */
   refresh(): Promise<JiraState>;
   openUrl(url: string): void;
+  /** The launch sheet behind **Start agent**. */
+  start: StartSheet;
   /**
-   * What the screen can navigate with: it sets `openWorkspace` while it is open (a screen's
-   * navigation is its own prop, and a sign-in terminal is shown by opening its workspace).
+   * What the screen can navigate with: it sets these while it is open (a screen's navigation is
+   * its own prop). A sign-in terminal is shown by opening its workspace, and an agent started
+   * from a ticket is shown by opening it.
    */
-  navigation: { openWorkspace?: ((workspaceId: string) => void) | undefined };
+  navigation: {
+    openWorkspace?: ((workspaceId: string) => void) | undefined;
+    openAgent?: ((agentId: string) => void) | undefined;
+  };
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -174,8 +182,14 @@ export function TicketsSection(props: { look: Look; now: number; actions: Ticket
           ticket={ticket}
           filter={filter}
           onPress={() => actions.openUrl(ticket.url)}
+          onStart={() => actions.start.open(ticket)}
         />
       ))}
+      <StartSheetModal
+        look={look}
+        sheet={actions.start}
+        onStarted={({ agentId }) => actions.navigation.openAgent?.(agentId)}
+      />
     </View>
   );
 }
@@ -244,6 +258,7 @@ function TicketRow(props: {
   ticket: JiraTicket;
   filter: SprintScope;
   onPress: () => void;
+  onStart: () => void;
 }) {
   const { look, ticket } = props;
   const { colors } = look;
@@ -297,6 +312,14 @@ function TicketRow(props: {
           {detail}
         </Text>
       ) : null}
+      <View style={{ flexDirection: "row", paddingTop: 6 }}>
+        <Button
+          look={look}
+          label="Start agent"
+          testID={`work-ticket-start-${ticket.key}`}
+          onPress={props.onStart}
+        />
+      </View>
     </Pressable>
   );
 }

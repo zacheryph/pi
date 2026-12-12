@@ -21,10 +21,13 @@ import { WorkSettings } from "./client/settings.tsx";
 import { createWorkStore, type WorkStore } from "./client/store.ts";
 import { createSignIn } from "./client/sign-in.ts";
 import { createTerminalLauncher } from "./client/terminal.ts";
+import { createStartSheet, newIdempotencyKey } from "./client/start.ts";
+import { listProviderOptions, listWorkspaceOptions } from "./client/start-paseo.ts";
 import { createTicketSource } from "./client/tickets.ts";
 import type { TicketActions } from "./client/tickets-section.tsx";
 import { workTickets, workJiraRefresh } from "./shared/jira.ts";
 import { workAnswer, workRun, workWatch } from "./shared/rows.ts";
+import { workTicketStart } from "./shared/start.ts";
 
 /** The composer pill that says how much an agent needs you. */
 const NEEDS_PILL = "needs-you";
@@ -72,6 +75,12 @@ export default function contribute(client: PluginClientContext) {
       refresh: refreshTickets,
     }),
     navigation,
+    start: createStartSheet({
+      workspaces: () => listWorkspaceOptions(client.paseo),
+      providers: (directory) => listProviderOptions(client.paseo, directory),
+      start: (request) => client.rpc(workTicketStart, request),
+      newKey: newIdempotencyKey,
+    }),
     refresh: refreshTickets,
     openUrl: (url) => actions.openUrl(url),
   };
@@ -166,6 +175,7 @@ export default function contribute(client: PluginClientContext) {
     void removeScreen();
     store.stop();
     tickets.signIn.stop();
+    tickets.start.close();
     tickets.source.stop();
   };
 }

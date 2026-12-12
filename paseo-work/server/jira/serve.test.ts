@@ -5,7 +5,7 @@ import { createAgentFeed } from "../agents.ts";
 import { createWorkHub } from "../hub.ts";
 import { serveWork, type WorkRpcServer } from "../serve.ts";
 import { adfToText } from "./adf.ts";
-import { fakeTwg } from "./fake-twg.ts";
+import { fakeTwg, FIXTURES, ok } from "./fake-twg.ts";
 import { createJiraService } from "./service.ts";
 import { createTwgClient } from "./twg.ts";
 
@@ -37,6 +37,7 @@ describe("serving tickets", () => {
       "work.answer",
       "work.jira.refresh",
       "work.run",
+      "work.ticket.start",
       "work.tickets",
       "work.watch",
     ]);
@@ -65,6 +66,45 @@ describe("serving tickets", () => {
     const state = (await handlers.get("work.jira.refresh")!({}, {})) as JiraState;
     expect(jiraStateSchema.parse(state).status.state).toBe("ok");
     expect(state.tickets.length).toBeGreaterThan(0);
+  });
+});
+
+describe("work.ticket.start", () => {
+  it("reads WRK-3 through twg and creates the tagged agent, with the settings' template", async () => {
+    const { handlers, twg } = setup();
+    twg.override = ok(FIXTURES.getComments);
+    const created: Record<string, unknown>[] = [];
+    const paseo = {
+      workspaces: {
+        ref: (id: string) => ({
+          id,
+          refresh: async () => ({}),
+          agents: {
+            create: async (options: Record<string, unknown>) => {
+              created.push(options);
+              return { id: "agent-1" };
+            },
+          },
+        }),
+      },
+    };
+    const input = {
+      key: "WRK-3",
+      extra: "Mind the tests.",
+      placement: { kind: "current", workspaceId: "w1" },
+      provider: "pi",
+      model: "scripted",
+      idempotencyKey: "press-12345",
+    };
+    const result = await handlers.get("work.ticket.start")!(input, { paseo });
+    expect(result).toEqual({
+      ok: true,
+      agentId: "agent-1",
+      workspaceId: "w1",
+    });
+    expect(created[0]).toMatchObject({ metadata: { "work.ticket": "WRK-3" } });
+    expect(String(created[0]!.prompt)).toContain("WRK-3");
+    expect(String(created[0]!.prompt).endsWith("Mind the tests.")).toBe(true);
   });
 });
 

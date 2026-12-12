@@ -42,6 +42,18 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   last and suggests `twg upkeep enable` to keep the login fresh. When that
   terminal ends, Work reads Jira once and the tickets appear: no reload. The
   server reads Jira only while a Work screen is open.
+- **Start agent** on a ticket opens a launch sheet: your own text (added after
+  the default prompt), **Current workspace** or **New worktree**, a workspace
+  to take the project from (the most recently active is chosen), and provider
+  and model. The prompt comes from the Jira prompt in Settings > Plugins >
+  Work, filled in by the server from the ticket as it is now: key, summary,
+  link, description and latest comments. A new worktree branches off as
+  `<KEY>-<summary words>` (just the key with no summary). The agent is tagged
+  `work.ticket` with the key and opens when it is made. Start as many agents
+  as you like from one ticket; pressing twice quickly makes one. A failure
+  (signed out, no `twg`, workspace gone, worktree not made) is shown in the
+  sheet; if the worktree was made and the agent was not, it says so and
+  **Try again** reuses the worktree.
 - A Personal Pi review request for a pull request listed there is folded into
   its row (one row, not two) as **Review requested**, which opens Personal Pi's
   Attention panel on the item.

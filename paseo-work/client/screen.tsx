@@ -70,9 +70,13 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
     useEffect(() => {
       if (!navigation) return;
       const open = (workspaceId: string) => navigation.openWorkspace({ workspaceId });
+      const openAgentById = (agentId: string) => navigation.openAgent({ agentId });
       tickets.navigation.openWorkspace = open;
+      tickets.navigation.openAgent = openAgentById;
       return () => {
         if (tickets.navigation.openWorkspace === open) tickets.navigation.openWorkspace = undefined;
+        if (tickets.navigation.openAgent === openAgentById)
+          tickets.navigation.openAgent = undefined;
       };
     }, [navigation]);
 
