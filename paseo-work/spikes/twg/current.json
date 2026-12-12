@@ -1,0 +1,151 @@
+{
+  "apiVersion": "v2",
+  "command": "jira.workitem.query",
+  "request": {
+    "jql": "assignee = currentUser() AND sprint in openSprints() ORDER BY Rank",
+    "site": "example.atlassian.net",
+    "maxResults": 50,
+    "fields": [
+      "summary",
+      "status",
+      "priority",
+      "issuetype",
+      "assignee",
+      "customfield_10020",
+      "updated"
+    ]
+  },
+  "data": {
+    "issues": [
+      {
+        "id": "10020",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10020",
+        "key": "WRK-2",
+        "summary": "Show PR status on Work rows",
+        "issuetype": {
+          "name": "Task",
+          "id": "10010"
+        },
+        "customfield_10020": [
+          {
+            "id": 5,
+            "name": "WRK Sprint 1",
+            "state": "active",
+            "boardId": 4,
+            "startDate": "2026-12-07T09:00:00.000Z",
+            "endDate": "2026-12-20T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:21:16.575-0600",
+        "status": {
+          "name": "In Progress",
+          "id": "3",
+          "statusCategory": {
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-2"
+      },
+      {
+        "id": "10021",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10021",
+        "key": "WRK-3",
+        "summary": "Filter tickets by current sprint",
+        "issuetype": {
+          "name": "Task",
+          "id": "10010"
+        },
+        "customfield_10020": [
+          {
+            "id": 5,
+            "name": "WRK Sprint 1",
+            "state": "active",
+            "boardId": 4,
+            "startDate": "2026-12-07T09:00:00.000Z",
+            "endDate": "2026-12-20T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:20:58.262-0600",
+        "status": {
+          "name": "To Do",
+          "id": "10008",
+          "statusCategory": {
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-3"
+      },
+      {
+        "id": "10022",
+        "self": "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000/rest/api/3/issue/10022",
+        "key": "WRK-4",
+        "summary": "Start an agent from a ticket",
+        "issuetype": {
+          "name": "Task",
+          "id": "10010"
+        },
+        "customfield_10020": [
+          {
+            "id": 5,
+            "name": "WRK Sprint 1",
+            "state": "active",
+            "boardId": 4,
+            "startDate": "2026-12-07T09:00:00.000Z",
+            "endDate": "2026-12-20T17:00:00.000Z"
+          }
+        ],
+        "assignee": {
+          "accountId": "557058:test-account",
+          "displayName": "Test User",
+          "active": true
+        },
+        "priority": {
+          "name": "Medium",
+          "id": "3"
+        },
+        "updated": "2026-12-11T07:21:02.019-0600",
+        "status": {
+          "name": "To Do",
+          "id": "10008",
+          "statusCategory": {
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "url": "https://example.atlassian.net/browse/WRK-4"
+      }
+    ]
+  },
+  "meta": {
+    "resourceClass": "entity",
+    "sourceMode": "native",
+    "resourceType": "jira.workitem",
+    "backend": "agg",
+    "meta": {
+      "resourceClass": "entity",
+      "sourceMode": "rest",
+      "apiVersion": "rest-v3",
+      "resourceType": "jira.workitem"
+    }
+  }
+}

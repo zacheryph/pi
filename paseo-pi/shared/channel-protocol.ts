@@ -128,18 +128,6 @@ export interface FormAnswerMessage {
 }
 
 /**
- * Provider → extension: whether a Paseo client that answers forms is watching the session now
- * (`forms.watch`). Sent after the provider's `hello` and on every change. While `answer` is
- * true the extension advertises the session's form consumer `paseo`, so pi-ask hands its
- * questionnaires to Paseo; while false, or before the first one, it advertises nothing, and
- * pi-ask asks through Pi's dialogs, which Paseo shows as permission requests.
- */
-export interface FormsMessage {
-  type: "forms";
-  answer: boolean;
-}
-
-/**
  * How a subagent stands, from pi-subagent's records: queued or running, waiting on open work,
  * or idle after a run that ended this way.
  */
@@ -217,7 +205,7 @@ export type ExtensionMessage =
   | CloseMessage;
 
 /** What the provider sends. */
-export type ProviderMessage = ProviderHello | ActionMessage | FormAnswerMessage | FormsMessage;
+export type ProviderMessage = ProviderHello | ActionMessage | FormAnswerMessage;
 
 const START_REASONS: readonly string[] = ["startup", "reload", "new", "resume", "fork"];
 const END_REASONS: readonly string[] = ["quit", "reload", "new", "resume", "fork"];
@@ -319,8 +307,6 @@ export function parseProviderMessage(line: string): ProviderMessage | undefined 
       return isText(m.requestId) && isText(m.questionnaireId) && "answer" in m
         ? (m as unknown as FormAnswerMessage)
         : undefined;
-    case "forms":
-      return typeof m.answer === "boolean" ? (m as unknown as FormsMessage) : undefined;
     default:
       return undefined;
   }

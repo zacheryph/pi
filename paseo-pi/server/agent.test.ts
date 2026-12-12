@@ -24,6 +24,11 @@ import { FakePi } from "./test-utils/fake-pi.js";
 import type { PiModel, PiThinkingLevel } from "./rpc-types.js";
 import type { PiUsagePollScheduler } from "./usage-poller.js";
 import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
+import {
+  questionnaireClosedMessage,
+  questionnaireDialogTitle,
+  type QuestionnaireRequest,
+} from "../shared/questionnaire.js";
 import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
 
 isolatePaseoHome();
@@ -4347,4 +4352,175 @@ test("Pi image rendering preserves turn ownership across an interrupt and follow
   expect(imageEvent).toMatchObject({ turnId: first.turnId });
   native.finishTurn();
   await events.nextTurnCompletion();
+});
+
+describe("pi-ask questionnaires", () => {
+  /** A session whose Pi raised `questions` as one questionnaire, and the request Paseo got. */
+  async function raise(questions: QuestionnaireRequest["questions"], title?: string) {
+    const { pi, session, events } = await createSession();
+    onTestFinished(() => session.close());
+    const fake = pi.latestSession();
+    fake.emit({
+      type: "extension_ui_request",
+      id: "ask-1",
+      method: "input",
+      title: questionnaireDialogTitle({
+        questionnaireId: "call-1",
+        ...(title ? { title } : {}),
+        questions,
+      }),
+    });
+    const { request } = await events.nextPermissionRequest();
+    /** Answer it in Paseo and return the `FormAnswer` pi-ask was sent. */
+    const answer = async (updatedInput: Record<string, unknown>) => {
+      await session.respondToPermission("ask-1", { behavior: "allow", updatedInput });
+      const response = fake.extensionUiResponses.at(-1)?.response as { value?: string };
+      return JSON.parse(response.value ?? "null") as unknown;
+    };
+    return { session, fake, events, request, answer };
+  }
+
+  const scope = {
+    question: "Which scope?",
+    header: "Scope",
+    options: [{ label: "Server", description: "Only the provider" }, { label: "Client" }],
+  };
+
+  test("raises a single question as a question request and maps the chosen option", async () => {
+    const { request, answer, session } = await raise([scope]);
+    expect(request).toMatchObject({
+      id: "ask-1",
+      kind: "question",
+      title: "Which scope?",
+      input: {
+        questions: [
+          {
+            question: "Which scope?",
+            header: "Scope",
+            options: [{ label: "Server", description: "Only the provider" }, { label: "Client" }],
+            multiSelect: false,
+          },
+        ],
+      },
+      metadata: { extensionUiMethod: "questionnaire", questionnaireId: "call-1" },
+    });
+    expect(await answer({ ...request.input, answers: { Scope: "Client" } })).toEqual({
+      answers: [{ questionIndex: 0, optionIndexes: [1] }],
+    });
+    expect(session.getPendingPermissions()).toEqual([]);
+  });
+
+  test("raises several questions as one request, answered by header", async () => {
+    const { request, answer } = await raise(
+      [scope, { question: "Anything else?", header: "Notes", options: [] }],
+      "Before I start",
+    );
+    expect(request.title).toBe("Before I start");
+    expect((request.input?.questions as unknown[]).length).toBe(2);
+    expect(
+      await answer({ answers: { Scope: "Server", Notes: "Keep the old screen for now" } }),
+    ).toEqual({
+      answers: [
+        { questionIndex: 0, optionIndexes: [0] },
+        { questionIndex: 1, text: "Keep the old screen for now" },
+      ],
+    });
+  });
+
+  test("splits a multi-select answer by its labels, even one that holds a comma", async () => {
+    const { request, answer } = await raise([
+      {
+        question: "Which files?",
+        header: "Files",
+        multiSelect: true,
+        options: [{ label: "agent.ts, tests" }, { label: "README" }, { label: "agent.ts" }],
+      },
+    ]);
+    expect(request.input?.questions).toMatchObject([{ multiSelect: true }]);
+    expect(await answer({ answers: { Files: "agent.ts, tests, README" } })).toEqual({
+      answers: [{ questionIndex: 0, optionIndexes: [0, 1] }],
+    });
+  });
+
+  test("maps typed text: it replaces a single choice and follows multi-select choices", async () => {
+    const single = await raise([scope]);
+    expect(await single.answer({ answers: { Scope: "Both, please" } })).toEqual({
+      answers: [{ questionIndex: 0, text: "Both, please" }],
+    });
+    const multi = await raise([
+      {
+        question: "Which files?",
+        header: "Files",
+        multiSelect: true,
+        options: [{ label: "README" }, { label: "agent.ts" }],
+      },
+    ]);
+    expect(await multi.answer({ answers: { Files: "agent.ts, README, and the docs" } })).toEqual({
+      answers: [{ questionIndex: 0, optionIndexes: [0, 1], text: "and the docs" }],
+    });
+  });
+
+  test("makes duplicate and empty headers unique, and maps answers back by them", async () => {
+    const { request, answer } = await raise([
+      { question: "First?", header: "Pick", options: [{ label: "A" }] },
+      { question: "Second?", header: "Pick", options: [{ label: "B" }] },
+      { question: "Third?", options: [{ label: "C" }] },
+      { question: "Fourth?", header: "Q3", options: [{ label: "D" }] },
+    ]);
+    const headers = (request.input?.questions as Array<{ header: string }>).map(
+      (question) => question.header,
+    );
+    expect(headers).toEqual(["Pick", "Pick (2)", "Q3 (2)", "Q3"]);
+    expect(
+      await answer({ answers: { Pick: "A", "Pick (2)": "B", "Q3 (2)": "C", Q3: "D" } }),
+    ).toEqual({
+      answers: [
+        { questionIndex: 0, optionIndexes: [0] },
+        { questionIndex: 1, optionIndexes: [0] },
+        { questionIndex: 2, optionIndexes: [0] },
+        { questionIndex: 3, optionIndexes: [0] },
+      ],
+    });
+  });
+
+  test("keeps the notes a client sends beside the answers", async () => {
+    const { answer } = await raise([scope]);
+    expect(
+      await answer({
+        answers: { Scope: "Server" },
+        notes: { Scope: "the client can wait" },
+        note: "Thanks",
+      }),
+    ).toEqual({
+      answers: [{ questionIndex: 0, optionIndexes: [0], notes: "the client can wait" }],
+      globalNote: "Thanks",
+    });
+  });
+
+  test("cancels the questionnaire when the request is denied", async () => {
+    const { session, fake, events } = await raise([scope]);
+    await session.respondToPermission("ask-1", { behavior: "deny", message: "Dismissed" });
+    expect(fake.extensionUiResponses).toEqual([{ id: "ask-1", response: { cancelled: true } }]);
+    await expect(events.nextPermissionResolution()).resolves.toMatchObject({
+      requestId: "ask-1",
+      resolution: { behavior: "deny" },
+    });
+  });
+
+  test("withdraws the request when the questionnaire closes in Pi", async () => {
+    const { session, fake, events } = await raise([scope]);
+    fake.emit({
+      type: "extension_ui_request",
+      id: "notify-1",
+      method: "notify",
+      message: questionnaireClosedMessage("call-1"),
+    });
+    await expect(events.nextPermissionResolution()).resolves.toMatchObject({
+      requestId: "ask-1",
+      resolution: { behavior: "deny" },
+    });
+    expect(session.getPendingPermissions()).toEqual([]);
+    expect(fake.extensionUiResponses).toEqual([]);
+    expect(events.timelineItems()).toEqual([]);
+  });
 });

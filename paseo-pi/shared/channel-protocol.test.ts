@@ -100,13 +100,10 @@ describe("parsing", () => {
       { type: "action", requestId: "r", action: "todo.unblock", args: { id: "a" } },
       { type: "form.answer", requestId: "r", questionnaireId: "q", answer: { answers: [] } },
       { type: "form.answer", requestId: "r", questionnaireId: "q", answer: null },
-      { type: "forms", answer: true },
-      { type: "forms", answer: false },
     ]) {
       expect(parseProviderMessage(line(message))).toEqual(message);
     }
-    expect(parseProviderMessage(line({ type: "forms" }))).toBeUndefined();
-    expect(parseProviderMessage(line({ type: "forms", answer: "yes" }))).toBeUndefined();
+    expect(parseProviderMessage(line({ type: "forms", answer: true }))).toBeUndefined();
     expect(parseProviderMessage(line(hello))).toBeUndefined();
     expect(parseProviderMessage(line({ type: "close", reason: "quit" }))).toBeUndefined();
   });

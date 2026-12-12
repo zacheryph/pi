@@ -3,10 +3,10 @@
  * and the internal extension (`paseo-pi/server/actions.ts`, `paseo-pi/pi/actions.ts`), and
  * changes the session's state as pi-bb's actions do for bb: dismissing a review request
  * (pi-git's `git.attention`) removes the item, replying to a task waiting on the user
- * (pi-todo's `todo.attention`) wakes the agent with the reply, and a pi-ask questionnaire goes
- * to Paseo, as the form consumer `paseo`, and is answered from there, but only while a client
- * that answers forms watches the session (`forms.watch`): otherwise, and once that client
- * leaves, pi-ask asks through Pi's dialogs, which Paseo shows as permission requests.
+ * (pi-todo's `todo.attention`) wakes the agent with the reply, and every pi-ask questionnaire
+ * is raised as one Paseo `question` permission request and answered through the permission
+ * path. Only once the provider's channel
+ * is down does pi-ask ask through Pi's own dialogs.
  */
 import { resolve } from "node:path";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
@@ -14,9 +14,18 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createActionRouter } from "../../paseo-pi/server/actions.ts";
 import { PiChannel } from "../../paseo-pi/server/channel.ts";
 import { silentLogger } from "../../paseo-pi/server/logger.ts";
+import {
+  questionnaireAnswer,
+  questionnairePermission,
+} from "../../paseo-pi/server/questionnaire.ts";
 import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
 import type { JsonValue } from "../../paseo-pi/shared/channel-protocol.ts";
-import { listFormConsumers, type AttentionModel, type FormModel } from "#surface";
+import {
+  readQuestionnaireClosed,
+  readQuestionnaireDialog,
+  type QuestionnaireRequest,
+} from "../../paseo-pi/shared/questionnaire.ts";
+import { listFormConsumers, type AttentionModel } from "#surface";
 import {
   customMessages,
   defineScenario,
@@ -74,20 +83,46 @@ function withChannel(channel: PiChannel, scenario: ReturnType<typeof defineScena
 }
 
 /**
- * An RPC host's dialogs, as Paseo shows them (permission requests): a choice picks "8", a
- * text box gets "Log each retry". `dialog` records every one shown.
+ * An RPC host's dialogs, as Paseo shows them. A questionnaire (the marked `input` dialog) is a
+ * question request: `requests` records each, and `answerWith` picks what the user answers, as
+ * `updatedInput` of the permission response, or "hold" to leave it open until it is withdrawn.
+ * Any other dialog is a plain permission request: a choice picks "8", a text box gets "Log each
+ * retry", and `dialog` records its title.
  */
 function rpcUi() {
   const dialog = vi.fn((_title: string, _options?: unknown) => undefined);
+  const requests: QuestionnaireRequest[] = [];
+  const closed: string[] = [];
+  const answerWith: {
+    next: (request: QuestionnaireRequest) => Record<string, unknown> | "hold" | undefined;
+  } = { next: () => undefined };
   const ui = {
-    notify: vi.fn(),
+    notify: vi.fn((message: string) => {
+      const id = readQuestionnaireClosed(message);
+      if (id) closed.push(id);
+    }),
     select: vi.fn(async (title: string, options: string[]) => {
       dialog(title, options);
       return "8";
     }),
-    input: vi.fn(async (title: string) => {
-      dialog(title);
-      return "Log each retry";
+    input: vi.fn(async (title: string, _placeholder?: string, opts?: { signal?: AbortSignal }) => {
+      const request = readQuestionnaireDialog(title);
+      if (!request) {
+        dialog(title);
+        return "Log each retry";
+      }
+      requests.push(request);
+      const updatedInput = answerWith.next(request);
+      if (updatedInput === undefined) return undefined; // dismissed
+      if (updatedInput === "hold")
+        return new Promise<undefined>((done) =>
+          opts?.signal?.addEventListener("abort", () => done(undefined)),
+        );
+      const permission = questionnairePermission("request-1", request, {
+        provider: "pi",
+        label: "Pi",
+      });
+      return JSON.stringify(questionnaireAnswer(permission, updatedInput));
     }),
     confirm: vi.fn(async () => true),
     custom: vi.fn(async () => undefined),
@@ -99,7 +134,7 @@ function rpcUi() {
     setHeader: vi.fn(),
     onTerminalInput: vi.fn(() => () => {}),
   };
-  return { ui: ui as unknown as ExtensionUIContext, dialog };
+  return { ui: ui as unknown as ExtensionUIContext, dialog, requests, closed, answerWith };
 }
 
 const PR = "https://github.com/acme/api/pull/12";
@@ -220,31 +255,28 @@ const ASK = tool("ask", {
     { question: "Anything else?" },
   ],
 });
+const ASK_ONE = tool("ask", {
+  questions: [{ question: "Which attempt limit?", options: [{ label: "5" }, { label: "8" }] }],
+});
 const ANSWERED =
   'The user answered:\n- Which attempt limit? → "8"\n- Anything else? → "Log each retry" (own words)';
+/** What Paseo sends back for the questionnaire: answers by header (`Q<n>`: no question has one). */
+const PICKED = { answers: { Q1: "8", Q2: "Log each retry" } };
 
-it("asks pi-ask's questions in Paseo only while a client that answers them watches", async () => {
-  const { channel, router, model, store } = provider();
-  const { ui, dialog } = rpcUi();
+it("raises every pi-ask questionnaire as one Paseo question request", async () => {
+  const { channel, model } = provider();
+  const { ui, dialog, requests, closed, answerWith } = rpcUi();
   let bus: Parameters<typeof listFormConsumers>[0] | undefined;
   const script = withChannel(
     channel,
     defineScenario({
       replies: [],
       prompts: {
-        "Ask in Pi": [[ASK], "Using what you picked."],
-        "Ask in Paseo": [[ASK], "Using what you picked."],
-        "Ask one in Paseo": [
-          [
-            tool("ask", {
-              questions: [
-                { question: "Which attempt limit?", options: [{ label: "5" }, { label: "8" }] },
-              ],
-            }),
-          ],
-          "Using what you picked.",
-        ],
-        "Ask, then leave": [[ASK], "Using what you picked."],
+        Ask: [[ASK], "Using what you picked."],
+        "Ask one": [[ASK_ONE], "Using what you picked."],
+        "Ask incomplete": [[ASK], "Using what you picked."],
+        "Ask, then lose the channel": [[ASK], "Using what you picked."],
+        "Ask without the channel": [[ASK], "Using what you picked."],
       },
     }),
   );
@@ -257,86 +289,56 @@ it("asks pi-ask's questions in Paseo only while a client that answers them watch
       return script(api);
     },
   });
-  /** Every questionnaire id the provider's form view has held. */
-  const published = new Set<string>();
-  const off = store.watch({}, (event) => {
-    const views = event.type === "views" ? event.views : event.type === "view" ? [event.view] : [];
-    for (const view of views)
-      if (view?.id === "ask.questions")
-        for (const q of (view.model as FormModel | null)?.questionnaires ?? []) published.add(q.id);
-  });
-  cleanups.push(off);
+  const questions = (request: QuestionnaireRequest) => request.questions.map((q) => q.question);
 
-  // Nobody in Paseo answers forms: the questions go to Pi's dialogs, which Paseo shows as
-  // permission requests, and nothing reaches the form view.
-  await pi.prompt("Ask in Pi");
+  // The questionnaire is one question request, not two dialogs.
+  answerWith.next = () => PICKED;
+  await pi.prompt("Ask");
+  expect(listFormConsumers(bus!)).toEqual([{ name: "paseo" }]);
+  expect(requests).toHaveLength(1);
+  expect(questions(requests[0]!)).toEqual(["Which attempt limit?", "Anything else?"]);
+  expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
+  expect(dialog).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(model("ask.questions")).toBeNull());
+
+  // One single-select question is a question request as well, not a native choice dialog.
+  answerWith.next = () => ({ answers: { Q1: "8" } });
+  await pi.prompt("Ask one");
+  expect(requests).toHaveLength(2);
+  expect(questions(requests[1]!)).toEqual(["Which attempt limit?"]);
+  expect(runsOf(pi, "ask").at(-1)!.text).toContain('Which attempt limit? → "8"');
+  expect(dialog).not.toHaveBeenCalled();
+
+  // An answer leaving a question blank is refused by pi-ask; the same questionnaire is raised
+  // again and the second answer completes it.
+  const replies = [{ answers: { Q1: "8" } }, PICKED];
+  answerWith.next = () => replies.shift();
+  await pi.prompt("Ask incomplete");
+  expect(requests).toHaveLength(4);
+  expect(requests[3]!.questionnaireId).toBe(requests[2]!.questionnaireId);
+  expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
+  expect(dialog).not.toHaveBeenCalled();
+
+  // The channel goes down while a request is open: it is withdrawn, and pi-ask asks through
+  // Pi's own dialogs.
+  answerWith.next = () => "hold";
+  const left = pi.prompt("Ask, then lose the channel");
+  await vi.waitFor(() => expect(requests).toHaveLength(5));
+  channel.close();
+  await left;
+  expect(closed).toEqual([requests[4]!.questionnaireId]);
   expect(listFormConsumers(bus!)).toEqual([]);
   expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
   expect(dialog.mock.calls.map(([title]) => title)).toEqual([
     "(1/2) Which attempt limit?",
     "(2/2) Anything else?",
   ]);
-  expect(published).toEqual(new Set());
 
-  // A client that answers forms watches the agent: the questionnaire comes to Paseo instead.
-  const stop = router.answerForms(AGENT);
-  await vi.waitFor(() =>
-    expect(listFormConsumers(bus!)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
-  );
-  const turn = pi.prompt("Ask in Paseo");
-  await vi.waitFor(() => expect(model<FormModel>("ask.questions")?.questionnaires).toHaveLength(1));
-  const questionnaire = model<FormModel>("ask.questions")!.questionnaires[0]!;
-  expect(questionnaire.questions.map((question) => question.question)).toEqual([
-    "Which attempt limit?",
-    "Anything else?",
-  ]);
-  // An answer that does not fit the questionnaire is refused by pi-ask; it stays open.
-  expect(
-    await router.answer(AGENT, questionnaire.id, {
-      answers: [{ questionIndex: 0, optionIndexes: [7] }],
-    }),
-  ).toMatchObject({ ok: false, code: "failed", error: expect.stringMatching(/^Not accepted/) });
-  const answer: JsonValue = {
-    answers: [
-      { questionIndex: 0, optionIndexes: [1] },
-      { questionIndex: 1, text: "Log each retry" },
-    ],
-  };
-  expect(await router.answer(AGENT, questionnaire.id, answer)).toEqual({
-    ok: true,
-    result: { id: questionnaire.id, status: "answered" },
-  });
-  await turn;
+  // With the channel still down, the next questionnaire is asked the same way.
+  await pi.prompt("Ask without the channel");
+  expect(requests).toHaveLength(5);
+  expect(dialog).toHaveBeenCalledTimes(4);
   expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
-  await vi.waitFor(() => expect(model("ask.questions")).toBeNull());
-  // Answered from Paseo: no dialog was shown this time.
-  expect(dialog).toHaveBeenCalledTimes(2);
-  // Answered once: a second answer finds the questionnaire gone.
-  expect(await router.answer(AGENT, questionnaire.id, null)).toEqual({
-    ok: false,
-    code: "failed",
-    error: `Questionnaire "${questionnaire.id}" is no longer open.`,
-  });
-
-  // Even with a form consumer, one single-select question uses the native RPC dialog.
-  await pi.prompt("Ask one in Paseo");
-  expect(dialog).toHaveBeenCalledTimes(3);
-  expect(dialog.mock.calls.at(-1)?.[0]).toBe("Which attempt limit?");
-  expect(runsOf(pi, "ask").at(-1)!.text).toContain('Which attempt limit? → "8"');
-  expect(published.size).toBe(1);
-
-  // The client leaves while a questionnaire is open: pi-ask takes it off the form and asks
-  // through Pi's dialogs, as it does when bb's consumer goes (pi-bb withdraws it the same way).
-  const left = pi.prompt("Ask, then leave");
-  await vi.waitFor(() => expect(model<FormModel>("ask.questions")?.questionnaires).toHaveLength(1));
-  const open = model<FormModel>("ask.questions")!.questionnaires[0]!;
-  stop();
-  await left;
-  expect(listFormConsumers(bus!)).toEqual([]);
-  expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
-  expect(dialog).toHaveBeenCalledTimes(5);
-  await vi.waitFor(() => expect(model("ask.questions")).toBeNull());
-  expect(await router.answer(AGENT, open.id, answer)).toMatchObject({ ok: false, code: "failed" });
 
   await pi.dispose();
   expect(pi.extensionErrors).toEqual([]);

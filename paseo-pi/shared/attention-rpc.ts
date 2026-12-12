@@ -1,14 +1,16 @@
 /**
- * Personal Pi's plugin RPC for what every agent owes the user, live or saved, shared by the
- * server, which serves it (`server/attention.ts`), and any client surface that reads it, such as
- * an Attention screen:
+ * Personal Pi's plugin subscription for what one agent owes the user, live or saved, shared by
+ * the server, which serves it (`server/attention.ts`), and the Attention panel that reads it:
  *
- * - `attention.list`: every Personal Pi agent that runs or owes something, or one agent.
- * - `attention.watch`: the same, live. A subscriber first hears an `agent` event for each agent
- *   the filter selects, then another each time what one shows changes, and `removed` when an
- *   agent neither runs nor owes anything any more.
+ * - `attention.agent`: one agent's entry. A subscriber first hears an `agent` event if the
+ *   agent runs or owes something, then another each time what it shows changes, and `removed`
+ *   when it neither runs nor owes anything any more.
  *
- * Each agent comes with the views that say what it owes: its `attention` views, and while it
+ * Work (the `work` plugin) lists what every agent owes from the `pi.attention` agent metadata
+ * (`shared/pi-attention-metadata.ts`); this is how the panel, which can reply and dismiss, reads
+ * the same items in full.
+ *
+ * The agent comes with the views that say what it owes: its `attention` views, and while it
  * runs, its `form` (open questionnaires) and `session` (a dialog waiting) views too. They are
  * the extension's `ChannelView`s, so pi-surface's `attentionRows({ views })` turns them into rows,
  * and `shared/attention.ts`'s `owedIn` counts them.
@@ -20,7 +22,7 @@
  *   with the process. An item's actions (`reply`, `dismiss`, …) still work through `actions.run`
  *   with the agent's id: Personal Pi reopens a stopped agent first, then runs them.
  */
-import { defineRpc, defineSubscription } from "@getpaseo/plugin";
+import { defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
 import { viewSchema } from "./views-rpc.js";
@@ -38,22 +40,14 @@ export const agentAttentionSchema = z.object({
 });
 export type AgentAttention = z.infer<typeof agentAttentionSchema>;
 
-export const attentionFilterSchema = z.object({ agentId: z.string().min(1).optional() });
-
 export const attentionEventSchema = z.discriminatedUnion("type", [
   agentAttentionSchema.extend({ type: z.literal("agent") }),
   z.object({ type: z.literal("removed"), agentId: z.string() }),
 ]);
 export type AttentionEvent = z.infer<typeof attentionEventSchema>;
 
-export const attentionList = defineRpc({
-  name: "attention.list",
-  input: attentionFilterSchema,
-  output: z.object({ agents: z.array(agentAttentionSchema) }),
-});
-
-export const attentionWatch = defineSubscription({
-  name: "attention.watch",
-  input: attentionFilterSchema,
+export const attentionAgent = defineSubscription({
+  name: "attention.agent",
+  input: z.object({ agentId: z.string().min(1) }),
   event: attentionEventSchema,
 });

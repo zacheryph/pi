@@ -1,0 +1,12 @@
+{
+  "ok": false,
+  "error": {
+    "code": "AUTH_PROFILE_MISSING",
+    "kind": "auth_profile_missing",
+    "message": "No profile named nobody; create it with twg login --new-profile nobody",
+    "retry": {
+      "recommended": false,
+      "guidance": "do_not_retry_unchanged"
+    }
+  }
+}

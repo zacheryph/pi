@@ -3,11 +3,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { attentionEventSchema, attentionList } from "../shared/attention-rpc.js";
+import { attentionEventSchema } from "../shared/attention-rpc.js";
 import type { ChannelView } from "../shared/channel-protocol.js";
 import {
   createAttentionPruner,
-  listAttention,
   lookupAgents,
   serveAttention,
   type AgentPresence,
@@ -66,17 +65,19 @@ function served(
     options,
   );
   return {
-    list: (input: unknown) => handlers.get("attention.list")!(input, context),
-    watch(input: unknown) {
+    watch(agentId: string) {
       const events: unknown[] = [];
       const abort = new AbortController();
-      handlers.get("attention.watch")!(input, {
-        push: async (event: unknown) => {
-          if (!abort.signal.aborted) events.push(attentionEventSchema.parse(event));
+      handlers.get("attention.agent")!(
+        { agentId },
+        {
+          push: async (event: unknown) => {
+            if (!abort.signal.aborted) events.push(attentionEventSchema.parse(event));
+          },
+          signal: abort.signal,
+          ...context,
         },
-        signal: abort.signal,
-        ...context,
-      });
+      );
       return { events, release: () => abort.abort() };
     },
   };
@@ -84,12 +85,12 @@ function served(
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-describe("every agent's attention", () => {
+describe("one agent's attention", () => {
   it("is live from a connected session, saved before it connects and once it stopped", async () => {
     const store = createViewStore();
     const saved = await files();
     const rpc = served(store, saved);
-    const watch = rpc.watch({});
+    const watch = rpc.watch("agent-1");
 
     // A session opens: running, nothing saved yet.
     store.open("s1", "agent-1");
@@ -112,20 +113,8 @@ describe("every agent's attention", () => {
       { ...base, state: "live", running: true, sessionId: "s1", views: [task] },
       { ...base, state: "saved", running: false, sessionId: null, savedAt: 7, views: [task] },
     ]);
-    expect(attentionList.output.parse(rpc.list({}))).toEqual({
-      agents: [
-        {
-          agentId: "agent-1",
-          state: "saved",
-          running: false,
-          sessionId: null,
-          savedAt: 7,
-          views: [task],
-        },
-      ],
-    });
 
-    // Reopened and answered: the agent owes nothing and goes from the list once it stops.
+    // Reopened and answered: the agent owes nothing and is forgotten once it stops.
     store.open("s2", "agent-1");
     store.replace("s2", []);
     saved.save("agent-1", "s2", []);
@@ -139,23 +128,41 @@ describe("every agent's attention", () => {
     watch.release();
   });
 
-  it("lists agents saved by an earlier plugin process, by agent, and filters by agent", async () => {
+  it("hears an agent saved by an earlier plugin process, and only that agent", async () => {
     const saved = await files();
     saved.save("agent-2", "old", [task]);
     saved.save("agent-1", "old", [task]);
     const store = createViewStore();
     store.open("s3", "agent-3");
     store.open("s4", null);
-    expect(listAttention(store, saved).map(({ agentId, state }) => [agentId, state])).toEqual([
-      ["agent-1", "saved"],
-      ["agent-2", "saved"],
-      ["agent-3", "saved"],
-    ]);
-    expect(listAttention(store, saved, { agentId: "agent-2" })).toHaveLength(1);
-    const watch = served(store, saved).watch({ agentId: "agent-1" });
+    const rpc = served(store, saved);
+    const one = rpc.watch("agent-1");
+    const three = rpc.watch("agent-3");
+    const none = rpc.watch("agent-9");
     saved.save("agent-2", "old", []);
     await flush();
-    expect(watch.events).toHaveLength(1);
+    expect(one.events).toEqual([
+      {
+        type: "agent",
+        agentId: "agent-1",
+        state: "saved",
+        running: false,
+        sessionId: null,
+        savedAt: 7,
+        views: [task],
+      },
+    ]);
+    expect(three.events).toEqual([
+      {
+        type: "agent",
+        agentId: "agent-3",
+        state: "saved",
+        running: true,
+        sessionId: "s3",
+        views: [],
+      },
+    ]);
+    expect(none.events).toEqual([]);
   });
 
   it("knows when an agent's Pi has connected", async () => {
@@ -189,30 +196,34 @@ describe("every agent's attention", () => {
     let now = 0;
     const prune = createAttentionPruner(store, saved, { now: () => now, recheckMs: 1_000 });
     const rpc = served(store, saved, { prune, lookup: () => lookup }, { paseo: {} });
-    const watch = rpc.watch({});
+    const watches = Object.fromEntries(
+      ["deleted", "archived", "kept", "unsure", "running"].map((id) => [id, rpc.watch(id)]),
+    );
+    const heardBy = (id: string) => watches[id]!.events;
     // The first events wait for pruning: the gone agents are never heard of.
     await flush();
     await flush();
-    expect(watch.events.map((event) => (event as { agentId: string }).agentId)).toEqual([
-      "kept",
-      "running",
-      "unsure",
-    ]);
+    expect(
+      ["deleted", "archived", "kept", "unsure", "running"].map((id) => heardBy(id).length),
+    ).toEqual([0, 0, 1, 1, 1]);
     // An agent with a session is never asked about.
     expect(asked.sort()).toEqual(["archived", "deleted", "kept", "unsure"]);
     expect(saved.list().map(({ agentId }) => agentId)).toEqual(["kept", "running", "unsure"]);
 
-    // A list prunes too; one found present is not asked about again for a while.
+    // A later subscription prunes too; one found present is not asked about again for a while.
     presence = { kept: "gone", unsure: "gone" };
     asked.length = 0;
-    const listed = (await rpc.list({})) as { agents: { agentId: string }[] };
+    const later = rpc.watch("running");
+    await flush();
+    await flush();
     expect(asked).toEqual(["unsure"]);
-    expect(listed.agents.map(({ agentId }) => agentId)).toEqual(["kept", "running"]);
-    expect(watch.events.at(-1)).toEqual({ type: "removed", agentId: "unsure" });
+    expect(heardBy("unsure").at(-1)).toEqual({ type: "removed", agentId: "unsure" });
     now = 1_000;
-    await rpc.list({});
+    const last = rpc.watch("running");
+    await flush();
+    await flush();
     expect(saved.list().map(({ agentId }) => agentId)).toEqual(["running"]);
-    watch.release();
+    for (const each of [...Object.values(watches), later, last]) each.release();
   });
 
   it("asks the daemon whether an agent is deleted or archived", async () => {

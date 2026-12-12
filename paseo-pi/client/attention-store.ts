@@ -1,22 +1,18 @@
 /**
- * Every agent's attention, held for as long as the plugin runs in this client: one
- * `attention.watch` subscription (every agent), kept open by `keepWatching`, which the sidebar's
- * count, the Attention screen and each agent's composer pill all read. Plain code with no React;
- * components read it through `useSyncExternalStore`.
+ * One agent's attention, held while its Attention panel is open: one `attention.agent`
+ * subscription, kept open by `keepWatching`. Plain code with no React; the panel reads it
+ * through `useSyncExternalStore`.
  */
 import {
   applyAttentionEvent,
-  attentionList,
   NO_ENTRIES,
   type AttentionEvent,
-  type AttentionList,
   type Entries,
 } from "./attention-model.js";
 import { keepWatching, type LiveStatus, type LiveTimers, type Subscribe } from "./live.js";
 
 export interface AttentionSnapshot {
   entries: Entries;
-  list: AttentionList;
   status: LiveStatus;
   error: Error | undefined;
 }
@@ -37,13 +33,11 @@ export function createAttentionStore(
   const listeners = new Set<() => void>();
   let snapshot: AttentionSnapshot = {
     entries: NO_ENTRIES,
-    list: attentionList(NO_ENTRIES),
     status: "connecting",
     error: undefined,
   };
   const set = (next: Partial<AttentionSnapshot>) => {
     snapshot = { ...snapshot, ...next };
-    if (next.entries) snapshot.list = attentionList(next.entries);
     for (const listener of [...listeners]) {
       try {
         listener();

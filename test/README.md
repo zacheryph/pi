@@ -20,7 +20,7 @@ extensions and real subagents, no API key or network.
 | `scenarios/paseo-profile-handoff.test.ts` | paseo-pi's startup agent model hands off at final idle without resetting pi-subagent's applied profile. |
 | `scenarios/paseo-channel.test.ts`         | paseo-pi's internal extension across pi-subagent: the root session connects once, no child.             |
 | `scenarios/paseo-views.test.ts`           | paseo-pi's views across pi-todo and pi-stash: one message per changed view, none unchanged.             |
-| `scenarios/paseo-actions.test.ts`         | paseo-pi's actions and forms: a dismissal, a reply, pi-ask in Paseo only while answered.                |
+| `scenarios/paseo-actions.test.ts`         | paseo-pi's actions and forms: a dismissal, a reply, pi-ask as Paseo question requests.                  |
 | `scenarios/paseo-attention.test.ts`       | paseo-pi's owed count and saved attention across pi-todo: a waiting task, kept, answered.               |
 
 Assert on what the model was sent (`requests()`) and on tool runs

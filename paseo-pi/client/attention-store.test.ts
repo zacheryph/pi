@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AttentionEvent } from "./attention-model.js";
+import { agentList, type AttentionEvent } from "./attention-model.js";
 import { createAttentionStore } from "./attention-store.js";
 import type { LiveSubscription } from "./live.js";
 
@@ -24,7 +24,7 @@ const task = (agentId: string): AttentionEvent => ({
 });
 
 describe("the attention store", () => {
-  it("keeps every agent's rows from attention.watch, and starts over after a close", async () => {
+  it("keeps the agent's entry from attention.agent, and starts over after a close", async () => {
     const subscriptions: Array<{ emit(event: AttentionEvent): void; close(): void }> = [];
     const retries: Array<() => void> = [];
     const store = createAttentionStore(
@@ -45,22 +45,20 @@ describe("the attention store", () => {
     subscriptions[0]!.emit(task("a2"));
     await Promise.resolve();
     expect(store.get().status).toBe("live");
-    expect(store.get().list.rows.map(({ key }) => key)).toEqual([
-      "a1/todo.attention/t",
-      "a2/todo.attention/t",
-    ]);
+    const rows = (agentId: string) => agentList(store.get().entries, agentId).rows.length;
+    expect([rows("a1"), rows("a2")]).toEqual([1, 1]);
     const before = store.get();
     expect(store.get()).toBe(before);
     subscriptions[0]!.emit({ type: "removed", agentId: "a1" });
-    expect(store.get().list.owed).toBe(1);
+    expect([rows("a1"), rows("a2")]).toEqual([0, 1]);
     // The plugin reloads: stale, then a new subscription that sends everything again.
     subscriptions[0]!.close();
     expect(store.get().status).toBe("stale");
-    expect(store.get().list.owed).toBe(1);
+    expect(rows("a2")).toBe(1);
     retries.shift()!();
-    expect(store.get().list.owed).toBe(0);
+    expect(rows("a2")).toBe(0);
     subscriptions[1]!.emit(task("a3"));
-    expect(store.get().list.rows.map(({ agentId }) => agentId)).toEqual(["a3"]);
+    expect(rows("a3")).toBe(1);
     expect(heard).toBeGreaterThan(5);
     store.stop();
   });

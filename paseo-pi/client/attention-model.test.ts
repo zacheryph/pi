@@ -4,25 +4,27 @@ import type * as SurfaceForm from "pi-surface/form";
 import { describe, expect, it } from "vitest";
 
 import {
-  agentPillText,
+  agentList,
   agentRows,
   ago,
   applyAttentionEvent,
-  attentionList,
   canAnswer,
   canDismiss,
   canLoadDetail,
   canReply,
   choose,
   complete,
-  countText,
   emptyDrafts,
+  findItem,
   nextSelection,
   NO_ENTRIES,
   outcomeText,
+  panelItem,
+  panelSelection,
   replyArgs,
   rowMeta,
   stateText,
+  stepSelection,
   toAnswer,
   type AgentEntry,
   type AttentionRow,
@@ -157,7 +159,7 @@ describe("the attention rows", () => {
     expect(replyArgs(task.reply!, "  eight  ")).toEqual({ key: "t", text: "eight" });
   });
 
-  it("merge every agent's in one order, and count them", () => {
+  it("keeps each agent's entry as events come, and drops it when removed", () => {
     let entries = NO_ENTRIES;
     entries = applyAttentionEvent(entries, {
       type: "agent",
@@ -173,22 +175,6 @@ describe("the attention rows", () => {
         attention("t.attention", [item("new", { since: 20 })], 3),
       ]),
     });
-    const list = attentionList(entries);
-    expect(list.rows.map(({ key }) => key)).toEqual([
-      "a1/ask.questions/q",
-      "a2/t.attention/old",
-      "a1/t.attention/new",
-    ]);
-    expect([list.blocking, list.owed, list.more]).toEqual([1, 4, 2]);
-    expect(countText(list)).toBe("5");
-    expect(countText({ blocking: 0, owed: 0 })).toBeNull();
-    expect(countText({ blocking: 100, owed: 1 })).toBe("99+");
-    expect(agentPillText(agentRows(entries.get("a1")!))).toBe("4 need you");
-    expect(agentPillText(agentRows(entry("a3", [form(questionnaire("q"))])))).toBe("1 question");
-    expect(agentPillText(agentRows(entry("a4", [attention("t.attention", [item("x")])])))).toBe(
-      "1 needs you",
-    );
-    expect(agentPillText(agentRows(entry("a5", [])))).toBeNull();
     entries = applyAttentionEvent(entries, { type: "removed", agentId: "a1" });
     expect([...entries.keys()]).toEqual(["a2"]);
   });
@@ -224,6 +210,89 @@ describe("the selection", () => {
     expect(nextSelection(before, rows("x", "y"), null, false)).toBeNull();
     // A key from a notification, for a row not there (yet): the first, on a wide screen.
     expect(nextSelection([], rows("x"), "gone", true)).toBe("x");
+  });
+});
+
+describe("the agent panel's items", () => {
+  const entries = applyAttentionEvent(
+    applyAttentionEvent(NO_ENTRIES, {
+      type: "agent",
+      ...entry("a1", [
+        attention("todo.attention", [item("t1", { since: 30 }), item("t2", { since: 20 })]),
+        attention("git.attention", [item("t1", { category: "review", since: 40 })]),
+      ]),
+    }),
+    { type: "agent", ...entry("a2", [attention("todo.attention", [item("other")])]) },
+  );
+  const rows = agentList(entries, "a1").rows;
+
+  it("lists only that agent's rows, and none for an agent that owes nothing", () => {
+    expect(rows.map((row) => row.key)).toEqual([
+      "a1/todo.attention/t2",
+      "a1/todo.attention/t1",
+      "a1/git.attention/t1",
+    ]);
+    expect(agentList(entries, "a3")).toEqual({
+      rows: [],
+      blocking: 0,
+      owed: 0,
+      more: 0,
+      failed: [],
+    });
+  });
+
+  it("reads the item parameter, trimmed, and none when it is missing or blank", () => {
+    expect(panelItem(" a1/todo.attention/t1 ")).toBe("a1/todo.attention/t1");
+    expect(panelItem(undefined)).toBeNull();
+    expect(panelItem("")).toBeNull();
+    expect(panelItem("  ")).toBeNull();
+  });
+
+  it("finds a named item by its key, its view and id, or its id alone", () => {
+    expect(findItem(rows, "a1/git.attention/t1")).toBe("a1/git.attention/t1");
+    expect(findItem(rows, "git.attention/t1")).toBe("a1/git.attention/t1");
+    // A bare id two views share: the first in the list's order.
+    expect(findItem(rows, "t1")).toBe("a1/todo.attention/t1");
+    expect(findItem(rows, "a2/todo.attention/other")).toBeNull();
+  });
+
+  it("opens on the named item, even when it is not the first", () => {
+    expect(panelSelection([], rows, null, "a1/git.attention/t1", true)).toBe("a1/git.attention/t1");
+    expect(panelSelection([], rows, "a1/todo.attention/t2", "git.attention/t1", true)).toBe(
+      "a1/git.attention/t1",
+    );
+  });
+
+  it("waits for a named item while the subscription is still sending, then falls back", () => {
+    expect(panelSelection([], [], null, "a1/todo.attention/t1", false)).toBeNull();
+    expect(panelSelection([], rows, null, "a1/todo.attention/gone", false)).toBeNull();
+    // Once settled, an item that is not there (answered, dismissed) opens the agent's first.
+    expect(panelSelection([], rows, null, "a1/todo.attention/gone", true)).toBe(
+      "a1/todo.attention/t2",
+    );
+    expect(panelSelection([], rows, null, null, true)).toBe("a1/todo.attention/t2");
+  });
+
+  it("selects nothing for an agent with no items", () => {
+    expect(panelSelection([], [], null, "a1/todo.attention/t1", true)).toBeNull();
+    expect(panelSelection([], [], null, null, true)).toBeNull();
+    // Its last item went: nothing left to show.
+    expect(panelSelection(rows.slice(0, 1), [], rows[0]!.key, null, true)).toBeNull();
+  });
+
+  it("keeps its row as the list changes, and moves to the next when it goes", () => {
+    const [, second, third] = rows.map((row) => row.key);
+    expect(panelSelection(rows, rows, second!, null, true)).toBe(second);
+    expect(panelSelection(rows, [rows[0]!, rows[2]!], second!, null, true)).toBe(third);
+  });
+
+  it("steps to the item before or after, and stops at either end", () => {
+    const [first, second, third] = rows.map((row) => row.key);
+    expect(stepSelection(rows, second!, 1)).toBe(third);
+    expect(stepSelection(rows, second!, -1)).toBe(first);
+    expect(stepSelection(rows, third!, 1)).toBeNull();
+    expect(stepSelection(rows, first!, -1)).toBeNull();
+    expect(stepSelection(rows, null, 1)).toBeNull();
   });
 });
 
