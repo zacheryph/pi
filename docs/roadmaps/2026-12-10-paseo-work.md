@@ -408,8 +408,8 @@ anyone resuming the run:
 - **Every verification runs the full `npm run precommit`:** step 3's
   regression in `test/scenarios/paseo-actions.test.ts` slipped past
   workspace-only checks.
-- Steps 7 and 8 landed after the compaction that followed step 6. **Next:
-  step 9**, on Sonnet, alone.
+- Steps 7, 8 and 9 landed after the compaction that followed step 6.
+  **Next: step 10**, on Sonnet, alone.
 - **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
   `devbox-octo-sts token zacheryph/pi` in the daemon's own command. Never
   print the token or save it. See step 8's Landed note.
@@ -723,6 +723,24 @@ list and sends a PR row per open PR, grouped as:
   one manual run against the real site.
   **Ships alone:** yes (nothing shown yet) · **Rollback:** disable in settings.
   **Depends on:** 2, 6 · **Size:** M
+  **Landed:** 00dc5bb (twg client, service, settings), 67c3a3f and the
+  settings-draft fix after it (review fixes) · 2026-12-12.
+  - Data reaches the client through a separate subscription, `work.tickets`,
+    plus RPC `work.jira.refresh`. Each event carries the whole state, and
+    each ticket lists its `scopes`.
+  - twg runs only while `work.tickets` is watched, or on demand. There is no
+    hold from the agent hooks.
+  - Settings are registered with `registerSettings` (`jira`, host scope) and
+    have a Work settings screen.
+  - A signed-out status carries a `signIn` hint (`twg login`), so the client
+    never names twg.
+  - Descriptions and comments are bounded. A read is cancelled when settings
+    change or the plugin closes.
+  - Real site: current is WRK-2 to WRK-4, next is WRK-5 and WRK-6. A comment
+    was added to WRK-3 for the `get --comments` fixture, which corrects the
+    spike's table: comments come as a top-level array, and `get` sends no
+    custom fields, so `ticket(key)` has no sprint.
+  - The full `npm run precommit` passes.
 
 ### 10. Show tickets with current-sprint and next-sprint filters
 
@@ -829,6 +847,18 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   - page past the first 200 workspaces, and decide on `includeBackground`
     (`server/workspaces.ts:46,97`);
   - retake `docs/images/paseo/work-prs.png` and show it in Work's README.
+- **Harden step 9's Jira reader** (its reviews found these):
+  - "Next" is picked from sprints that hold my tickets, and future sprints
+    without a `startDate` fall back to sprint-id order. With project keys
+    set, read each board's real next sprint instead.
+  - The Agent prompt setting is a single-line input. A multi-line template
+    loses its newlines when edited on the web.
+  - The settings draft overwrites a change saved from another client while
+    the form is open. The save fails on the revision check, but it should
+    show that.
+  - A twg that ignores SIGTERM would block every later read, because each
+    read waits for the previous one.
+  - "At a glance" does not mention Settings > Plugins > Work.
 - **Delete from `paseo-pi/`** what the panel no longer needs. Step 7 removed
   the screen, `push.ts`, `attention.list`, `attention.watch` and
   `forms.watch`. The panel still reads `attention.agent`, which needs
