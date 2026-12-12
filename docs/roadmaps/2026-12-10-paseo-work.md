@@ -906,11 +906,16 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   prompt** reads the default prompt through a new read-only RPC
   `work.ticket.prompt`, built by the same function; a failed provider read
   has **Retry**.
+- From the re-review: the server remembers the branch it picked for each
+  worktree request (by idempotency key, the last 100). A retry after a lost
+  answer then asks for the same branch, which the daemon's request
+  fingerprint needs. Picking again would ask for `-2` and fail with
+  `workspace_request_key_conflict`.
 - Left for later: provider modes and thinking options, and an editable branch
   name in the sheet (the RPC accepts `branch`, and makes it free too).
 - The full `npm run precommit` passes (its `paseo-pi` and `pi-scripted-model`
   tests timed out once under load and passed alone and on the rerun);
-  `paseo-work` has 209 tests on Node 26 and Node 24.
+  `paseo-work` has 232 tests on Node 26 and Node 24.
 
 ### 12. Move between a ticket, its agents and its pull requests
 
@@ -933,15 +938,16 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
 - workspace rows get a badge with the key (`addWorkspaceRowBadgeItem`).
 - Opening Work at a ticket needs a selected-ticket state on the Work screen.
   Step 10's ticket rows only open Jira (found in step 10's review).
-  **Done when:** from any one of a ticket, an agent or a PR that are linked,
-  the other two are one tap away. An agent started outside Work on a branch
-  named `PROJ-123-x` links to PROJ-123.
 - Match ticket keys in branch names and titles case-insensitively: the daemon
   can lowercase a worktree's branch (`wrk-3-…`), as step 11's review found.
-  **Verification:** link-index tests (metadata, branch, title, no match,
-  several agents), and a harness walk through all six directions.
-  **Ships alone:** yes · **Rollback:** revert the step.
-  **Depends on:** 8, 11 · **Size:** M
+
+**Done when:** from any one of a ticket, an agent or a PR that are linked,
+the other two are one tap away. An agent started outside Work on a branch
+named `PROJ-123-x` links to PROJ-123.
+**Verification:** link-index tests (metadata, branch, title, no match,
+several agents), and a harness walk through all six directions.
+**Ships alone:** yes · **Rollback:** revert the step.
+**Depends on:** 8, 11 · **Size:** M
 
 ### Clean up
 
@@ -1014,6 +1020,10 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
     exist) for those.
   - The server tests' fake `PaseoApi` does not model the daemon's
     idempotency or its branch naming; a harness test should cover them.
+  - The sheet ignores its X while a start runs, so a hung RPC holds it for up
+    to 60 s.
+  - After a load error, `reload()` keeps the selected worktree only if it is
+    among the 30 most recently active workspaces.
 - **Delete from `paseo-pi/`** what the panel no longer needs. Step 7 removed
   the screen, `push.ts`, `attention.list`, `attention.watch` and
   `forms.watch`. The panel still reads `attention.agent`, which needs
