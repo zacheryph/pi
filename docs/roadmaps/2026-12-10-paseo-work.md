@@ -839,7 +839,7 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   `PaseoApi`), and a harness run of both placements.
   **Ships alone:** yes · **Rollback:** hide the button.
   **Depends on:** 10 · **Size:** M
-  **Landed:** 0343d58 · 2026-12-12.
+  **Landed:** 0343d58, with the review fixes after it · 2026-12-12.
 
 - RPC `work.ticket.start` (`shared/start.ts`, `server/start.ts`): input is the
   key, extra text, a placement (`{kind:"current", workspaceId}` or
@@ -871,15 +871,43 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   recently active workspace; **New worktree** uses that workspace's project.
   Provider and model start on the first ready provider's default model. The
   agent opens with `navigation.openAgent` when it is made.
-- Harness (0.20.3, WRK-3): one agent in the current workspace and two from
-  **New worktree**, all tagged `{"work.ticket":"WRK-3"}`, the worktrees in
-  their own workspaces; the prompt arrived with the ticket and the appended
-  text. A second worktree for the same branch name works: the daemon gives
-  it its own directory. The Paseo CLI does not show agent metadata; read it
-  with `@getpaseo/client` `agents.list`. A plugin must be allowed once in
-  each new browser profile (an "Allow plugin" dialog).
+- Harness: a private daemon at **0.20.3**, installed with
+  `paseo-harness.mjs up --paseo-version 0.20.3` (the script's pin, 0.19.1, is
+  unchanged; this run's work directory was `/tmp/pw-step11`, not the default
+  one). WRK-3: one agent in the current workspace and worktree agents, all
+  tagged `{"work.ticket":"WRK-3"}` (read back with `@getpaseo/client`
+  `agents.list`: the Paseo CLI does not show metadata). A plugin must be
+  allowed once in each new browser profile (an "Allow plugin" dialog).
+- **Branch collisions (review fix).** The daemon cuts a `branchName` that
+  already exists from that branch's tip and names the new branch from a
+  lowercased slug (`wrk-3-…`, `-1` on a third start), so a second worktree
+  from one ticket would inherit the first agent's commits and be reported
+  under the wrong name. Work now asks for a free branch: it lists the
+  project's branches (`server/branches.ts`) and takes the wanted name, or
+  `-2`, `-3`, … comparing case-insensitively (`freeBranchName`). The plugin
+  `paseo` API has no branch list (the daemon's branch validation and
+  suggestions are not exposed to plugins), so the source is the union of
+  `git for-each-ref refs/heads refs/remotes` run on the daemon host in the
+  project's root (the strongest one reachable) and the `branch` of every
+  workspace of the project (the fallback when git cannot be read). The
+  answer reports the branch from the created workspace's descriptor, and
+  `requestedBranch` when it differs; the sheet then stays open and says
+  which branch the agent got. Harness after the fix: a first worktree on
+  `WRK-3-filter-tickets-by-current-sprint` with a commit of its own, then
+  two more starts got `…-2` and `…-3`, both at the base commit (the first
+  branch's extra commit was not inherited), all three agents tagged.
+- Other review fixes: after a worktree was made and the agent failed the
+  sheet selects that worktree as the current workspace, so a retry (even with
+  another model) makes no second one; a start result that arrives after the
+  sheet was closed or reopened never closes or navigates a newer sheet, and
+  one that made something is logged (`console.warn`); the sheet's X is
+  ignored while starting; Jira switched off or invalid settings give a clear
+  `{ok:false}` (reasons `disabled` and `settings`) instead of defaults; **Show
+  prompt** reads the default prompt through a new read-only RPC
+  `work.ticket.prompt`, built by the same function; a failed provider read
+  has **Retry**.
 - Left for later: provider modes and thinking options, and an editable branch
-  name in the sheet (the RPC accepts `branch`).
+  name in the sheet (the RPC accepts `branch`, and makes it free too).
 - The full `npm run precommit` passes (its `paseo-pi` and `pi-scripted-model`
   tests timed out once under load and passed alone and on the rerun);
   `paseo-work` has 209 tests on Node 26 and Node 24.
@@ -908,6 +936,8 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   **Done when:** from any one of a ticket, an agent or a PR that are linked,
   the other two are one tap away. An agent started outside Work on a branch
   named `PROJ-123-x` links to PROJ-123.
+- Match ticket keys in branch names and titles case-insensitively: the daemon
+  can lowercase a worktree's branch (`wrk-3-…`), as step 11's review found.
   **Verification:** link-index tests (metadata, branch, title, no match,
   several agents), and a harness walk through all six directions.
   **Ships alone:** yes · **Rollback:** revert the step.
@@ -976,6 +1006,14 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
     with no default profile.
   - The signed-out capture already shows the last tickets, so it does not
     prove tickets arrive after sign-in. Retake it from an empty cache.
+- **Harden step 11's start:**
+  - The daemon fingerprints idempotent requests. A retry with the same key
+    after the ticket changed (a new comment, a template edit) fails with
+    `agent_request_key_conflict`, and a failure with `outcomeUnknown` replays
+    forever under the same key. Take a new key (and say what may already
+    exist) for those.
+  - The server tests' fake `PaseoApi` does not model the daemon's
+    idempotency or its branch naming; a harness test should cover them.
 - **Delete from `paseo-pi/`** what the panel no longer needs. Step 7 removed
   the screen, `push.ts`, `attention.list`, `attention.watch` and
   `forms.watch`. The panel still reads `attention.agent`, which needs
