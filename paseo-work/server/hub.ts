@@ -31,6 +31,12 @@ export interface WorkHub {
   run(paseo: WorkPaseo, key: string, action: string, args: unknown): Promise<WorkOutcome>;
   /** The merged rows, in list order. */
   rows(): WorkRow[];
+  /**
+   * Hear the merged rows each time they change, and once when the first list is in; the
+   * listener reads them with `rows()`. Holds nothing open: rows flow while a watcher (a client,
+   * or `keepOpen`) holds the feed. Returns the unsubscribe.
+   */
+  onRows(listener: () => void): () => void;
   /** How many watchers hold the feed open. */
   watchers(): number;
   /** Release everything. */
@@ -50,6 +56,16 @@ export function createWorkHub(options: {
   const { feed, sources } = options;
   const report = (error: unknown) => options.onError?.(error);
   const watchers = new Set<Watcher>();
+  const rowListeners = new Set<() => void>();
+  const rowsChanged = () => {
+    for (const listener of rowListeners) {
+      try {
+        listener();
+      } catch (error) {
+        report(error);
+      }
+    }
+  };
   /** Each source's latest rows. */
   const bySource = new Map<string, readonly WorkRow[]>();
   /** The merged rows by key, and each one's JSON, to send only what changed. */
@@ -82,6 +98,7 @@ export function createWorkHub(options: {
     if (!ready || (!upsert.length && !remove.length)) return;
     const event: WorkEvent = { type: "changed", upsert, remove };
     for (const watcher of watchers) if (watcher.synced) send(watcher, event);
+    rowsChanged();
   };
   const syncAll = () => {
     for (const watcher of watchers)
@@ -105,6 +122,7 @@ export function createWorkHub(options: {
       if (mine !== epoch) return;
       ready = true;
       syncAll();
+      rowsChanged();
     });
   };
   const stop = async () => {
@@ -197,6 +215,10 @@ export function createWorkHub(options: {
         }
       }),
     rows: () => sortRows([...merged.values()].map(({ row }) => row)),
+    onRows(listener) {
+      rowListeners.add(listener);
+      return () => void rowListeners.delete(listener);
+    },
     watchers: () => watchers.size,
     async close() {
       watchers.clear();

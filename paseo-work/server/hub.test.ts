@@ -261,4 +261,19 @@ describe("the plugin RPC", () => {
     await expect(done).rejects.toThrow("no daemon");
     expect(hub.watchers()).toBe(0);
   });
+
+  it("tells row listeners once the first list is in and on each change", async () => {
+    const { paseo, hub } = setup();
+    const seen: string[][] = [];
+    const off = hub.onRows(() => seen.push(hub.rows().map((row) => row.key)));
+    const held = hub.watch(paseo.api, () => undefined);
+    await held.ready;
+    expect(seen).toEqual([["claude/permission/q1"]]);
+    paseo.upsert(agent("pi", owed));
+    expect(seen.at(-1)).toEqual(["claude/permission/q1", "pi/pi/git.attention/42"]);
+    off();
+    paseo.upsert(agent("claude", { pendingPermissions: [] }));
+    expect(seen).toHaveLength(2);
+    held.release();
+  });
 });

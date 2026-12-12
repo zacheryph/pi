@@ -2,8 +2,8 @@
 
 One screen for everything an agent needs from you, across every agent on the
 daemon and every provider: questions and permission requests you answer in
-place, agents stopped on an error, and what Personal Pi agents owe you. It runs
-beside Personal Pi's Attention screen for now, and needs no Pi.
+place, agents stopped on an error, and what Personal Pi agents owe you. It
+owns the inbox, the composer pill and the pushes, and needs no Pi.
 
 ![The Work screen: two questions waiting (one from another provider's agent, one from a Personal Pi agent) and a task a Personal Pi agent owes, with the first question's form open](../docs/images/paseo/work.png)
 
@@ -23,6 +23,18 @@ beside Personal Pi's Attention screen for now, and needs no Pi.
   Personal Pi agents, running or stopped. **Open in agent** opens Personal Pi's
   Attention panel on the item in its workspace, where you reply or dismiss.
 - Every row has **Open agent**.
+- A **Needs you** pill in every agent's composer, whatever its provider, shown
+  only while the agent has rows ("1 question", "3 need you"). It opens Work on
+  the agent's first row.
+- A **push** for a blocking row when its agent already had another one waiting.
+  Paseo alerts once per agent, for its first request and only while no client is
+  active, so Work covers the rest. Tapping it opens the row; without Work, it
+  opens the agent. Rows are pushed once, and a push Paseo rate-limits is tried
+  again while the row waits.
+- The controls follow each row's `capabilities`: a reply box, **Dismiss**,
+  **Open** and **Load details** appear for a row whose source declares them, with
+  no change to the screen. Today's sources declare `answer` only, so an owed
+  item falls back to **Open in agent**.
 
 ![After Open in agent: the owed task in Personal Pi's Attention panel beside its agent, with the reply box](../docs/images/paseo/work-open-in-agent.png)
 
@@ -64,6 +76,10 @@ flowchart LR
 | `work.watch`  | subscription | a `snapshot` of every row, then `changed` events (`upsert`, `remove`) |
 | `work.answer` | RPC          | `{ key, response }`: answers or a decision, sent to the row's source  |
 | `work.run`    | RPC          | `{ key, action, args }`: an action a source declares (none do yet)    |
+
+Work's server holds the agent list open from the first agent hook it hears
+(`agent.create.after`, `agent.turn.before`, `agent.permission.before`), so pushes
+reach a phone with no client open.
 
 `shared/rows.ts` holds the row shape (`WorkRow`) and these contracts; the screen
 reads nothing else. Each source (`server/sources/`) implements `AttentionSource`:

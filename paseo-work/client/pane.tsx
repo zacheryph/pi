@@ -6,8 +6,9 @@
  * - A question is answered inline with a Questions form: options (one, or several for a
  *   multi-select question), words of your own, a note per question and one for the whole.
  * - A permission request gets its own buttons, or Allow and Deny.
- * - An owed item opens in its agent: Personal Pi's attention panel, where it can be replied to
- *   or dismissed (`row.deepLink`).
+ * - Reply, dismiss, open and load-details controls follow the row's `capabilities`
+ *   (`rowControls`). An owed item whose source cannot both reply and dismiss falls back to its
+ *   `row.deepLink`: Personal Pi's attention panel, where it can.
  * - Every row can open its agent.
  */
 import { useAgent, type PluginHostProps } from "@getpaseo/plugin/client";
@@ -19,10 +20,13 @@ import type { WorkOutcome, WorkQuestion, WorkResponse, WorkRow } from "../shared
 import {
   choose,
   complete,
+  detailText,
   emptyDrafts,
   kindLabel,
   outcomeText,
   permissionButtons,
+  replyArgs,
+  rowControls,
   rowIcon,
   rowMeta,
   stateText,
@@ -41,6 +45,8 @@ export interface Look {
 /** What the pane asks the plugin to do. */
 export interface WorkActions {
   answer(key: string, response: WorkResponse): Promise<WorkOutcome>;
+  /** Run one of the row's source actions (`reply`, `dismiss`, `open`, `loadDetail`). */
+  run(key: string, action: string, args?: unknown): Promise<WorkOutcome>;
   openUrl(url: string): void;
   /** Open the row's deep link in its workspace. */
   openDeepLink(row: WorkRow): void;
@@ -152,26 +158,40 @@ export function WorkPane(props: {
   const [note, setNote] = useState<{ text: string; error?: boolean } | undefined>();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const [detail, setDetail] = useState("");
+  const [reply, setReply] = useState("");
   /** One request at a time. */
-  const answer = async (start: string, response: WorkResponse, done: string) => {
-    if (pending.current) return false;
+  const perform = async (
+    start: string,
+    call: () => Promise<WorkOutcome>,
+    done: string,
+  ): Promise<WorkOutcome | null> => {
+    if (pending.current) return null;
     pending.current = true;
     setBusy(true);
     setNote({ text: start });
     try {
-      const refused = outcomeText(await actions.answer(row.key, response));
+      const outcome = await call();
+      const refused = outcomeText(outcome);
       setNote(refused ? { text: refused, error: true } : { text: done });
-      return !refused;
+      return refused ? null : outcome;
     } catch (error) {
       setNote({ text: errorText(error), error: true });
-      return false;
+      return null;
     } finally {
       pending.current = false;
       setBusy(false);
     }
   };
-  const canAnswer = row.capabilities.includes("answer");
-  const deepLink = row.deepLink && row.workspaceId ? row.deepLink : undefined;
+  const answer = async (start: string, response: WorkResponse, done: string) =>
+    (await perform(start, () => actions.answer(row.key, response), done)) !== null;
+  const run = (start: string, action: string, done: string, args?: unknown) =>
+    perform(start, () => actions.run(row.key, action, args), done);
+  // Every control follows what the row's source says it can do.
+  const controls = rowControls(row);
+  const canAnswer = controls.answer;
+  const deepLink = controls.deepLink ? row.deepLink : undefined;
+  const inlineOwed = controls.reply || controls.dismiss;
   return (
     <View style={{ flex: 1 }} testID="work-pane">
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: look.inset }}>
@@ -260,10 +280,87 @@ export function WorkPane(props: {
               ))}
             </View>
           ) : null}
-          {row.kind === "owed" && !deepLink ? (
+          {row.kind === "owed" && !deepLink && !inlineOwed ? (
             <Message look={look} text="Reply to it or dismiss it in its agent." />
           ) : null}
+          {controls.reply ? (
+            <View style={{ gap: 8 }} testID="work-reply">
+              <TextInput
+                value={reply}
+                editable={!busy}
+                onChangeText={setReply}
+                placeholder="Reply…"
+                placeholderTextColor={colors.foregroundMuted}
+                multiline
+                testID="work-reply-text"
+                style={{
+                  padding: 8,
+                  minHeight: 48,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface1,
+                  color: colors.foreground,
+                  fontSize: 13,
+                }}
+              />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Button
+                  look={look}
+                  primary
+                  label="Send reply"
+                  disabled={busy || !reply.trim()}
+                  testID="work-reply-send"
+                  onPress={() =>
+                    void run("Sending your reply…", "reply", "Reply sent.", replyArgs(reply)).then(
+                      (outcome) => outcome && setReply(""),
+                    )
+                  }
+                />
+              </View>
+            </View>
+          ) : null}
+          {detail ? (
+            <Text
+              selectable
+              testID="work-detail"
+              style={{ color: colors.foreground, fontSize: 13 }}
+            >
+              {detail}
+            </Text>
+          ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {controls.open ? (
+              <Button
+                look={look}
+                label="Open"
+                disabled={busy}
+                testID="work-open"
+                onPress={() => void run("Opening…", "open", "Opened.")}
+              />
+            ) : null}
+            {controls.loadDetail ? (
+              <Button
+                look={look}
+                label="Load details"
+                disabled={busy}
+                testID="work-load-detail"
+                onPress={() =>
+                  void run("Loading details…", "loadDetail", "Details loaded.").then(
+                    (outcome) => outcome?.ok && setDetail(detailText(outcome.result)),
+                  )
+                }
+              />
+            ) : null}
+            {controls.dismiss ? (
+              <Button
+                look={look}
+                label="Dismiss"
+                disabled={busy}
+                testID="work-dismiss"
+                onPress={() => void run("Dismissing…", "dismiss", "Dismissed.")}
+              />
+            ) : null}
             {deepLink ? (
               <Button
                 look={look}

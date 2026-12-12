@@ -7,11 +7,21 @@ import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 
-import { countText } from "./client/model.ts";
+import { trackAgents } from "./client/agents.ts";
+import {
+  agentPillText,
+  agentRows,
+  countText,
+  notificationTarget,
+  pillParams,
+} from "./client/model.ts";
 import type { WorkActions } from "./client/pane.tsx";
 import { createWorkScreen, WORK_SCREEN } from "./client/screen.tsx";
 import { createWorkStore, type WorkStore } from "./client/store.ts";
-import { workAnswer, workWatch } from "./shared/rows.ts";
+import { workAnswer, workRun, workWatch } from "./shared/rows.ts";
+
+/** The composer pill that says how much an agent needs you. */
+const NEEDS_PILL = "needs-you";
 
 export default function contribute(client: PluginClientContext) {
   // Every row, for as long as the plugin runs here: the sidebar's count and the screen read it.
@@ -20,6 +30,8 @@ export default function contribute(client: PluginClientContext) {
   );
   const actions: WorkActions = {
     answer: (key, response) => client.rpc(workAnswer, { key, response }),
+    run: (key, action, args) =>
+      client.rpc(workRun, { key, action, ...(args === undefined ? {} : { args }) }),
     openUrl: (url) => void openExternalUrl(url).catch(() => undefined),
     // Another plugin's panel, in the row's workspace: `personal-pi/attention` on the item.
     openDeepLink: (row) => {
@@ -50,7 +62,65 @@ export default function contribute(client: PluginClientContext) {
       context.openScreen({ screenId: WORK_SCREEN });
     },
   });
+  // A tap on a push for a row opens it on the screen; anything else opens its agent.
+  const removeOpen = client.onNotificationOpen((context) => {
+    const target = notificationTarget(context.event.data);
+    if (target?.type === "row")
+      context.openScreen({ screenId: WORK_SCREEN, params: { item: target.key } });
+    else if (target) context.navigation.openAgent({ agentId: target.agentId });
+    // Not ours to read: Paseo falls back to the notification's own target.
+    else throw new Error("Work does not know this notification");
+  });
+
+  // Every agent's composer, whatever its provider: a pill that says how much the agent needs
+  // from you, shown only while it has rows, and opens the screen on its first.
+  const pills = new Map<string, { update(text: string | null): void }>();
+  const refreshPills = () => {
+    const { rows } = store.get();
+    for (const [agentId, pill] of pills)
+      pill.update(agentPillText(agentRows(rows.values(), agentId)));
+  };
+  const stopPills = store.listen(refreshPills);
+  const stopTracking = trackAgents(client.paseo, (agent) => {
+    let shown: string | null | undefined;
+    const needs = client.addComposerPill({
+      id: NEEDS_PILL,
+      workspaceId: agent.workspaceId,
+      agentId: agent.id,
+      button: {
+        title: "What this agent needs from you",
+        label: "Needs you",
+        icon: "Inbox",
+        visible: false,
+        behavior: {
+          kind: "action",
+          onPress: () =>
+            client.openScreen({
+              screenId: WORK_SCREEN,
+              params: pillParams(agentRows(store.get().rows.values(), agent.id)),
+            }),
+        },
+      },
+    });
+    pills.set(agent.id, {
+      update(text) {
+        if (text === shown) return;
+        shown = text;
+        needs.update({ visible: text !== null, ...(text ? { label: text } : {}) });
+      },
+    });
+    refreshPills();
+    return {
+      remove() {
+        pills.delete(agent.id);
+        needs.remove();
+      },
+    };
+  });
   return () => {
+    stopTracking();
+    stopPills();
+    void removeOpen();
     void removeCommand();
     void removeSidebarItem();
     void removeScreen();

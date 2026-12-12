@@ -265,3 +265,89 @@ export function toResponse(
     ...(note.trim() ? { note: note.trim() } : {}),
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// One agent's rows: the composer pill
+// ---------------------------------------------------------------------------------------------
+
+/** The rows one agent has, in list order. */
+export const agentRows = (rows: Iterable<WorkRow>, agentId: string): WorkRow[] =>
+  sortRows([...rows].filter((row) => row.agentId === agentId));
+
+/** A composer pill's label for one agent: `1 question`, `2 need you`; null when nothing does. */
+export function agentPillText(rows: readonly WorkRow[]): string | null {
+  if (!rows.length) return null;
+  if (rows.every((row) => row.kind === "question"))
+    return rows.length === 1 ? "1 question" : `${rows.length} questions`;
+  return `${rows.length} need${rows.length === 1 ? "s" : ""} you`;
+}
+
+/**
+ * The Work screen's params for a tap on the agent's pill: its first row (the list's order puts
+ * what blocks the agent first), or none when it has no row.
+ */
+export const pillParams = (rows: readonly WorkRow[]): { item?: string } =>
+  rows[0] ? { item: rows[0].key } : {};
+
+/** What a push opens: the row it names, else its agent, else nothing this plugin knows. */
+export function notificationTarget(
+  data: Record<string, unknown> | undefined,
+): { type: "row"; key: string } | { type: "agent"; agentId: string } | null {
+  if (data?.kind === "work" && typeof data.key === "string") return { type: "row", key: data.key };
+  if (typeof data?.agentId === "string") return { type: "agent", agentId: data.agentId };
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// What a row's source lets the pane do
+// ---------------------------------------------------------------------------------------------
+
+/** Which controls the pane draws for a row: each follows `row.capabilities`. */
+export interface RowControls {
+  /** Inline answer: a Questions form or a permission's buttons. */
+  answer: boolean;
+  /** A reply box. */
+  reply: boolean;
+  dismiss: boolean;
+  /** A button that has the source open the row. */
+  open: boolean;
+  /** A button that loads more of the row. */
+  loadDetail: boolean;
+  /**
+   * The row's `deepLink` is offered: an owed row whose source cannot both reply and dismiss
+   * falls back to the panel that can; any other row offers it when it has one.
+   */
+  deepLink: boolean;
+}
+
+export function rowControls(row: WorkRow): RowControls {
+  const has = (capability: WorkRow["capabilities"][number]) =>
+    row.capabilities.includes(capability);
+  const inline = has("reply") && has("dismiss");
+  return {
+    answer: has("answer"),
+    reply: has("reply"),
+    dismiss: has("dismiss"),
+    open: has("open"),
+    loadDetail: has("loadDetail"),
+    deepLink: !!row.deepLink && !!row.workspaceId && (row.kind !== "owed" || !inline),
+  };
+}
+
+/** The arguments a reply runs with. */
+export const replyArgs = (text: string): { text: string } => ({ text: text.trim() });
+
+/** How much of a loaded detail the pane shows. */
+export const DETAIL_MAX = 4_000;
+
+/** A `loadDetail` result as the pane shows it: its text, bounded. */
+export function detailText(result: unknown): string {
+  const text =
+    typeof result === "string"
+      ? result
+      : result === undefined || result === null
+        ? ""
+        : (JSON.stringify(result, null, 2) ?? "");
+  const trimmed = text.trim();
+  return trimmed.length <= DETAIL_MAX ? trimmed : `${trimmed.slice(0, DETAIL_MAX - 1)}…`;
+}

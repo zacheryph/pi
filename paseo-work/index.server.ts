@@ -2,6 +2,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 
 import { createAgentFeed } from "./server/agents.ts";
 import { createWorkHub } from "./server/hub.ts";
+import { createBlockingPush } from "./server/push.ts";
 import { serveWork } from "./server/serve.ts";
 import { paseoNativeSource } from "./server/sources/paseo-native.ts";
 import { piMetadataSource } from "./server/sources/pi-metadata.ts";
@@ -15,7 +16,49 @@ export default function contribute(server: PluginServerContext) {
     onError,
   });
   serveWork(server, hub);
+
+  // Pushes need the rows while no client is open (a phone is the point), and the server has no
+  // `paseo` of its own. A hook hands over the same one on every call and it stays usable after
+  // the hook returns, so the first hook that runs lends it: the hub holds its feed open from
+  // then on. A hook never throws (that would fail the agent's creation) and returns nothing.
+  let held: { release(): void } | null = null;
+  let closed = false;
+  const keepOpen = async (
+    _payload: unknown,
+    context: { paseo?: Parameters<typeof hub.watch>[0] },
+  ) => {
+    try {
+      if (held || closed || !context?.paseo) return;
+      const watch = hub.watch(context.paseo, () => undefined);
+      held = watch;
+      watch.ready.catch((error: unknown) => {
+        onError(error);
+        // The feed could not start: the next hook tries again.
+        if (held === watch) held = null;
+        watch.release();
+      });
+    } catch (error) {
+      onError(error);
+    }
+  };
+  const offHooks = [
+    server.addHook("agent.create.after", keepOpen),
+    server.addHook("agent.turn.before", keepOpen),
+    server.addHook("agent.permission.before", keepOpen),
+  ];
+  const push = createBlockingPush({
+    send: (input) => server.notifications.send(input),
+    rows: hub,
+    logger: {
+      info: (fields, message) => console.info("Work:", message, fields),
+      warn: (fields, message) => console.warn("Work:", message, fields),
+    },
+  });
   return async () => {
+    closed = true;
+    push.stop();
+    for (const off of offHooks) off();
+    held?.release();
     await hub.close();
   };
 }

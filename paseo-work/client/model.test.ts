@@ -2,18 +2,25 @@ import { describe, expect, it } from "vitest";
 
 import type { WorkQuestion, WorkRow } from "../shared/rows.ts";
 import {
+  agentPillText,
+  agentRows,
   ago,
   answerText,
   applyWorkEvent,
   choose,
   complete,
   countText,
+  detailText,
   emptyDrafts,
   kindLabel,
   NO_ROWS,
   nextSelection,
+  notificationTarget,
   outcomeText,
   permissionButtons,
+  pillParams,
+  replyArgs,
+  rowControls,
   rowIcon,
   rowMeta,
   stateText,
@@ -187,5 +194,87 @@ describe("answering questions", () => {
       type: "answers",
       answers: { Queue: "dead-letter" },
     });
+  });
+});
+
+describe("an agent's composer pill", () => {
+  const rows = [
+    owed("o1", { agentId: "a" }),
+    row("q1", { agentId: "a" }),
+    row("q2", { agentId: "b" }),
+    row("p1", { agentId: "a", kind: "permission" }),
+  ];
+
+  it("lists the agent's rows in list order, blocking first", () => {
+    expect(agentRows(rows, "a").map((each) => each.key)).toEqual(["q1", "p1", "o1"]);
+    expect(agentRows(rows, "b").map((each) => each.key)).toEqual(["q2"]);
+    expect(agentRows(rows, "none")).toEqual([]);
+  });
+
+  it("says how much the agent needs, and shows nothing with no row", () => {
+    expect(agentPillText([])).toBeNull();
+    expect(agentPillText(agentRows(rows, "b"))).toBe("1 question");
+    expect(agentPillText([row("q1"), row("q2")])).toBe("2 questions");
+    expect(agentPillText([owed("o1")])).toBe("1 needs you");
+    expect(agentPillText(agentRows(rows, "a"))).toBe("3 need you");
+  });
+
+  it("opens the Work screen at the agent's first row", () => {
+    expect(pillParams(agentRows(rows, "a"))).toEqual({ item: "q1" });
+    expect(pillParams([])).toEqual({});
+  });
+
+  it("reads a push: the row it names, else its agent, else nothing", () => {
+    expect(notificationTarget({ kind: "work", agentId: "a", key: "a/permission/q1" })).toEqual({
+      type: "row",
+      key: "a/permission/q1",
+    });
+    expect(notificationTarget({ agentId: "a" })).toEqual({ type: "agent", agentId: "a" });
+    expect(notificationTarget({ kind: "work", key: 3 })).toBeNull();
+    expect(notificationTarget(undefined)).toBeNull();
+  });
+});
+
+describe("what a row's capabilities draw", () => {
+  const link = { panelId: "personal-pi/attention", params: { agentId: "a", item: "1" } };
+
+  it("draws a control for each capability the row declares, and nothing else", () => {
+    expect(rowControls(row("q"))).toEqual({
+      answer: true,
+      reply: false,
+      dismiss: false,
+      open: false,
+      loadDetail: false,
+      deepLink: false,
+    });
+    expect(
+      rowControls(
+        owed("o", { capabilities: ["reply", "dismiss", "open", "loadDetail"], deepLink: link }),
+      ),
+    ).toEqual({
+      answer: false,
+      reply: true,
+      dismiss: true,
+      open: true,
+      loadDetail: true,
+      deepLink: false,
+    });
+  });
+
+  it("falls back to the deep link for an owed row whose source cannot reply and dismiss", () => {
+    expect(rowControls(owed("o", { deepLink: link })).deepLink).toBe(true);
+    expect(rowControls(owed("o", { capabilities: ["reply"], deepLink: link })).deepLink).toBe(true);
+    expect(rowControls(owed("o", { capabilities: ["dismiss"], deepLink: link })).deepLink).toBe(
+      true,
+    );
+    expect(rowControls(owed("o", { deepLink: link, workspaceId: "" })).deepLink).toBe(false);
+  });
+
+  it("builds a reply's arguments and a loaded detail's text", () => {
+    expect(replyArgs("  yes, go  ")).toEqual({ text: "yes, go" });
+    expect(detailText("  the diff ")).toBe("the diff");
+    expect(detailText({ lines: 2 })).toBe('{\n  "lines": 2\n}');
+    expect(detailText(undefined)).toBe("");
+    expect(detailText("x".repeat(5_000))).toHaveLength(4_000);
   });
 });
