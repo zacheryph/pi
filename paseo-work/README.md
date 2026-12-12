@@ -25,7 +25,7 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
 - Every row has **Open agent**.
 - **Pull requests**: every workspace on the daemon with an open pull request
   shows once, under the rows that need you, grouped by how it stands: failing
-  checks, changes requested, conflicting, ready to merge, waiting on review,
+  checks, changes requested, conflicting, ready to merge, waiting on review or checks,
   draft. A row shows the title, number, repository and workspace, its state and
   a checks summary. Its pane has **Open PR**, **Open workspace** and the
   workspace's agents, each opening its agent. A merged or closed pull request
@@ -72,7 +72,7 @@ untouched. Personal Pi turns them back into pi-ask's answers, notes included.
 A pull request is in the first group that fits: failing (`checksStatus:
 "failure"`), changes requested, conflicting (`mergeable: "CONFLICTING"`), then
 ready (approved, or no review required, with checks green or none, not a
-draft), waiting on review, or draft. `shared/pull-requests.ts` holds the rule.
+draft), waiting on review or checks, or draft. `shared/pull-requests.ts` holds the rule.
 
 ```mermaid
 flowchart LR

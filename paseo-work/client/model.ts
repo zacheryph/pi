@@ -191,7 +191,7 @@ export const PR_GROUP_TEXT: Record<PrGroup, { heading: string; pill: string }> =
   changes: { heading: "Changes requested", pill: "Changes" },
   conflicting: { heading: "Conflicting", pill: "Conflict" },
   ready: { heading: "Ready to merge", pill: "Ready" },
-  waiting: { heading: "Waiting on review", pill: "Waiting" },
+  waiting: { heading: "Waiting on review or checks", pill: "Waiting" },
   draft: { heading: "Draft", pill: "Draft" },
 };
 
@@ -229,11 +229,14 @@ export function prName(pr: NonNullable<WorkRow["pr"]>): string {
     .join(" · ");
 }
 
-/** The review's state in words, or null for a draft nobody reviewed. */
+/**
+ * The review's state in words. Null for a draft nobody reviewed, and for a pull request whose
+ * repository requires no review (Paseo sends no review decision for it).
+ */
 export function reviewText(pr: NonNullable<WorkRow["pr"]>): string | null {
   if (pr.review === "approved") return "Approved";
   if (pr.review === "changes_requested") return "Changes requested";
-  if (pr.draft) return null;
+  if (pr.draft || pr.review !== "pending") return null;
   return "Waiting on review";
 }
 

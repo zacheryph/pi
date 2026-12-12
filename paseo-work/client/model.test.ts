@@ -353,7 +353,10 @@ describe("pull request rows", () => {
     expect(checksText(pr("n", "waiting").pr!)).toBe("No checks");
     expect(checksText(pr("s", "ready", { checksStatus: "success" }).pr!)).toBe("Checks passed");
     expect(reviewText(failing.pr!)).toBe("Changes requested");
-    expect(reviewText(pr("w", "waiting").pr!)).toBe("Waiting on review");
+    expect(reviewText(pr("w", "waiting", { review: "pending" }).pr!)).toBe("Waiting on review");
+    // No review decision: the repository requires none, so nothing is waited on.
+    expect(reviewText(pr("n", "ready", { checksStatus: "success" }).pr!)).toBeNull();
+    expect(reviewText(pr("a", "ready", { review: "approved" }).pr!)).toBe("Approved");
     expect(reviewText(pr("d", "draft", { draft: true }).pr!)).toBeNull();
   });
 });
