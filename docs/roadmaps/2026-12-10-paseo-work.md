@@ -414,7 +414,7 @@ anyone resuming the run:
   (24). A step 9 test passed locally and overflowed the stack in CI (fixed in
   820bc58).
 - Steps 7 to 10 landed after the compaction that followed step 6.
-  **Next: step 11**, on Sonnet, alone.
+  **Next: step 12**, on Sonnet, alone.
 - **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
   `devbox-octo-sts token zacheryph/pi` in the daemon's own command. Never
   print the token or save it. See step 8's Landed note.
@@ -839,6 +839,50 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   `PaseoApi`), and a harness run of both placements.
   **Ships alone:** yes · **Rollback:** hide the button.
   **Depends on:** 10 · **Size:** M
+  **Landed:** 0343d58 · 2026-12-12.
+
+- RPC `work.ticket.start` (`shared/start.ts`, `server/start.ts`): input is the
+  key, extra text, a placement (`{kind:"current", workspaceId}` or
+  `{kind:"worktree", projectId, branch?}`), provider, model and an idempotency
+  key. The server reads `ticket(key)` fresh (settings are awaited first with
+  the new `JiraService.ready()`), builds the prompt, makes the worktree with
+  `paseo.workspaces.create({ source: { kind: "worktree", projectId, action:
+  "branch-off", branchName } })`, then `workspace.agents.create` with
+  metadata `{ "work.ticket": "<KEY>" }`, title `KEY: summary` and
+  `provider/model`. It answers `{ok:true, agentId, workspaceId, branch?}` or
+  `{ok:false, reason, message, workspaceId?}` (signed-out, missing, jira,
+  workspace, worktree, agent): nothing is made before the ticket is read and
+  the workspace checked; a worktree made before an agent failure is named.
+- Idempotency: the workspace and agent calls use `<key>:workspace` and
+  `<key>:agent`. The sheet makes a key per press, reuses it for a retry with
+  the same choices (the daemon returns the worktree it made) and takes a new
+  one after a success or any change. A press while starting joins the running
+  one and the button is disabled.
+- Prompt (`server/start-prompt.ts`): the settings template filled in one
+  pass (ticket text is never re-expanded), description at most 6000
+  characters, the last 5 comments at most 1000 each, placeholders for empty
+  parts, your text after `---` and "Additional instructions from me:".
+  Branch `<KEY>-<slug>` (`slugify`: ASCII, lowercase, at most 40
+  characters; just the key with no summary).
+- Client: `client/start.ts` (sheet controller), `start-paseo.ts` (workspaces
+  by `activity_at`, ready providers and models for a workspace's directory,
+  through `client.paseo`), `start-sheet.tsx` (a `Modal`), and a **Start
+  agent** button in `TicketRow`. The workspace picker starts on the most
+  recently active workspace; **New worktree** uses that workspace's project.
+  Provider and model start on the first ready provider's default model. The
+  agent opens with `navigation.openAgent` when it is made.
+- Harness (0.20.3, WRK-3): one agent in the current workspace and two from
+  **New worktree**, all tagged `{"work.ticket":"WRK-3"}`, the worktrees in
+  their own workspaces; the prompt arrived with the ticket and the appended
+  text. A second worktree for the same branch name works: the daemon gives
+  it its own directory. The Paseo CLI does not show agent metadata; read it
+  with `@getpaseo/client` `agents.list`. A plugin must be allowed once in
+  each new browser profile (an "Allow plugin" dialog).
+- Left for later: provider modes and thinking options, and an editable branch
+  name in the sheet (the RPC accepts `branch`).
+- The full `npm run precommit` passes (its `paseo-pi` and `pi-scripted-model`
+  tests timed out once under load and passed alone and on the rerun);
+  `paseo-work` has 209 tests on Node 26 and Node 24.
 
 ### 12. Move between a ticket, its agents and its pull requests
 
