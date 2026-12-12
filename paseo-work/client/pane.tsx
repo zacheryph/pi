@@ -776,7 +776,7 @@ export function Message(props: { look: Look; text: string; tone?: "error" }) {
   );
 }
 
-function Button(props: {
+export function Button(props: {
   look: Look;
   label: string;
   primary?: boolean;

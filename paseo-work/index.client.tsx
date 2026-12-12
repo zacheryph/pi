@@ -19,6 +19,11 @@ import type { WorkActions } from "./client/pane.tsx";
 import { createWorkScreen, WORK_SCREEN } from "./client/screen.tsx";
 import { WorkSettings } from "./client/settings.tsx";
 import { createWorkStore, type WorkStore } from "./client/store.ts";
+import { createSignIn } from "./client/sign-in.ts";
+import { createTerminalLauncher } from "./client/terminal.ts";
+import { createTicketSource } from "./client/tickets.ts";
+import type { TicketActions } from "./client/tickets-section.tsx";
+import { workTickets, workJiraRefresh } from "./shared/jira.ts";
 import { workAnswer, workRun, workWatch } from "./shared/rows.ts";
 
 /** The composer pill that says how much an agent needs you. */
@@ -43,10 +48,33 @@ export default function contribute(client: PluginClientContext) {
         });
     },
   };
+  // My Jira tickets: watched only while a Work screen is open here. Signing in opens a terminal
+  // in the workspace last used and shows it; when the terminal ends, Jira is read once.
+  const navigation: TicketActions["navigation"] = {};
+  const refreshTickets = () => client.rpc(workJiraRefresh, {});
+  const tickets: TicketActions = {
+    source: createTicketSource((onEvent, onClosed) =>
+      client.subscribe(workTickets, {}, onEvent, { onClosed: ({ error }) => onClosed(error) }),
+    ),
+    signIn: createSignIn({
+      launch: createTerminalLauncher(client.paseo, {
+        openTerminal(workspaceId, terminalId) {
+          client
+            .workspaceLayout(workspaceId)
+            .open({ panelId: "paseo/terminal", params: { terminalId } });
+          navigation.openWorkspace?.(workspaceId);
+        },
+      }),
+      refresh: refreshTickets,
+    }),
+    navigation,
+    refresh: refreshTickets,
+    openUrl: (url) => actions.openUrl(url),
+  };
   const removeScreen = client.addScreen({
     id: WORK_SCREEN,
     title: "Work",
-    Component: createWorkScreen(store, actions),
+    Component: createWorkScreen(store, actions, tickets),
   });
   const removeSettings = client.addSettingsScreen({
     id: "work",
@@ -133,6 +161,8 @@ export default function contribute(client: PluginClientContext) {
     void removeSidebarItem();
     void removeScreen();
     store.stop();
+    tickets.signIn.stop();
+    tickets.source.stop();
   };
 }
 

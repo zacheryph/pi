@@ -13,6 +13,7 @@ import type { WorkRow } from "../shared/rows.ts";
 import { foldedInto, nextSelection, prSections, summaryText } from "./model.ts";
 import { InboxRow, Message, WorkPane, type Look, type WorkActions } from "./pane.tsx";
 import type { WorkStore } from "./store.ts";
+import { TicketsSection, type TicketActions } from "./tickets-section.tsx";
 
 /** The screen's id: `openScreen({ screenId: "work", params: { item } })`. */
 export const WORK_SCREEN = "work";
@@ -20,7 +21,7 @@ export const WORK_SCREEN = "work";
 /** The list's width beside the pane. */
 const LIST_WIDTH = 360;
 
-export function createWorkScreen(store: WorkStore, actions: WorkActions) {
+export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets: TicketActions) {
   return function WorkScreen(props: PluginScreenProps) {
     const snapshot = useSyncExternalStore(store.listen, store.get);
     const compact = props.layout.compact;
@@ -63,6 +64,13 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions) {
       ? (workspaceId: string) => navigation.openWorkspace({ workspaceId })
       : undefined;
 
+    useEffect(() => {
+      tickets.navigation.openWorkspace = openWorkspace;
+      return () => {
+        tickets.navigation.openWorkspace = undefined;
+      };
+    }, [openWorkspace]);
+
     const list = (
       <Inbox
         look={look}
@@ -72,6 +80,8 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions) {
         status={snapshot.status}
         error={snapshot.error}
         onSelect={select}
+        tickets={tickets}
+        now={now}
       />
     );
     const pane = row ? (
@@ -125,6 +135,8 @@ function Inbox(props: {
   status: string;
   error: Error | undefined;
   onSelect: (key: string) => void;
+  tickets: TicketActions;
+  now: number;
 }) {
   const { look, needs, prs } = props;
   const rows = [...needs, ...prs];
@@ -209,6 +221,7 @@ function Inbox(props: {
           ))}
         </View>
       ) : null}
+      <TicketsSection look={look} now={props.now} actions={props.tickets} />
     </ScrollView>
   );
 }

@@ -31,6 +31,17 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   workspace's agents, each opening its agent. A merged or closed pull request
   leaves the list as soon as Paseo says so. They never count in the sidebar,
   never show on an agent's pill and never push: nothing waits on them.
+- **Tickets**: your Jira tickets under the pull requests, with **Current
+  sprint**, **Next sprint** and **All mine** filters (each with its count).
+  A row shows the key, summary, status and priority, and opens the ticket in
+  Jira. The filter is kept on this client; switching it only filters what the
+  screen already has. **Refresh** reads Jira now. The section is hidden when Jira
+  is switched off in Settings > Plugins > Work. With no `twg` it says so; on an
+  error it shows the message with **Retry**. When twg is signed out, **Sign in
+  to Jira** opens a Paseo terminal running `twg login` in the workspace you used
+  last and suggests `twg upkeep enable` to keep the login fresh. When that
+  terminal ends, Work reads Jira once and the tickets appear: no reload. The
+  server reads Jira only while a Work screen is open.
 - A Personal Pi review request for a pull request listed there is folded into
   its row (one row, not two) as **Review requested**, which opens Personal Pi's
   Attention panel on the item.
@@ -117,8 +128,8 @@ contract; a test fails when the two differ.
 
 The server reads the tickets assigned to you through `twg` (Atlassian's
 command line), so Work holds no API key: **install `twg` and sign in with
-`twg login`**. It is found on `PATH`, else in `~/.local/bin`. Nothing shows them
-yet; the Tickets section comes next.
+`twg login`**. It is found on `PATH`, else in `~/.local/bin`. The Work
+screen's **Tickets** section shows them.
 
 `work.tickets` sends the whole state (the tickets and a status) when a client
 subscribes and after each change. Each ticket has its key, summary, URL, status
