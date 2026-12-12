@@ -61,6 +61,8 @@ export function serveWork(server: WorkRpcServer, hub: WorkHub, jira?: JiraServic
     });
   });
   server.handle(workJiraRefresh, () => jira.refresh());
+  // Per plugin process: a retry of a worktree start asks for the branch it asked for first.
+  const chosenBranches = new Map<string, string>();
   server.handle(workTicketStart, async (input, { paseo }) =>
     // The template and the Jira site come from the settings, which are read lazily.
     startTicketAgent(
@@ -69,6 +71,7 @@ export function serveWork(server: WorkRpcServer, hub: WorkHub, jira?: JiraServic
         jira: jira.client,
         settings: await jira.ready(),
         branches: createBranchLister(paseo),
+        chosenBranches,
       },
       input,
     ),

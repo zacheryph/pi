@@ -5,6 +5,7 @@ import { TICKET_METADATA_KEY } from "../shared/start.ts";
 import { JiraError } from "./jira/types.ts";
 import {
   agentTitle,
+  CHOSEN_BRANCHES_KEPT,
   previewPrompt,
   startTicketAgent,
   type StartDeps,
@@ -158,6 +159,38 @@ describe("startTicketAgent", () => {
     expect(await asked(["WRK-3-fix-login-redirect", "WRK-3-fix-login-redirect-2"])).toBe(
       "WRK-3-fix-login-redirect-3",
     );
+  });
+
+  it("asks for the same branch when a lost answer is retried with the same key", async () => {
+    const f = fake();
+    const chosenBranches = new Map<string, string>();
+    await run(f, input({ placement: worktree }), { chosenBranches, branches: async () => [] });
+    // The first try made the branch; the retry's branch list now has it.
+    await run(f, input({ placement: worktree }), {
+      chosenBranches,
+      branches: async () => ["WRK-3-fix-login-redirect"],
+    });
+    const asked = f.calls.workspaceCreate.map(
+      (call: { source: { branchName: string } }) => call.source.branchName,
+    );
+    expect(asked).toEqual(["WRK-3-fix-login-redirect", "WRK-3-fix-login-redirect"]);
+    // A new press is a new key, so it picks a free branch again.
+    await run(f, input({ placement: worktree, idempotencyKey: "press-0002" }), {
+      chosenBranches,
+      branches: async () => ["WRK-3-fix-login-redirect"],
+    });
+    expect(f.calls.workspaceCreate.at(-1).source.branchName).toBe("WRK-3-fix-login-redirect-2");
+  });
+
+  it("remembers a bounded number of picked branches", async () => {
+    const f = fake();
+    const chosenBranches = new Map<string, string>();
+    for (let i = 0; i < CHOSEN_BRANCHES_KEPT + 5; i++)
+      await run(f, input({ placement: worktree, idempotencyKey: `press-${1000 + i}` }), {
+        chosenBranches,
+      });
+    expect(chosenBranches.size).toBe(CHOSEN_BRANCHES_KEPT);
+    expect(chosenBranches.has("press-1000:workspace")).toBe(false);
   });
 
   it("counts a branch that differs only in case as taken", async () => {

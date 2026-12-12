@@ -60,6 +60,22 @@ export interface StartDeps {
   settings: { settings: Pick<JiraSettings, "enabled" | "promptTemplate">; error: string | null };
   /** The names of every branch the project has, as far as Work can tell. */
   branches(projectId: string): Promise<string[]>;
+  /**
+   * The branch picked for each worktree request, by its idempotency key. A retry with the same
+   * key (after a lost answer) must ask for the same branch: the daemon fingerprints the whole
+   * request, and by then the first branch exists, so picking again would ask for `-2` and fail.
+   */
+  chosenBranches?: Map<string, string>;
+}
+
+/** How many worktree requests `chosenBranches` remembers. */
+export const CHOSEN_BRANCHES_KEPT = 100;
+
+function rememberBranch(chosen: Map<string, string> | undefined, key: string, branch: string) {
+  if (!chosen) return;
+  chosen.delete(key);
+  chosen.set(key, branch);
+  while (chosen.size > CHOSEN_BRANCHES_KEPT) chosen.delete(chosen.keys().next().value!);
 }
 
 type Failure = Extract<StartResult, { ok: false }>;
@@ -164,19 +180,24 @@ export async function startTicketAgent(deps: StartDeps, input: StartInput): Prom
       return fail("workspace", "That workspace is gone or being archived. Choose another one.");
   } else {
     const { projectId } = input.placement;
-    let existing: string[];
-    try {
-      existing = await deps.branches(projectId);
-    } catch (error) {
-      return fail("worktree", `Could not list the project's branches: ${errorText(error)}`);
+    const workspaceKey = `${input.idempotencyKey}:workspace`;
+    requested = deps.chosenBranches?.get(workspaceKey);
+    if (requested === undefined) {
+      let existing: string[];
+      try {
+        existing = await deps.branches(projectId);
+      } catch (error) {
+        return fail("worktree", `Could not list the project's branches: ${errorText(error)}`);
+      }
+      requested = freeBranchName(
+        input.placement.branch ?? branchName(ticket.key, ticket.summary),
+        existing,
+      );
+      rememberBranch(deps.chosenBranches, workspaceKey, requested);
     }
-    requested = freeBranchName(
-      input.placement.branch ?? branchName(ticket.key, ticket.summary),
-      existing,
-    );
     try {
       workspace = await paseo.workspaces.create({
-        idempotencyKey: `${input.idempotencyKey}:workspace`,
+        idempotencyKey: workspaceKey,
         source: {
           kind: "worktree",
           projectId,
