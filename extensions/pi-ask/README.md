@@ -219,4 +219,5 @@ None.
 
 A remote host may request native dialogs for a single question through its
 pi-surface form-consumer preference. Paseo uses that for its own question prompt;
-questionnaires and multi-select questions remain on the Attention screen.
+Personal Pi for Paseo raises questionnaires and multi-select questions as Paseo
+question requests too, which the Work plugin lists.
