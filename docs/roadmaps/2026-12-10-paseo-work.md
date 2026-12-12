@@ -408,8 +408,8 @@ anyone resuming the run:
 - **Every verification runs the full `npm run precommit`:** step 3's
   regression in `test/scenarios/paseo-actions.test.ts` slipped past
   workspace-only checks.
-- Steps 7, 8 and 9 landed after the compaction that followed step 6.
-  **Next: step 10**, on Sonnet, alone.
+- Steps 7 to 10 landed after the compaction that followed step 6.
+  **Next: step 11**, on Sonnet, alone.
 - **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
   `devbox-octo-sts token zacheryph/pi` in the daemon's own command. Never
   print the token or save it. See step 8's Landed note.
@@ -756,6 +756,52 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
 **Verification:** model tests and a capture.
 **Ships alone:** yes · **Rollback:** hide the section.
 **Depends on:** 9 · **Size:** S
+**Landed:** 9a1e49c · 2026-12-12.
+
+- The section (`client/tickets-section.tsx`) sits under the pull requests in
+  the list. Logic is in `client/tickets-model.ts`: one pass over the single
+  `work.tickets` state by each ticket's `scopes`, so a filter switch asks the
+  server for nothing. Rows show key, status pill, summary and priority (plus
+  the sprint under All mine) and open the ticket URL with `openExternalUrl`,
+  like PR rows. Step 11's **Start agent** and step 12's links go in
+  `TicketRow`, under its detail line.
+- The filter is a **device-scope** setting (`shared/ticket-view.ts`), read and
+  saved by the client with `useSettings`; it survives a reload. A plugin
+  server cannot register a device setting (the daemon refuses with "Device
+  settings belong to the client"), so the server does not.
+- Watching: `createTicketSource` starts the `work.tickets` subscription when a
+  Work screen mounts and drops it when the last one unmounts, so the server
+  reads Jira for nobody while Work is closed.
+- Statuses: loading (placeholder), disabled (section hidden: someone who
+  switched Jira off does not want a section about it), missing (the server's
+  message), signed-out (**Sign in to Jira** and the `twg upkeep enable`
+  hint), error (message and **Retry**, which calls `work.jira.refresh`), ok
+  with no tickets (a sentence per filter) and a connection-lost note. A
+  **Refresh** control is in the header. The last tickets stay under a
+  non-ok status, as step 9 sends them.
+- Sign in (`client/sign-in.ts`, `client/terminal.ts`): the client runs the
+  server's `signIn.command`. It creates a terminal with
+  `client.paseo.terminals.create({ workspaceId, name, command, args })` in the
+  workspace with the most recent activity (`workspaces.list` sorted by
+  `activity_at`; a terminal needs a workspace and the screen has none), opens
+  its tab with `client.workspaceLayout(workspaceId).open({ panelId: "paseo/terminal", params: { terminalId } })`
+  (the id is in Paseo's web UI, not in the typings) and then
+  `navigation.openWorkspace` from the screen's props. The SDK has no terminal navigation of its own and no exit event, so
+  it asks `paseo.terminals.list({ workspaceId })` every 2 s whether that one
+  terminal still exists, for at most 10 minutes. When it is gone it calls
+  `work.jira.refresh` once, which every watcher hears; no Jira read happens
+  while waiting. The wait survives the screen unmounting (the user is in the
+  terminal's workspace). The terminal tab is named after its command
+  (`twg login`), not the `name` option.
+- Verified with model, sign-in and source tests (including signed out to ok
+  through the store) and a capture on a private Paseo 0.20.3 against the
+  WRK project: current sprint 3 tickets, next sprint 2, All mine 7. The
+  sign-in flow was driven with a stand-in `twg` that fails with the signed-out
+  error until its `login` has run (the real login is untouched): the button
+  opened the terminal, the terminal ended, and the tickets came in with no
+  reload. Captures are not in the README; step 13 takes them again.
+- `npm run precommit` passes (it needs `npm run deps` first for the other
+  host plugins' `node_modules`).
 
 ### 11. Start agents from a ticket
 
