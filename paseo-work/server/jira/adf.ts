@@ -61,7 +61,7 @@ function lines(node: unknown, prefix = "", depth = 0): string[] {
     case "orderedList":
       return content.flatMap((item, index) => {
         const mark = node.type === "orderedList" ? `${index + 1}. ` : "- ";
-        const inner = lines(item, "  ", depth + 1);
+        const inner = lines(item, `${prefix}  `, depth + 1);
         return inner.length ? [`${prefix}${mark}${inner[0]!.trimStart()}`, ...inner.slice(1)] : [];
       });
     case "tableRow":

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { fakeTwg, FIXTURES, ok } from "./fake-twg.ts";
+import { adfToText } from "./adf.ts";
 import {
   createTwgClient,
   MAX_COMMENT,
@@ -101,5 +102,25 @@ describe("lists", () => {
 
   it("offers a way to sign in", () => {
     expect(setup().client.signIn).toEqual({ command: ["twg", "login"], label: "Sign in to Jira" });
+  });
+});
+
+describe("ADF lists", () => {
+  it("indents a nested list under its item", () => {
+    const text = (value: string) => ({
+      type: "paragraph",
+      content: [{ type: "text", text: value }],
+    });
+    const item = (...content: unknown[]) => ({ type: "listItem", content });
+    const doc = {
+      type: "doc",
+      content: [
+        {
+          type: "bulletList",
+          content: [item(text("outer"), { type: "bulletList", content: [item(text("inner"))] })],
+        },
+      ],
+    };
+    expect(adfToText(doc)).toBe("- outer\n  - inner");
   });
 });

@@ -32,7 +32,8 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
   // Edits are kept in a draft and saved together; it starts from what is saved.
   const current = (draft.current ??= draftOf(values));
   const edit = (change: Partial<JiraDraft>) => {
-    draft.current = { ...current, ...change };
+    // Typing does not re-render, so build on the latest draft, not this render's copy.
+    draft.current = { ...(draft.current ?? current), ...change };
     setProblem(null);
   };
   const save = async () => {

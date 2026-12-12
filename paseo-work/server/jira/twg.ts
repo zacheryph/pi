@@ -423,7 +423,8 @@ export function createTwgClient(options: {
       const data = await call(["jira", "workitem", "get", key, "--comments"], signal);
       const issue = Array.isArray(data) ? data[0] : data;
       if (!isRecord(issue)) throw new JiraError("error", `twg found no ticket ${key}.`);
-      // `get` brings every field: the setting, or the one that has a sprint's shape.
+      // twg's `get` sends no custom fields today, so this usually finds no sprint; kept for the
+      // setting, or a field with a sprint's shape, should a client send them.
       const field =
         options.config().sprintField ||
         Object.keys(issue).find((id) => /^customfield_\d+$/.test(id) && isSprintValue(issue[id]));
