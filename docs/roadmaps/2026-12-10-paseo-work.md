@@ -408,8 +408,11 @@ anyone resuming the run:
 - **Every verification runs the full `npm run precommit`:** step 3's
   regression in `test/scenarios/paseo-actions.test.ts` slipped past
   workspace-only checks.
-- Step 7 landed after the compaction that followed step 6. **Next: step 8**,
-  on Sonnet, alone.
+- Steps 7 and 8 landed after the compaction that followed step 6. **Next:
+  step 9**, on Sonnet, alone.
+- **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
+  `devbox-octo-sts token zacheryph/pi` in the daemon's own command. Never
+  print the token or save it. See step 8's Landed note.
 - **twg** is installed in `~/.local/bin` and signed in. Test data is in Jira
   project WRK (see Spike results, step 2).
 
@@ -671,6 +674,26 @@ list and sends a PR row per open PR, grouped as:
   **Verification:** grouping tests on `githubRuntime` fixtures, and a capture.
   **Ships alone:** yes · **Rollback:** hide the section.
   **Depends on:** 6 · **Size:** M
+  **Landed:** ca72d59 (PR source and section), dae96dc and 6900e60 (review
+  fixes) · 2026-12-11.
+  - PR rows are a new source (`server/sources/workspace-prs.ts`) with
+    `kind: "pr"`. A separate workspace feed (`server/workspaces.ts`) follows
+    `workspaces.list`, and grouping lives in `shared/pull-requests.ts`.
+  - PR rows never count, never push and never show on a pill.
+  - A Pi review request for the same URL folds into the PR row, still counts
+    in the sidebar, and opens Personal Pi's panel.
+  - `reviewDecision: null` means the repository requires no review, so a
+    green PR with no decision is ready.
+  - Captured on a private Paseo 0.20.3 with a real PR (#323, under Failing
+    checks). The capture predates 6900e60's label fix, so it is not in the
+    README; step 13 takes the screenshot again.
+  - **GitHub in this devbox:** Paseo reads PR status with `gh api graphql`.
+    The devbox's `gh` wrapper adds the Octo STS app token only when the
+    arguments name a repo, so those queries go out signed out and hit the
+    shared rate limit. The capture's daemon got `GH_TOKEN` from
+    `devbox-octo-sts token zacheryph/pi`. With that token, Paseo's `gh api
+    user` probe did not get in the way.
+  - The full `npm run precommit` passes.
 
 ### 9. Read my Jira tickets through twg
 
@@ -801,6 +824,11 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   - `docs/paseo/verification.md:37,46,51-53` still cites `attention.list`,
     `forms.watch`, `server/push.test.ts` and the Attention screen. Mark it
     historical, or update it.
+- **Harden step 8's PR feed** (its reviews found these):
+  - retry a failed `workspaces.list` start (`paseo-work/server/hub.ts:127-129`);
+  - page past the first 200 workspaces, and decide on `includeBackground`
+    (`server/workspaces.ts:46,97`);
+  - retake `docs/images/paseo/work-prs.png` and show it in Work's README.
 - **Delete from `paseo-pi/`** what the panel no longer needs. Step 7 removed
   the screen, `push.ts`, `attention.list`, `attention.watch` and
   `forms.watch`. The panel still reads `attention.agent`, which needs
