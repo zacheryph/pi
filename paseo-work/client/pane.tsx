@@ -10,21 +10,33 @@
  *   (`rowControls`). An owed item whose source cannot both reply and dismiss falls back to its
  *   `row.deepLink`: Personal Pi's attention panel, where it can.
  * - Every row can open its agent.
+ * - A pull request row (`kind: "pr"`) has no agent: its pane (`PrPane`) opens the PR, its
+ *   workspace, the workspace's agents and any Personal Pi review request folded into it.
  */
 import { useAgent, type PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import type { WorkOutcome, WorkQuestion, WorkResponse, WorkRow } from "../shared/rows.ts";
+import type {
+  PrGroup,
+  WorkDeepLink,
+  WorkOutcome,
+  WorkQuestion,
+  WorkResponse,
+  WorkRow,
+} from "../shared/rows.ts";
 import {
   choose,
   complete,
   detailText,
   emptyDrafts,
+  checksText,
   kindLabel,
   outcomeText,
   permissionButtons,
+  prName,
+  reviewText,
   replyArgs,
   rowControls,
   rowIcon,
@@ -48,8 +60,8 @@ export interface WorkActions {
   /** Run one of the row's source actions (`reply`, `dismiss`, `open`, `loadDetail`). */
   run(key: string, action: string, args?: unknown): Promise<WorkOutcome>;
   openUrl(url: string): void;
-  /** Open the row's deep link in its workspace. */
-  openDeepLink(row: WorkRow): void;
+  /** Open a deep link in a workspace: the row's own, or a folded review request's. */
+  openDeepLink(target: { workspaceId: string; deepLink: WorkDeepLink }): void;
 }
 
 /** The pane's widest content: Paseo's chat column. */
@@ -61,12 +73,74 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 // A row of the list
 // ---------------------------------------------------------------------------------------------
 
-export function InboxRow(props: {
+interface InboxRowProps {
   look: Look;
   row: WorkRow;
   selected: boolean;
   onPress: () => void;
-}) {
+}
+
+export function InboxRow(props: InboxRowProps) {
+  return props.row.pr ? <PrListRow {...props} /> : <AgentListRow {...props} />;
+}
+
+/** The colour of a pull request group: red for what is failing, green for what can merge. */
+function groupColor(look: Look, group: PrGroup): string {
+  const { colors } = look;
+  switch (group) {
+    case "failing":
+      return colors.statusDanger;
+    case "changes":
+    case "conflicting":
+      return colors.statusWarning;
+    case "ready":
+      return colors.statusSuccess;
+    default:
+      return colors.foregroundMuted;
+  }
+}
+
+/** A pull request in the list: its title, then which it is, then how its checks and review stand. */
+function PrListRow(props: InboxRowProps) {
+  const { look, row } = props;
+  const { colors } = look;
+  const pr = row.pr!;
+  const status = [checksText(pr), reviewText(pr)].filter(Boolean).join(" · ");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: props.selected }}
+      testID={`work-row-${row.key}`}
+      onPress={props.onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        gap: 12,
+        paddingHorizontal: look.inset,
+        paddingVertical: 10,
+        backgroundColor: props.selected || pressed ? colors.surface2 : "transparent",
+        borderLeftWidth: 3,
+        borderLeftColor: props.selected ? colors.accent : "transparent",
+      })}
+    >
+      <View style={{ paddingTop: 2 }}>
+        <Icon name={rowIcon(row)} size={16} color={groupColor(look, pr.group)} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 14 }}>
+          {row.title}
+        </Text>
+        <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+          {prName(pr)}
+        </Text>
+        <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+          {status}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function AgentListRow(props: InboxRowProps) {
   const { look, row } = props;
   const { colors } = look;
   const agent = useAgentName(row.agentId);
@@ -118,8 +192,9 @@ export function InboxRow(props: {
 function StatePill({ look, row }: { look: Look; row: WorkRow }) {
   const { colors } = look;
   const text = stateText(row);
-  const color =
-    text === "Blocking"
+  const color = row.pr
+    ? groupColor(look, row.pr.group)
+    : text === "Blocking"
       ? colors.statusDanger
       : text === "Stale"
         ? colors.foregroundMuted
@@ -143,7 +218,7 @@ function StatePill({ look, row }: { look: Look; row: WorkRow }) {
 // The reading pane
 // ---------------------------------------------------------------------------------------------
 
-export function WorkPane(props: {
+interface WorkPaneProps {
   look: Look;
   row: WorkRow;
   now: number;
@@ -151,7 +226,159 @@ export function WorkPane(props: {
   onOpenAgent: ((agentId: string) => void) | undefined;
   onOpenWorkspace: ((workspaceId: string) => void) | undefined;
   onBack: (() => void) | undefined;
+}
+
+export function WorkPane(props: WorkPaneProps) {
+  return props.row.pr ? <PrPane {...props} /> : <AgentPane {...props} />;
+}
+
+/** A pull request: how it stands, and where to go from it (the PR, its workspace, its agents). */
+function PrPane(props: WorkPaneProps) {
+  const { look, row, actions } = props;
+  const { colors } = look;
+  const pr = row.pr!;
+  const facts = [
+    reviewText(pr),
+    checksText(pr),
+    pr.conflicting ? "Has merge conflicts" : null,
+  ].filter((fact): fact is string => !!fact);
+  return (
+    <View style={{ flex: 1 }} testID="work-pane">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: look.inset }}>
+        <View style={{ width: "100%", maxWidth: PANE_WIDTH, gap: 12 }}>
+          {props.onBack ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to the list"
+              testID="work-back"
+              onPress={props.onBack}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                alignSelf: "flex-start",
+              }}
+            >
+              <Icon name="ChevronLeft" size={16} color={colors.foregroundMuted} />
+              <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>Work</Text>
+            </Pressable>
+          ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            <Icon name={rowIcon(row)} size={14} color={colors.foregroundMuted} />
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+              {`${kindLabel(row)} · ${prName(pr)}`}
+            </Text>
+            <StatePill look={look} row={row} />
+          </View>
+          <Text style={{ color: colors.foreground, fontSize: 17 }}>{row.title}</Text>
+          {rowMeta(row, props.now) ? (
+            <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+              {rowMeta(row, props.now)}
+            </Text>
+          ) : null}
+          <View style={{ gap: 2 }} testID="work-pr-status">
+            {facts.map((fact) => (
+              <Text key={fact} style={{ color: colors.foreground, fontSize: 14 }}>
+                {fact}
+              </Text>
+            ))}
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {row.link ? (
+              <Button
+                look={look}
+                primary
+                label="Open PR"
+                testID="work-open-pr"
+                onPress={() => actions.openUrl(row.link!.url)}
+              />
+            ) : null}
+            {props.onOpenWorkspace && row.workspaceId ? (
+              <Button
+                look={look}
+                label="Open workspace"
+                testID="work-open-workspace"
+                onPress={() => props.onOpenWorkspace?.(row.workspaceId)}
+              />
+            ) : null}
+          </View>
+          {pr.reviews.length ? (
+            <View style={{ gap: 8 }} testID="work-pr-reviews">
+              <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
+                Review requested
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {pr.reviews.map((review) => (
+                  <ReviewButton
+                    key={review.key}
+                    look={look}
+                    review={review}
+                    onOpen={() => {
+                      if (review.deepLink && review.workspaceId) {
+                        actions.openDeepLink({
+                          workspaceId: review.workspaceId,
+                          deepLink: review.deepLink,
+                        });
+                        props.onOpenWorkspace?.(review.workspaceId);
+                      } else props.onOpenAgent?.(review.agentId);
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
+          {pr.agentIds.length && props.onOpenAgent ? (
+            <View style={{ gap: 8 }} testID="work-pr-agents">
+              <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
+                Agents in this workspace
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {pr.agentIds.map((agentId) => (
+                  <AgentButton
+                    key={agentId}
+                    look={look}
+                    agentId={agentId}
+                    onOpen={() => props.onOpenAgent?.(agentId)}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function AgentButton(props: { look: Look; agentId: string; onOpen: () => void }) {
+  const name = useAgentName(props.agentId);
+  return (
+    <Button
+      look={props.look}
+      label={name}
+      testID={`work-open-agent-${props.agentId}`}
+      onPress={props.onOpen}
+    />
+  );
+}
+
+function ReviewButton(props: {
+  look: Look;
+  review: { key: string; agentId: string; title: string };
+  onOpen: () => void;
 }) {
+  const name = useAgentName(props.review.agentId);
+  return (
+    <Button
+      look={props.look}
+      label={`${props.review.title} · ${name}`}
+      testID="work-open-review"
+      onPress={props.onOpen}
+    />
+  );
+}
+
+function AgentPane(props: WorkPaneProps) {
   const { look, row, actions } = props;
   const { colors } = look;
   const agent = useAgentName(row.agentId);
@@ -368,7 +595,7 @@ export function WorkPane(props: {
                 label="Open in agent"
                 testID="work-open-in-agent"
                 onPress={() => {
-                  actions.openDeepLink(row);
+                  actions.openDeepLink({ workspaceId: row.workspaceId, deepLink: row.deepLink! });
                   props.onOpenWorkspace?.(row.workspaceId);
                 }}
               />

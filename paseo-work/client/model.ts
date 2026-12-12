@@ -5,7 +5,9 @@
  * plugins cannot import each other.
  */
 import {
+  PR_GROUPS,
   sortRows,
+  type PrGroup,
   type WorkAction,
   type WorkEvent,
   type WorkOutcome,
@@ -31,27 +33,55 @@ export function applyWorkEvent(rows: Rows, event: WorkEvent): Rows {
 }
 
 export interface WorkList {
-  /** In list order: blocking first, then by kind, oldest first. */
+  /**
+   * Every row the screen lists, in list order: what needs you (blocking first, then by kind,
+   * oldest first), then the pull requests by group. A review request folded into a pull
+   * request's row is not here.
+   */
   rows: readonly WorkRow[];
+  /** What needs you: `rows` without the pull requests. */
+  needs: readonly WorkRow[];
+  /** The pull requests, by group. */
+  prs: readonly WorkRow[];
   /** Rows an agent waits on. */
   blocking: number;
-  /** Every other row: errors and what agents owe. */
+  /** Every other row that needs you: errors and what agents owe. Pull requests are not counted. */
   other: number;
 }
 
-export function workList(rows: Rows): WorkList {
-  const sorted = sortRows(rows.values());
-  const blocking = sorted.filter((row) => row.blocking).length;
-  return { rows: sorted, blocking, other: sorted.length - blocking };
+/** The owed rows that pull request rows have folded in, each with the key of the row that did. */
+export function foldedKeys(rows: Iterable<WorkRow>): Map<string, string> {
+  const folded = new Map<string, string>();
+  for (const row of rows)
+    for (const review of row.pr?.reviews ?? []) folded.set(review.key, row.key);
+  return folded;
 }
 
-/** The sidebar count: every row, or null with none. */
+/** The pull request row a key was folded into, or null when it is not folded. */
+export const foldedInto = (rows: Rows, key: string): string | null =>
+  foldedKeys(rows.values()).get(key) ?? null;
+
+export function workList(rows: Rows): WorkList {
+  const folded = foldedKeys(rows.values());
+  const sorted = sortRows([...rows.values()].filter((row) => !folded.has(row.key)));
+  const needs = sorted.filter((row) => row.kind !== "pr");
+  const blocking = needs.filter((row) => row.blocking).length;
+  return {
+    rows: sorted,
+    needs,
+    prs: sorted.filter((row) => row.kind === "pr"),
+    blocking,
+    other: needs.length - blocking,
+  };
+}
+
+/** The sidebar count: every row that needs you (no pull requests), or null with none. */
 export const countText = (list: Pick<WorkList, "blocking" | "other">): string | null => {
   const total = list.blocking + list.other;
   return total ? String(total) : null;
 };
 
-/** `2 waiting · 1 error · 3 owed`, or null with no rows. */
+/** `2 waiting · 1 error · 3 owed · 4 pull requests`, or null with no rows. */
 export function summaryText(rows: readonly WorkRow[]): string | null {
   const count = (kinds: readonly WorkRow["kind"][]) =>
     rows.filter((row) => kinds.includes(row.kind)).length;
@@ -59,9 +89,11 @@ export function summaryText(rows: readonly WorkRow[]): string | null {
   const waiting = count(["question", "permission"]);
   const errors = count(["error"]);
   const owed = count(["owed"]);
+  const prs = count(["pr"]);
   if (waiting) parts.push(`${waiting} waiting`);
   if (errors) parts.push(`${errors} error${errors === 1 ? "" : "s"}`);
   if (owed) parts.push(`${owed} owed`);
+  if (prs) parts.push(`${prs} pull request${prs === 1 ? "" : "s"}`);
   return parts.length ? parts.join(" · ") : null;
 }
 
@@ -118,6 +150,8 @@ export function rowIcon(row: WorkRow): string {
       return "TriangleAlert";
     case "owed":
       return CATEGORY_ICON[row.category ?? ""] ?? "CircleAlert";
+    case "pr":
+      return "GitPullRequest";
   }
 }
 
@@ -141,11 +175,66 @@ export function kindLabel(row: WorkRow): string {
       if (!category) return "Owed";
       return CATEGORY_NAME[category] ?? category.charAt(0).toUpperCase() + category.slice(1);
     }
+    case "pr":
+      return "Pull request";
   }
 }
 
+/** A pull request group's heading and the pill that names its state. */
+export const PR_GROUP_TEXT: Record<PrGroup, { heading: string; pill: string }> = {
+  failing: { heading: "Failing checks", pill: "Failing" },
+  changes: { heading: "Changes requested", pill: "Changes" },
+  conflicting: { heading: "Conflicting", pill: "Conflict" },
+  ready: { heading: "Ready to merge", pill: "Ready" },
+  waiting: { heading: "Waiting on review", pill: "Waiting" },
+  draft: { heading: "Draft", pill: "Draft" },
+};
+
+/** The pull requests in each group, in group order; a group with none is left out. */
+export function prSections(
+  rows: readonly WorkRow[],
+): Array<{ group: PrGroup; heading: string; rows: WorkRow[] }> {
+  return PR_GROUPS.map((group) => ({
+    group,
+    heading: PR_GROUP_TEXT[group].heading,
+    rows: rows.filter((row) => row.pr?.group === group),
+  })).filter((section) => section.rows.length);
+}
+
+/** `3 of 5 checks passed · 1 failed`, `Checks running`, `No checks`: what a PR's checks come to. */
+export function checksText(pr: NonNullable<WorkRow["pr"]>): string {
+  const { checks } = pr;
+  if (!checks) {
+    if (pr.checksStatus === "success") return "Checks passed";
+    if (pr.checksStatus === "failure") return "Checks failed";
+    if (pr.checksStatus === "pending") return "Checks running";
+    return "No checks";
+  }
+  const total = checks.passed + checks.failed + checks.pending;
+  const parts = [`${checks.passed} of ${total} check${total === 1 ? "" : "s"} passed`];
+  if (checks.failed) parts.push(`${checks.failed} failed`);
+  if (checks.pending) parts.push(`${checks.pending} running`);
+  return parts.join(" · ");
+}
+
+/** `#12 · acme/repo · Workspace name`: how a pull request row says which it is. */
+export function prName(pr: NonNullable<WorkRow["pr"]>): string {
+  return [pr.number === undefined ? null : `#${pr.number}`, pr.repo ?? null, pr.workspaceName]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+}
+
+/** The review's state in words, or null for a draft nobody reviewed. */
+export function reviewText(pr: NonNullable<WorkRow["pr"]>): string | null {
+  if (pr.review === "approved") return "Approved";
+  if (pr.review === "changes_requested") return "Changes requested";
+  if (pr.draft) return null;
+  return "Waiting on review";
+}
+
 /** The row's state as a pill's text. */
-export function stateText(row: WorkRow): "Blocking" | "Error" | "Ready" | "Stale" {
+export function stateText(row: WorkRow): string {
+  if (row.pr) return PR_GROUP_TEXT[row.pr.group].pill;
   if (row.blocking) return "Blocking";
   if (row.kind === "error") return "Error";
   return row.stale ? "Stale" : "Ready";
@@ -164,6 +253,7 @@ export function ago(since: number, now: number): string {
 
 /** `Asked 5m ago`, `Failed 2h ago`, `Raised 1d ago`. */
 export function rowMeta(row: WorkRow, now: number): string {
+  if (row.kind === "pr") return row.pr?.branch ? `Branch ${row.pr.branch}` : "";
   const verb =
     row.kind === "question" || row.kind === "permission"
       ? "Asked"

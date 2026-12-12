@@ -9,6 +9,10 @@
  * - `error`: an agent stopped on an error (`requiresAttention`, `attentionReason: "error"`).
  * - `owed`: something an agent owes you that does not block it, such as a pull request to
  *   review, from Personal Pi's `pi.attention` agent metadata.
+ * - `pr`: a workspace's open pull request and its status, from Paseo's workspace list. It is
+ *   not something that needs you: it never blocks, the screen lists it in its own "Pull
+ *   requests" section, and it is left out of the sidebar's count, the agents' pills and pushes.
+ *   It has no agent (`agentId` is empty) and `pr` holds what the section shows.
  *
  * `capabilities` says what the row's source can do with it here. What it cannot do happens
  * in another plugin's panel, which `deepLink` names (`workspaceLayout(workspaceId).open(deepLink)`).
@@ -16,7 +20,7 @@
 import { defineRpc, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const WORK_KINDS = ["question", "permission", "error", "owed"] as const;
+export const WORK_KINDS = ["question", "permission", "error", "owed", "pr"] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
 
 /** What a source can do with a row: answer it, reply to it, dismiss it, open it, load more. */
@@ -48,6 +52,56 @@ export const workDeepLinkSchema = z.object({
 });
 export type WorkDeepLink = z.infer<typeof workDeepLinkSchema>;
 
+/**
+ * A pull request's group, in the order the section lists them and the order that decides it
+ * when several apply (`shared/pull-requests.ts`): the first that fits wins.
+ */
+export const PR_GROUPS = [
+  "failing",
+  "changes",
+  "conflicting",
+  "ready",
+  "waiting",
+  "draft",
+] as const;
+export type PrGroup = (typeof PR_GROUPS)[number];
+
+/** What a `pr` row shows about its pull request. */
+export const workPrSchema = z.object({
+  group: z.enum(PR_GROUPS),
+  number: z.number().optional(),
+  /** `owner/name`, when Paseo knows the repository. */
+  repo: z.string().optional(),
+  branch: z.string().optional(),
+  /** The workspace's name. */
+  workspaceName: z.string(),
+  draft: z.boolean(),
+  conflicting: z.boolean(),
+  review: z.enum(["approved", "changes_requested", "pending"]).optional(),
+  checksStatus: z.enum(["success", "pending", "failure", "none"]).optional(),
+  /** Counts of the checks that ran (skipped ones left out); cancelled counts as failed. */
+  checks: z.object({ passed: z.number(), failed: z.number(), pending: z.number() }).optional(),
+  /** The agents in the workspace, each of which the pane can open. */
+  agentIds: z.array(z.string()),
+  /**
+   * Personal Pi review requests for this same pull request (`pi.attention` owed items of
+   * category `review` whose link is the PR's URL). Each is folded into this row: the screen
+   * lists the PR once and opens the item's `deepLink` from here.
+   */
+  reviews: z.array(
+    z.object({
+      /** The owed row's key. */
+      key: z.string(),
+      agentId: z.string(),
+      /** The agent's workspace: where the deep link opens. */
+      workspaceId: z.string(),
+      title: z.string(),
+      deepLink: workDeepLinkSchema.optional(),
+    }),
+  ),
+});
+export type WorkPr = z.infer<typeof workPrSchema>;
+
 export const workRowSchema = z.object({
   /** Unique across every source and agent. */
   key: z.string(),
@@ -77,6 +131,8 @@ export const workRowSchema = z.object({
   actions: z.array(workActionSchema).optional(),
   capabilities: z.array(z.enum(WORK_CAPABILITIES)),
   deepLink: workDeepLinkSchema.optional(),
+  /** A `pr` row's pull request. */
+  pr: workPrSchema.optional(),
 });
 export type WorkRow = z.infer<typeof workRowSchema>;
 
@@ -145,13 +201,18 @@ export const workRun = defineRpc({
   output: workOutcomeSchema,
 });
 
-/** The rows in the order the screen lists them: blocking first, then by kind, oldest first. */
+/**
+ * The rows in the order the screen lists them: blocking first, then by kind, oldest first; the
+ * pull requests come last, by group.
+ */
 export function sortRows(rows: Iterable<WorkRow>): WorkRow[] {
-  const order: Record<WorkKind, number> = { question: 0, permission: 1, error: 2, owed: 3 };
+  const order: Record<WorkKind, number> = { question: 0, permission: 1, error: 2, owed: 3, pr: 4 };
+  const group = (row: WorkRow) => (row.pr ? PR_GROUPS.indexOf(row.pr.group) : 0);
   return [...rows].sort(
     (a, b) =>
       Number(b.blocking) - Number(a.blocking) ||
       order[a.kind] - order[b.kind] ||
+      group(a) - group(b) ||
       Number(!!a.stale) - Number(!!b.stale) ||
       a.since - b.since ||
       a.key.localeCompare(b.key),

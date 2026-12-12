@@ -34,11 +34,11 @@ export default function contribute(client: PluginClientContext) {
       client.rpc(workRun, { key, action, ...(args === undefined ? {} : { args }) }),
     openUrl: (url) => void openExternalUrl(url).catch(() => undefined),
     // Another plugin's panel, in the row's workspace: `personal-pi/attention` on the item.
-    openDeepLink: (row) => {
-      if (row.deepLink && row.workspaceId)
-        client.workspaceLayout(row.workspaceId).open({
-          panelId: row.deepLink.panelId,
-          params: row.deepLink.params,
+    openDeepLink: ({ workspaceId, deepLink }) => {
+      if (workspaceId)
+        client.workspaceLayout(workspaceId).open({
+          panelId: deepLink.panelId,
+          params: deepLink.params,
         });
     },
   };

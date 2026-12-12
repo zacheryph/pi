@@ -5,6 +5,41 @@
 import type { PaseoAgentPermissionResponse } from "@getpaseo/client";
 
 import type { AgentListObserver, WorkAgent, WorkPaseo, WorkPermissionRequest } from "./agents.ts";
+import type { WorkspaceListObserver, WorkWorkspace } from "./workspaces.ts";
+
+/** A workspace; `pullRequest` sets its `githubRuntime.pullRequest`. */
+export function workspace(
+  id: string,
+  pullRequest?: Record<string, unknown> | null,
+  extra: Partial<WorkWorkspace> = {},
+): WorkWorkspace {
+  return {
+    id,
+    name: `Workspace ${id}`,
+    projectDisplayName: "repo",
+    branch: `branch-${id}`,
+    createdAt: "2026-12-10T10:00:00.000Z",
+    archivingAt: null,
+    ...(pullRequest === undefined ? {} : { githubRuntime: { pullRequest } }),
+    ...extra,
+  } as WorkWorkspace;
+}
+
+/** A pull request as a descriptor carries it: open, not a draft, nothing yet reviewed or run. */
+export function pullRequest(number: number, extra: Record<string, unknown> = {}) {
+  return {
+    number,
+    url: `https://github.com/acme/repo/pull/${number}`,
+    title: `Change ${number}`,
+    state: "open",
+    baseRefName: "main",
+    headRefName: `branch-${number}`,
+    isMerged: false,
+    repoOwner: "acme",
+    repoName: "repo",
+    ...extra,
+  };
+}
 
 export function agent(id: string, extra: Partial<WorkAgent> = {}): WorkAgent {
   return {
@@ -46,9 +81,12 @@ export function question(id: string, extra: Partial<WorkPermissionRequest> = {})
   } as WorkPermissionRequest;
 }
 
-export function fakePaseo(initial: WorkAgent[] = []) {
+export function fakePaseo(initial: WorkAgent[] = [], initialWorkspaces: WorkWorkspace[] = []) {
   let observer: AgentListObserver | null = null;
-  const calls = { list: 0, release: 0, subscribe: 0 };
+  let workspaceObserver: WorkspaceListObserver | null = null;
+  let workspaces = initialWorkspaces;
+  let failWorkspaces: Error | null = null;
+  const calls = { list: 0, release: 0, subscribe: 0, workspaceList: 0, workspaceRelease: 0 };
   const responses: Array<{
     agentId: string;
     requestId: string;
@@ -58,6 +96,27 @@ export function fakePaseo(initial: WorkAgent[] = []) {
   let failRespond: Error | null = null;
   let agents = initial;
   const api: WorkPaseo = {
+    workspaces: {
+      async list() {
+        calls.workspaceList += 1;
+        if (failWorkspaces) throw failWorkspaces;
+        return {
+          entries: workspaces,
+          subscription: {
+            subscribe(next) {
+              workspaceObserver = next;
+              return () => {
+                if (workspaceObserver === next) workspaceObserver = null;
+              };
+            },
+            async release() {
+              calls.workspaceRelease += 1;
+              workspaceObserver = null;
+            },
+          },
+        };
+      },
+    },
     agents: {
       async list() {
         calls.list += 1;
@@ -94,6 +153,24 @@ export function fakePaseo(initial: WorkAgent[] = []) {
     subscribed: () => observer !== null,
     failList(error: Error | null) {
       failList = error;
+    },
+    failWorkspaces(error: Error | null) {
+      failWorkspaces = error;
+    },
+    snapshotWorkspaces(next: WorkWorkspace[]) {
+      workspaces = next;
+      workspaceObserver?.snapshot({ entries: next });
+    },
+    upsertWorkspace(next: WorkWorkspace) {
+      workspaces = [...workspaces.filter((each) => each.id !== next.id), next];
+      workspaceObserver?.update({
+        type: "workspace_update",
+        payload: { kind: "upsert", workspace: next },
+      });
+    },
+    removeWorkspace(id: string) {
+      workspaces = workspaces.filter((each) => each.id !== id);
+      workspaceObserver?.update({ type: "workspace_update", payload: { kind: "remove", id } });
     },
     failRespond(error: Error | null) {
       failRespond = error;

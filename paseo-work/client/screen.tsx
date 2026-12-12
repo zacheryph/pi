@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 
 import type { WorkRow } from "../shared/rows.ts";
-import { nextSelection, summaryText } from "./model.ts";
+import { foldedInto, nextSelection, prSections, summaryText } from "./model.ts";
 import { InboxRow, Message, WorkPane, type Look, type WorkActions } from "./pane.tsx";
 import type { WorkStore } from "./store.ts";
 
@@ -28,6 +28,10 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions) {
     const rows = snapshot.list.rows;
     const [selected, setSelected] = useState<string | null>(props.params.item ?? null);
     const requested = useRef<string | null>(props.params.item ?? null);
+    // A review request folded into a pull request's row opens on that row.
+    const asked = requested.current
+      ? (foldedInto(snapshot.rows, requested.current) ?? requested.current)
+      : null;
     useEffect(() => {
       if (props.params.item) {
         requested.current = props.params.item;
@@ -35,12 +39,12 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions) {
       }
     }, [props.params.item]);
     const before = useRef<readonly WorkRow[]>(rows);
-    const current = nextSelection(before.current, rows, selected, !compact, requested.current);
+    const current = nextSelection(before.current, rows, selected, !compact, asked);
     useEffect(() => {
       before.current = rows;
-      if (rows.some((row) => row.key === requested.current)) requested.current = null;
+      if (rows.some((row) => row.key === asked)) requested.current = null;
       if (current !== selected) setSelected(current);
-    }, [rows, current, selected]);
+    }, [rows, current, selected, asked]);
     const select = (key: string | null) => {
       requested.current = null;
       setSelected(key);
@@ -62,7 +66,8 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions) {
     const list = (
       <Inbox
         look={look}
-        rows={rows}
+        needs={snapshot.list.needs}
+        prs={snapshot.list.prs}
         selected={compact ? null : (current ?? null)}
         status={snapshot.status}
         error={snapshot.error}
@@ -114,16 +119,18 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions) {
 
 function Inbox(props: {
   look: Look;
-  rows: readonly WorkRow[];
+  needs: readonly WorkRow[];
+  prs: readonly WorkRow[];
   selected: string | null;
   status: string;
   error: Error | undefined;
   onSelect: (key: string) => void;
 }) {
-  const { look, rows } = props;
+  const { look, needs, prs } = props;
+  const rows = [...needs, ...prs];
   const { colors } = look;
   let empty: string | null = null;
-  if (!rows.length)
+  if (!needs.length)
     empty =
       props.status === "connecting"
         ? "Loading…"
@@ -153,7 +160,7 @@ function Inbox(props: {
         </View>
       ) : (
         <View>
-          {rows.map((row) => (
+          {needs.map((row) => (
             <InboxRow
               key={row.key}
               look={look}
@@ -164,6 +171,44 @@ function Inbox(props: {
           ))}
         </View>
       )}
+      {prs.length ? (
+        <View testID="work-prs">
+          <View style={{ paddingHorizontal: look.inset, paddingBottom: 4 }}>
+            <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>
+              Pull requests
+            </Text>
+          </View>
+          {prSections(prs).map((section) => (
+            <View key={section.group} testID={`work-prs-${section.group}`}>
+              <View
+                style={{
+                  paddingHorizontal: look.inset,
+                  paddingTop: 8,
+                  paddingBottom: 2,
+                  flexDirection: "row",
+                  gap: 6,
+                }}
+              >
+                <Text style={{ color: colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
+                  {section.heading}
+                </Text>
+                <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                  {section.rows.length}
+                </Text>
+              </View>
+              {section.rows.map((row) => (
+                <InboxRow
+                  key={row.key}
+                  look={look}
+                  row={row}
+                  selected={row.key === props.selected}
+                  onPress={() => props.onSelect(row.key)}
+                />
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : null}
     </ScrollView>
   );
 }

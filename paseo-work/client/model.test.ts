@@ -9,10 +9,15 @@ import {
   applyWorkEvent,
   choose,
   complete,
+  checksText,
   countText,
   detailText,
   emptyDrafts,
+  foldedInto,
   kindLabel,
+  prName,
+  prSections,
+  reviewText,
   NO_ROWS,
   nextSelection,
   notificationTarget,
@@ -276,5 +281,76 @@ describe("what a row's capabilities draw", () => {
     expect(detailText({ lines: 2 })).toBe('{\n  "lines": 2\n}');
     expect(detailText(undefined)).toBe("");
     expect(detailText("x".repeat(5_000))).toHaveLength(4_000);
+  });
+});
+
+describe("pull request rows", () => {
+  const pr = (key: string, group: NonNullable<WorkRow["pr"]>["group"], extra = {}): WorkRow =>
+    row(key, {
+      agentId: "",
+      source: "pr",
+      kind: "pr",
+      blocking: false,
+      capabilities: [],
+      pr: {
+        group,
+        number: 7,
+        repo: "acme/repo",
+        workspaceName: "feature",
+        draft: false,
+        conflicting: false,
+        agentIds: [],
+        reviews: [],
+        ...extra,
+      },
+    });
+  const snapshot = (...rows: WorkRow[]) => applyWorkEvent(NO_ROWS, { type: "snapshot", rows });
+
+  it("lists them last by group, and counts none of them as needing you", () => {
+    const rows = snapshot(pr("d", "draft"), pr("f", "failing"), owed("o"), pr("r", "ready"));
+    const list = workList(rows);
+    expect(list.rows.map((each) => each.key)).toEqual(["o", "f", "r", "d"]);
+    expect(list.needs.map((each) => each.key)).toEqual(["o"]);
+    expect(list.blocking).toBe(0);
+    expect(countText(list)).toBe("1");
+    expect(countText(workList(snapshot(pr("f", "failing"))))).toBeNull();
+    expect(summaryText(list.rows)).toBe("1 owed · 3 pull requests");
+    expect(prSections(list.prs).map((section) => section.heading)).toEqual([
+      "Failing checks",
+      "Ready to merge",
+      "Draft",
+    ]);
+  });
+
+  it("gives an agent's pill no pull request, and folds a review request into its row", () => {
+    const review = owed("a/pi/git.attention/42", { category: "review" });
+    const rows = snapshot(
+      review,
+      pr("w/pr", "waiting", {
+        reviews: [{ key: review.key, agentId: "a", workspaceId: "ws", title: "Review" }],
+      }),
+    );
+    expect(agentRows(rows.values(), "a").map((each) => each.key)).toEqual([review.key]);
+    expect(workList(rows).rows.map((each) => each.key)).toEqual(["w/pr"]);
+    expect(foldedInto(rows, review.key)).toBe("w/pr");
+    expect(foldedInto(rows, "w/pr")).toBeNull();
+    expect(countText(workList(rows))).toBeNull();
+  });
+
+  it("says how a pull request reads", () => {
+    const failing = pr("f", "failing", {
+      checks: { passed: 3, failed: 1, pending: 1 },
+      review: "changes_requested",
+    });
+    expect(stateText(failing)).toBe("Failing");
+    expect(kindLabel(failing)).toBe("Pull request");
+    expect(rowIcon(failing)).toBe("GitPullRequest");
+    expect(prName(failing.pr!)).toBe("#7 · acme/repo · feature");
+    expect(checksText(failing.pr!)).toBe("3 of 5 checks passed · 1 failed · 1 running");
+    expect(checksText(pr("n", "waiting").pr!)).toBe("No checks");
+    expect(checksText(pr("s", "ready", { checksStatus: "success" }).pr!)).toBe("Checks passed");
+    expect(reviewText(failing.pr!)).toBe("Changes requested");
+    expect(reviewText(pr("w", "waiting").pr!)).toBe("Waiting on review");
+    expect(reviewText(pr("d", "draft", { draft: true }).pr!)).toBeNull();
   });
 });

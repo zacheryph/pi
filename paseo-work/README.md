@@ -23,6 +23,17 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   Personal Pi agents, running or stopped. **Open in agent** opens Personal Pi's
   Attention panel on the item in its workspace, where you reply or dismiss.
 - Every row has **Open agent**.
+- **Pull requests**: every workspace on the daemon with an open pull request
+  shows once, under the rows that need you, grouped by how it stands: failing
+  checks, changes requested, conflicting, ready to merge, waiting on review,
+  draft. A row shows the title, number, repository and workspace, its state and
+  a checks summary. Its pane has **Open PR**, **Open workspace** and the
+  workspace's agents, each opening its agent. A merged or closed pull request
+  leaves the list as soon as Paseo says so. They never count in the sidebar,
+  never show on an agent's pill and never push: nothing waits on them.
+- A Personal Pi review request for a pull request listed there is folded into
+  its row (one row, not two) as **Review requested**, which opens Personal Pi's
+  Attention panel on the item.
 - A **Needs you** pill in every agent's composer, whatever its provider, shown
   only while the agent has rows ("1 question", "3 need you"). It opens Work on
   the agent's first row.
@@ -40,18 +51,24 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
 
 ## Where the rows come from
 
-Work reads only Paseo's own channels, through one agent-list subscription its
-server holds while any client watches:
+Work reads only Paseo's own channels, through one agent-list and one
+workspace-list subscription its server holds while any client watches:
 
-| Row          | Source                                                                          | Acted on                                    |
-| ------------ | ------------------------------------------------------------------------------- | ------------------------------------------- |
-| `question`   | an agent's pending permission request of kind `question`                        | `respondToPermission` from Work's server    |
-| `permission` | any other pending permission request                                            | `respondToPermission`                       |
-| `error`      | `requiresAttention` with `attentionReason: "error"`                             | open the agent                              |
-| `owed`       | Personal Pi's `pi.attention` agent metadata (`shared/pi-attention-metadata.ts`) | Personal Pi's `personal-pi/attention` panel |
+| Row          | Source                                                                          | Acted on                                       |
+| ------------ | ------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `question`   | an agent's pending permission request of kind `question`                        | `respondToPermission` from Work's server       |
+| `permission` | any other pending permission request                                            | `respondToPermission`                          |
+| `error`      | `requiresAttention` with `attentionReason: "error"`                             | open the agent                                 |
+| `owed`       | Personal Pi's `pi.attention` agent metadata (`shared/pi-attention-metadata.ts`) | Personal Pi's `personal-pi/attention` panel    |
+| `pr`         | a workspace's `githubRuntime.pullRequest`, from one workspace-list subscription | open the PR, workspace or agent, in the client |
 
 A waiting permission request does not set `requiresAttention`, so questions
-come from `pendingPermissions` only. Answers go back as Paseo's chat sends
+come from `pendingPermissions` only.
+
+A pull request is in the first group that fits: failing (`checksStatus:
+"failure"`), changes requested, conflicting (`mergeable: "CONFLICTING"`), then
+ready (approved, checks not pending, not a draft), waiting on review, or draft.
+`shared/pull-requests.ts` holds the rule. Answers go back as Paseo's chat sends
 them, `updatedInput.answers` keyed by each question's `header` (a multi-select
 answer is the chosen labels and then your words, joined with `", "`), plus
 `notes` per header and one `note`, which Paseo passes to the provider
@@ -60,6 +77,9 @@ untouched. Personal Pi turns them back into pi-ask's answers, notes included.
 ```mermaid
 flowchart LR
   paseo["Paseo daemon<br/>agent list"] -->|"pendingPermissions,<br/>requiresAttention, metadata"| feed["Work server<br/>one subscription"]
+  paseo -->|"githubRuntime.pullRequest"| feed
+  feed --> prs["workspacePrSource"]
+  prs --> hub
   feed --> native["paseoNativeSource"]
   feed --> pi["piMetadataSource"]
   native --> hub["hub: merged rows"]

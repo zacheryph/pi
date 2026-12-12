@@ -8,6 +8,8 @@
  */
 import type { PaseoAgent, PaseoAgentPermissionResponse } from "@getpaseo/client";
 
+import type { WorkspacesApi } from "./workspaces.ts";
+
 /** One agent as Work reads it: a subset of the SDK's agent snapshot. */
 export type WorkAgent = Pick<
   PaseoAgent,
@@ -38,6 +40,7 @@ export interface AgentListObserver {
 
 /** The part of `PaseoApi` Work uses. */
 export interface WorkPaseo {
+  workspaces: WorkspacesApi;
   agents: {
     list(options: { subscribe: {}; page?: { limit: number } }): Promise<{
       entries: Array<{ agent: WorkAgent }>;

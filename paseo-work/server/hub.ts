@@ -16,6 +16,7 @@ import {
   type WorkRow,
 } from "../shared/rows.ts";
 import type { AgentFeed, WorkPaseo } from "./agents.ts";
+import type { WorkspaceFeed } from "./workspaces.ts";
 import { errorText, refused, type AttentionSource } from "./sources/types.ts";
 
 export interface HubWatch {
@@ -50,6 +51,11 @@ interface Watcher {
 
 export function createWorkHub(options: {
   feed: AgentFeed;
+  /**
+   * The workspace list, started and stopped with the agent feed. Pull requests are not urgent,
+   * so a list that cannot start is reported and the rows that need you still flow.
+   */
+  workspaces?: WorkspaceFeed;
   sources: readonly AttentionSource[];
   onError?: (error: unknown) => void;
 }): WorkHub {
@@ -118,7 +124,10 @@ export function createWorkHub(options: {
         remerge();
       }),
     );
-    return feed.start(paseo).then(() => {
+    const workspaceStart = options.workspaces
+      ? options.workspaces.start(paseo).catch(report)
+      : Promise.resolve();
+    return Promise.all([feed.start(paseo), workspaceStart]).then(() => {
       if (mine !== epoch) return;
       ready = true;
       syncAll();
@@ -133,7 +142,7 @@ export function createWorkHub(options: {
     unwatch = [];
     bySource.clear();
     merged = new Map();
-    await feed.stop();
+    await Promise.all([feed.stop(), options.workspaces?.stop()]);
   };
 
   const watch = (paseo: WorkPaseo, listener: (event: WorkEvent) => void): HubWatch => {

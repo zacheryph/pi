@@ -6,13 +6,17 @@ import { createBlockingPush } from "./server/push.ts";
 import { serveWork } from "./server/serve.ts";
 import { paseoNativeSource } from "./server/sources/paseo-native.ts";
 import { piMetadataSource } from "./server/sources/pi-metadata.ts";
+import { workspacePrSource } from "./server/sources/workspace-prs.ts";
+import { createWorkspaceFeed } from "./server/workspaces.ts";
 
 export default function contribute(server: PluginServerContext) {
   const onError = (error: unknown) => console.error("Work:", error);
   const feed = createAgentFeed({ onError });
+  const workspaces = createWorkspaceFeed({ onError });
   const hub = createWorkHub({
     feed,
-    sources: [paseoNativeSource(feed), piMetadataSource(feed)],
+    workspaces,
+    sources: [paseoNativeSource(feed), piMetadataSource(feed), workspacePrSource(feed, workspaces)],
     onError,
   });
   serveWork(server, hub);
