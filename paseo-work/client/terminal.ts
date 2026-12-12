@@ -3,7 +3,7 @@
  * workspace and Work's screen belongs to none, so it opens in the workspace with the most recent
  * activity (the one the user was last in); the terminal's working directory is that workspace's.
  * Then the terminal's tab is opened in the workspace (`paseo/terminal`) and the workspace is
- * shown. Plain functions over a narrow slice of the plugin's `paseo` API, so tests use a fake.
+ * shown; if the tab cannot be opened, the login still runs and the screen says where. Plain functions over a narrow slice of the plugin's `paseo` API, so tests use a fake.
  */
 import type { SignInTerminal } from "./sign-in.ts";
 
@@ -13,7 +13,9 @@ export interface TerminalPaseo {
     list(options: {
       sort: { key: "activity_at"; direction: "desc" }[];
       page: { limit: number };
-    }): Promise<{ entries: readonly { id: string; archivingAt?: string | null }[] }>;
+    }): Promise<{
+      entries: readonly { id: string; name?: string | null; archivingAt?: string | null }[];
+    }>;
   };
   terminals: {
     create(options: {
@@ -56,8 +58,16 @@ export function createTerminalLauncher(paseo: TerminalPaseo, surface: TerminalSu
       command: program,
       args,
     });
-    surface.openTerminal(workspace.id, terminal.id);
+    // The login already runs, so a tab that cannot be shown must not fail the sign-in: the wait
+    // still starts, and the screen says where the terminal is.
+    let hiddenIn: string | undefined;
+    try {
+      surface.openTerminal(workspace.id, terminal.id);
+    } catch {
+      hiddenIn = workspace.name || "the workspace you used last";
+    }
     return {
+      ...(hiddenIn ? { hiddenIn } : {}),
       async isOpen() {
         const { entries: open } = await paseo.terminals.list({ workspaceId: workspace.id });
         return open.some((entry) => entry.id === terminal.id);

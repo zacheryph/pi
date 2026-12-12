@@ -59,10 +59,14 @@ export default function contribute(client: PluginClientContext) {
     signIn: createSignIn({
       launch: createTerminalLauncher(client.paseo, {
         openTerminal(workspaceId, terminalId) {
-          client
-            .workspaceLayout(workspaceId)
-            .open({ panelId: "paseo/terminal", params: { terminalId } });
-          navigation.openWorkspace?.(workspaceId);
+          // Show the workspace even when its terminal tab cannot be opened: the terminal is in it.
+          try {
+            client
+              .workspaceLayout(workspaceId)
+              .open({ panelId: "paseo/terminal", params: { terminalId } });
+          } finally {
+            navigation.openWorkspace?.(workspaceId);
+          }
         },
       }),
       refresh: refreshTickets,

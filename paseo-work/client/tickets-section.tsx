@@ -222,15 +222,17 @@ function Problem(props: {
       {phase.phase === "waiting" ? (
         <Message
           look={look}
-          text="Finish signing in in the terminal. Your tickets appear here when you are done."
+          text={
+            phase.hiddenIn
+              ? `The sign-in terminal is running in ${phase.hiddenIn}, but its tab could not be opened: find it there and finish signing in. Your tickets appear here when you are done.`
+              : "Finish signing in in the terminal. Your tickets appear here when you are done."
+          }
         />
       ) : null}
       {phase.phase === "unfinished" ? (
         <Message look={look} tone="error" text="Still signed out. Try signing in again." />
       ) : null}
-      {phase.phase === "failed" ? (
-        <Message look={look} tone="error" text={`Could not open a terminal: ${phase.message}`} />
-      ) : null}
+      {phase.phase === "failed" ? <Message look={look} tone="error" text={phase.message} /> : null}
       <Message look={look} text={UPKEEP_HINT} />
     </View>
   );

@@ -15,6 +15,8 @@ import type { LiveTimers } from "./live.ts";
 export interface SignInTerminal {
   /** Whether the terminal still exists: false once the command has ended and Paseo closed it. */
   isOpen(): Promise<boolean>;
+  /** Where the terminal runs when its tab could not be shown: the user has to find it. */
+  hiddenIn?: string;
 }
 
 export type SignInPhase =
@@ -23,10 +25,10 @@ export type SignInPhase =
   /** Opening the terminal. */
   | { phase: "opening" }
   /** The terminal is open: the user is signing in. */
-  | { phase: "waiting" }
+  | { phase: "waiting"; hiddenIn?: string }
   /** The terminal ended and Jira still wants a login. */
   | { phase: "unfinished" }
-  /** The terminal could not be opened. */
+  /** The terminal could not be opened, or Jira could not be read after it ended. */
   | { phase: "failed"; message: string };
 
 export interface SignInDeps {
@@ -89,8 +91,8 @@ export function createSignIn(deps: SignInDeps): SignIn {
     try {
       const jira = await deps.refresh();
       if (jira.status.state === "signed-out") next = { phase: "unfinished" };
-    } catch {
-      // The tickets store shows what the server says; a failed refresh leaves it as it was.
+    } catch (error) {
+      next = { phase: "failed", message: `Could not read Jira: ${errorText(error)}` };
     }
     if (mine === generation) set(next);
   };
@@ -110,11 +112,16 @@ export function createSignIn(deps: SignInDeps): SignIn {
       try {
         terminal = await deps.launch(command);
       } catch (error) {
-        if (mine === generation) set({ phase: "failed", message: errorText(error) });
+        if (mine === generation)
+          set({ phase: "failed", message: `Could not open a terminal: ${errorText(error)}` });
         return;
       }
       if (mine !== generation) return;
-      set({ phase: "waiting" });
+      set(
+        terminal.hiddenIn
+          ? { phase: "waiting", hiddenIn: terminal.hiddenIn }
+          : { phase: "waiting" },
+      );
       const startedAt = now();
       const look = async () => {
         timer = undefined;

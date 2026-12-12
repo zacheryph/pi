@@ -64,12 +64,17 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
       ? (workspaceId: string) => navigation.openWorkspace({ workspaceId })
       : undefined;
 
+    // The sign-in terminal shows its workspace through the screen mounted last. Keyed on the
+    // navigation object, not the closure made each render, and cleared only if still ours, so
+    // closing an older Work screen leaves the newer one's in place.
     useEffect(() => {
-      tickets.navigation.openWorkspace = openWorkspace;
+      if (!navigation) return;
+      const open = (workspaceId: string) => navigation.openWorkspace({ workspaceId });
+      tickets.navigation.openWorkspace = open;
       return () => {
-        tickets.navigation.openWorkspace = undefined;
+        if (tickets.navigation.openWorkspace === open) tickets.navigation.openWorkspace = undefined;
       };
-    }, [openWorkspace]);
+    }, [navigation]);
 
     const list = (
       <Inbox

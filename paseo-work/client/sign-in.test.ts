@@ -160,10 +160,41 @@ describe("signing in to Jira", () => {
       timers: clock.timers,
     });
     await signIn.start(["twg", "login"]);
-    expect(signIn.get()).toEqual({ phase: "failed", message: "no workspace" });
+    expect(signIn.get()).toEqual({
+      phase: "failed",
+      message: "Could not open a terminal: no workspace",
+    });
     fail = false;
     await signIn.start(["twg", "login"]);
     expect(signIn.get()).toEqual({ phase: "waiting" });
+  });
+
+  it("says so when Jira cannot be read after the terminal ends", async () => {
+    const clock = fakeTimers();
+    const signIn = createSignIn({
+      launch: async () => ({ isOpen: async () => false }),
+      refresh: async () => {
+        throw new Error("connection closed");
+      },
+      timers: clock.timers,
+    });
+    await signIn.start(["twg", "login"]);
+    await clock.fire();
+    expect(signIn.get()).toEqual({
+      phase: "failed",
+      message: "Could not read Jira: connection closed",
+    });
+  });
+
+  it("still waits when the terminal runs but its tab could not be shown", async () => {
+    const clock = fakeTimers();
+    const signIn = createSignIn({
+      launch: async () => ({ isOpen: async () => true, hiddenIn: "pi-personal" }),
+      refresh: async () => signedOut,
+      timers: clock.timers,
+    });
+    await signIn.start(["twg", "login"]);
+    expect(signIn.get()).toEqual({ phase: "waiting", hiddenIn: "pi-personal" });
   });
 
   it("starts over when asked again, so an old wait never answers for the new one", async () => {
@@ -223,7 +254,9 @@ describe("signing in to Jira", () => {
 });
 
 describe("opening the sign-in terminal", () => {
-  function fakePaseo(workspaces: { id: string; archivingAt?: string | null }[]) {
+  function fakePaseo(
+    workspaces: { id: string; name?: string | null; archivingAt?: string | null }[],
+  ) {
     const created: Array<Parameters<TerminalPaseo["terminals"]["create"]>[0]> = [];
     const live = new Set<string>();
     const paseo: TerminalPaseo = {
@@ -258,6 +291,19 @@ describe("opening the sign-in terminal", () => {
     expect(await terminal.isOpen()).toBe(true);
     live.delete("t1");
     expect(await terminal.isOpen()).toBe(false);
+  });
+
+  it("keeps the running login when its tab cannot be shown, and says where it is", async () => {
+    const { paseo, created } = fakePaseo([{ id: "w1", name: "pi-personal" }]);
+    const launch = createTerminalLauncher(paseo, {
+      openTerminal: () => {
+        throw new Error("unknown panel");
+      },
+    });
+    const terminal = await launch(["twg", "login"]);
+    expect(created).toHaveLength(1);
+    expect(terminal.hiddenIn).toBe("pi-personal");
+    expect(await terminal.isOpen()).toBe(true);
   });
 
   it("says so when there is no workspace to run in", async () => {
