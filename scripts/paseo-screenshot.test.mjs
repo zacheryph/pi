@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import {
+  CALLER_ENV_VARS,
   DEFAULT_PORT,
+  cliEnv,
   daemonConfig,
   parseHarnessArgs,
   patchIdlePeriod,
@@ -49,6 +51,23 @@ void test("run needs a prompt and an output, and passes what follows -- to paseo
   assert.throws(() => parseHarnessArgs(["run", "--out", "a.png"], env), /--prompt/);
   assert.throws(() => parseHarnessArgs(["run", "--prompt", "x"], env), /--out/);
   assert.throws(() => parseHarnessArgs(["agent", "--prompt", "x", "--", "y"], env), /Only run/);
+});
+
+void test("the harness CLI drops caller-agent variables so runs start fresh", () => {
+  const env = cliEnv(
+    { home: "/h", tmp: "/t" },
+    {
+      PASEO_AGENT_CWD: "/caller",
+      PASEO_AGENT_ID: "agent-1",
+      PASEO_WORKSPACE_ID: "wks_caller",
+      PASEO_HOME: "/real",
+      KEEP: "yes",
+    },
+  );
+  assert.equal(env.PASEO_HOME, "/h");
+  assert.equal(env.TMPDIR, "/t");
+  assert.equal(env.KEEP, "yes");
+  for (const name of CALLER_ENV_VARS) assert.ok(!(name in env), `${name} is dropped`);
 });
 
 void test("paseo passes every argument to the CLI untouched", () => {

@@ -210,8 +210,18 @@ function readState(paths) {
   return JSON.parse(readFileSync(paths.state, "utf8"));
 }
 
-function cliEnv(paths) {
-  return { ...process.env, PASEO_HOME: paths.home, TMPDIR: paths.tmp };
+/**
+ * Caller-agent variables. `paseo run` without `--workspace` defaults to the
+ * caller's workspace when agent-scoped, which the harness daemon does not
+ * know, so the harness drops them: every CLI call targets the harness daemon
+ * and always starts from a fresh workspace.
+ */
+export const CALLER_ENV_VARS = ["PASEO_AGENT_CWD", "PASEO_AGENT_ID", "PASEO_WORKSPACE_ID"];
+
+export function cliEnv(paths, env = process.env) {
+  const scrubbed = { ...env };
+  for (const name of CALLER_ENV_VARS) delete scrubbed[name];
+  return { ...scrubbed, PASEO_HOME: paths.home, TMPDIR: paths.tmp };
 }
 
 /** Runs the Paseo CLI against the harness's home. */
