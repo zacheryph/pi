@@ -1,10 +1,10 @@
 /**
  * The Attention panel: what one Personal Pi agent needs from you, beside its chat, one item at a
- * time in the Attention screen's reading pane (`attention-pane.tsx`), with Previous and Next to
- * move between the agent's items. Reply, dismiss, answers, loaded details and links work as they
- * do on the screen: through `actions.run` and `forms.answer`, by agent id.
+ * time in a reading pane (`attention-pane.tsx`), with Previous and Next to move between the
+ * agent's items. Reply, dismiss, answers, loaded details and links go through `actions.run` and
+ * `forms.answer`, by agent id.
  *
- * The `item` parameter names the item to open: the row key a push names
+ * The `item` parameter names the item to open: a row key
  * (`<agentId>/<viewId>/<itemId>`), `<viewId>/<itemId>`, or the item id alone. That is how another
  * plugin opens an item it cannot reply to or dismiss itself:
  *
@@ -13,8 +13,9 @@
  *       params: { agentId, item },
  *     });
  *
- * It reads the plugin's attention store (`attention.watch`, every agent), which the sidebar's
- * count and the screen read too; `attention-model.ts` picks the agent's rows and the selection.
+ * Each open panel holds its own `attention.agent` subscription for its agent, live views and
+ * saved files merged on the server, so a stopped agent's owed items show; `attention-model.ts`
+ * picks the agent's rows and the selection.
  */
 import type { PluginAgentPanelProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -24,13 +25,15 @@ import { z } from "zod";
 
 import {
   agentList,
+  type AttentionEvent,
   findItem,
   panelItem,
   panelSelection,
   stepSelection,
 } from "./attention-model.js";
 import { AttentionPane, PANE_WIDTH, type AttentionActions } from "./attention-pane.js";
-import type { AttentionStore } from "./attention-store.js";
+import { createAttentionStore, type AttentionStore } from "./attention-store.js";
+import type { LiveSubscription } from "./live.js";
 import { Message, panelLook, useNotPersonalPi, type Look } from "./panel.js";
 
 /** The panel's id: `personal-pi/attention` from another plugin. */
@@ -43,8 +46,15 @@ export const ATTENTION_PANEL = "attention";
 export const attentionPanelParams = z.object({ item: z.string().optional() });
 export type AttentionPanelParams = z.output<typeof attentionPanelParams>;
 
+/** Subscribe to one agent's `attention.agent` events. */
+export type SubscribeAgent = (
+  agentId: string,
+  onEvent: (event: AttentionEvent) => void,
+  onClosed: (error?: Error) => void,
+) => LiveSubscription;
+
 /** The panel `addAgentPanel` registers as `attention`. */
-export function createAttentionPanel(store: AttentionStore, actions: AttentionActions) {
+export function createAttentionPanel(subscribe: SubscribeAgent, actions: AttentionActions) {
   return function AttentionPanel(props: PluginAgentPanelProps<AttentionPanelParams>) {
     const look = panelLook(props);
     const elsewhere = useNotPersonalPi(props.params.agentId, "The Attention panel", look);
@@ -56,7 +66,7 @@ export function createAttentionPanel(store: AttentionStore, actions: AttentionAc
         agentId={props.params.agentId}
         item={panelItem(props.params.item)}
         revision={props.revision}
-        store={store}
+        subscribe={subscribe}
         actions={actions}
         onOpenAgent={navigation ? (agentId) => navigation.openAgent({ agentId }) : undefined}
       />
@@ -64,7 +74,40 @@ export function createAttentionPanel(store: AttentionStore, actions: AttentionAc
   };
 }
 
+/** Holds the agent's subscription while the panel is open, then draws what it hears. */
 function AgentAttention(props: {
+  look: Look;
+  agentId: string;
+  item: string | null;
+  revision: number;
+  subscribe: SubscribeAgent;
+  actions: AttentionActions;
+  onOpenAgent: ((agentId: string) => void) | undefined;
+}) {
+  const { subscribe, agentId } = props;
+  const [store, setStore] = useState<AttentionStore | null>(null);
+  useEffect(() => {
+    const held = createAttentionStore((onEvent, onClosed) => subscribe(agentId, onEvent, onClosed));
+    setStore(held);
+    return () => {
+      setStore(null);
+      held.stop();
+    };
+  }, [subscribe, agentId]);
+  const { colors } = props.look;
+  if (!store)
+    return (
+      <View
+        style={{ flex: 1, padding: props.look.inset, backgroundColor: colors.surface0 }}
+        testID="personal-pi-attention-panel"
+      >
+        <Message look={props.look} text="Loading…" />
+      </View>
+    );
+  return <AgentItems {...props} store={store} />;
+}
+
+function AgentItems(props: {
   look: Look;
   agentId: string;
   item: string | null;

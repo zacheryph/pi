@@ -5,18 +5,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   agentList,
-  agentPillText,
   agentRows,
   ago,
   applyAttentionEvent,
-  attentionList,
   canAnswer,
   canDismiss,
   canLoadDetail,
   canReply,
   choose,
   complete,
-  countText,
   emptyDrafts,
   findItem,
   nextSelection,
@@ -162,7 +159,7 @@ describe("the attention rows", () => {
     expect(replyArgs(task.reply!, "  eight  ")).toEqual({ key: "t", text: "eight" });
   });
 
-  it("merge every agent's in one order, and count them", () => {
+  it("keeps each agent's entry as events come, and drops it when removed", () => {
     let entries = NO_ENTRIES;
     entries = applyAttentionEvent(entries, {
       type: "agent",
@@ -178,22 +175,6 @@ describe("the attention rows", () => {
         attention("t.attention", [item("new", { since: 20 })], 3),
       ]),
     });
-    const list = attentionList(entries);
-    expect(list.rows.map(({ key }) => key)).toEqual([
-      "a1/ask.questions/q",
-      "a2/t.attention/old",
-      "a1/t.attention/new",
-    ]);
-    expect([list.blocking, list.owed, list.more]).toEqual([1, 4, 2]);
-    expect(countText(list)).toBe("5");
-    expect(countText({ blocking: 0, owed: 0 })).toBeNull();
-    expect(countText({ blocking: 100, owed: 1 })).toBe("99+");
-    expect(agentPillText(agentRows(entries.get("a1")!))).toBe("4 need you");
-    expect(agentPillText(agentRows(entry("a3", [form(questionnaire("q"))])))).toBe("1 question");
-    expect(agentPillText(agentRows(entry("a4", [attention("t.attention", [item("x")])])))).toBe(
-      "1 needs you",
-    );
-    expect(agentPillText(agentRows(entry("a5", [])))).toBeNull();
     entries = applyAttentionEvent(entries, { type: "removed", agentId: "a1" });
     expect([...entries.keys()]).toEqual(["a2"]);
   });

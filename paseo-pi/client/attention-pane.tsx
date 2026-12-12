@@ -1,9 +1,8 @@
 /**
- * The Attention reading pane and the pieces around it, shared by the Attention screen
- * (`attention-screen.tsx`: every agent's items) and the agent panel (`attention-panel.tsx`: one
- * agent's): one item in full with its actions, the reply box under it, a questionnaire's
- * questions, a detail loaded on request, and an inbox row. `attention-model.ts` decides what each
- * row is and offers; this file only draws it, with Paseo's theme.
+ * The Attention reading pane and the pieces around it, drawn by the agent panel
+ * (`attention-panel.tsx`): one item in full with its actions, the reply box under it, a
+ * questionnaire's questions and a detail loaded on request. `attention-model.ts` decides what
+ * each row is and offers; this file only draws it, with Paseo's theme.
  *
  * Replies, dismissals and answers go through the plugin's RPC (`actions.run`, `forms.answer`)
  * by agent id, so an item of a stopped agent reopens it first and then runs.
@@ -34,7 +33,7 @@ import {
   type FormQuestionnaire,
   type Outcome,
 } from "./attention-model.js";
-import { detailBlocks, lineText, type ActionRef } from "./model.js";
+import { detailBlocks, type ActionRef } from "./model.js";
 import { Blocks, LineText, Message, type Look } from "./panel.js";
 
 /** What the pane asks the plugin to do: each is an RPC call, by agent id. */
@@ -52,64 +51,6 @@ export interface AttentionActions {
 export const PANE_WIDTH = 760;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-// ---------------------------------------------------------------------------------------------
-// A row of the list
-// ---------------------------------------------------------------------------------------------
-
-export function InboxRow(props: {
-  look: Look;
-  row: AttentionRow;
-  now: number;
-  selected: boolean;
-  onPress(): void;
-}) {
-  const { look, row } = props;
-  const { colors } = look;
-  const agent = useAgentName(row.agentId);
-  const preview = [agent, row.reason].filter(Boolean).join(" · ");
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: props.selected }}
-      testID={`personal-pi-attention-row-${row.key}`}
-      onPress={props.onPress}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        gap: 12,
-        paddingHorizontal: look.inset,
-        paddingVertical: 10,
-        backgroundColor: props.selected || pressed ? colors.surface2 : "transparent",
-        borderLeftWidth: 3,
-        borderLeftColor: props.selected ? colors.accent : "transparent",
-      })}
-    >
-      <View style={{ paddingTop: 2 }}>
-        <Icon
-          name={categoryIcon(row.category)}
-          size={16}
-          color={row.kind === "blocking" ? colors.statusDanger : colors.foregroundMuted}
-        />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 14 }}>
-            {lineText(row.title)}
-          </Text>
-          <StatePill look={look} row={row} />
-        </View>
-        <Text numberOfLines={2} style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-          {preview}
-        </Text>
-        {row.source === "saved" && !row.running ? (
-          <Text numberOfLines={1} style={{ color: colors.statusWarning, fontSize: 11 }}>
-            Pi stopped
-          </Text>
-        ) : null}
-      </View>
-    </Pressable>
-  );
-}
 
 function StatePill({ look, row }: { look: Look; row: AttentionRow }) {
   const { colors } = look;

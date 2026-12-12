@@ -7,7 +7,7 @@
  * shows it as one `question` request and answers the dialog with a `FormAnswer`, which runs the
  * questionnaire's `submit`, or cancels it, which runs its `cancel`.
  *
- * A questionnaire that closes another way (answered on the Attention screen, aborted, the
+ * A questionnaire that closes another way (answered in Paseo, aborted, the
  * session ended) closes its dialog and tells the provider, which withdraws the request. An
  * answer pi-ask refuses (a question left blank), or one that is not a form answer at all,
  * leaves the questionnaire open, and it is asked again; after `MAX_REFUSED_ANSWERS` such answers

@@ -35,7 +35,6 @@ import {
   type ExtensionHello,
   type ExtensionMessage,
   type FormAnswerMessage,
-  type FormsMessage,
   type SessionEndReason,
 } from "../shared/channel-protocol.js";
 import { FORM_CONSUMER, serveRequests, type RequestServer } from "./actions.js";
@@ -97,7 +96,7 @@ function openLink(input: {
   /** The provider accepted the connection: `send` writes to it until it ends. */
   onAccepted(send: (message: ExtensionMessage) => void): void;
   /** A request the provider sent once it accepted the connection. */
-  onRequest(message: ActionMessage | FormAnswerMessage | FormsMessage): void;
+  onRequest(message: ActionMessage | FormAnswerMessage): void;
   /** The connection ended, from either side. */
   onEnded(): void;
 }): Link {
@@ -225,9 +224,7 @@ export default function personalPiChannel(
       },
       onRequest: (message) => {
         if (ended) return;
-        // `forms` (whether an Attention client watches) changes nothing now: questionnaires
-        // go to Paseo as question requests either way. The provider stops sending it in step 7.
-        if (message.type !== "forms") requests?.handle(message);
+        requests?.handle(message);
       },
       onEnded: () => {
         if (ended) return;

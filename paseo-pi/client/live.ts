@@ -8,7 +8,7 @@
  * - `live`: acknowledged: events arrive as things change;
  * - `stale`: closed; what the surface shows is the last it heard, until the next subscription.
  *
- * Every subscription this file serves (`views.watch`, `attention.watch`) starts by sending the
+ * Every subscription this file serves (`views.watch`, `attention.agent`) starts by sending the
  * whole state, so `reset` runs before each one and the surface builds its state again from the
  * events. Plain functions with no React, so tests run them directly; `useLive` in `live-hook.ts`
  * wraps them for a component.

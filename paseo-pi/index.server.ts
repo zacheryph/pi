@@ -10,7 +10,6 @@ import {
 } from "./server/attention-publisher.js";
 import { consoleLogger } from "./server/logger.js";
 import { createPersonalPiProvider } from "./server/provider.js";
-import { createBlockingPush } from "./server/push.js";
 import { reopenAgent } from "./server/reopen.js";
 import { createViewStore, serveViews } from "./server/views.js";
 
@@ -25,7 +24,7 @@ export default function contribute(server: PluginServerContext) {
   server.registerProvider(createPersonalPiProvider({ views, actions, attention }));
   serveViews(server, views);
   serveActions(server, actions, views, logger, { reopen: reopenAgent });
-  // Files of deleted or archived agents go as clients list or watch attention.
+  // Files of deleted or archived agents go as the Attention panel subscribes to an agent.
   serveAttention(server, views, attention, {
     prune: createAttentionPruner(views, attention, { logger }),
   });
@@ -42,14 +41,7 @@ export default function contribute(server: PluginServerContext) {
     }, logger),
   );
   const stopFollowing = followViews(views, publisher);
-  // One notification for each question a session opens for you.
-  const push = createBlockingPush({
-    send: (input) => server.notifications.send(input),
-    store: views,
-    logger,
-  });
   return () => {
-    push.stop();
     stopFollowing();
     publisher.stop();
   };

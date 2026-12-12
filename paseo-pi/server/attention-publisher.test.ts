@@ -92,7 +92,7 @@ describe("what an agent's views say it owes", () => {
       attention("todo.attention", [item("todo:1", { category: "blocked", since: 4000 })]),
     ];
     const result = piAttentionValue(views);
-    // The same count as `owedIn`, which the stop gate and the Attention screen use.
+    // The same count as `owedIn`, which the stop gate uses.
     expect(result?.total).toBe(owedIn(views).owed);
     expect(result).toEqual({
       version: 1,

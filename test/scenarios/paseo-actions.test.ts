@@ -4,8 +4,8 @@
  * changes the session's state as pi-bb's actions do for bb: dismissing a review request
  * (pi-git's `git.attention`) removes the item, replying to a task waiting on the user
  * (pi-todo's `todo.attention`) wakes the agent with the reply, and every pi-ask questionnaire
- * is raised as one Paseo `question` permission request, whether or not a client watches forms
- * (`forms.watch`), and answered through the permission path. Only once the provider's channel
+ * is raised as one Paseo `question` permission request and answered through the permission
+ * path. Only once the provider's channel
  * is down does pi-ask ask through Pi's own dialogs.
  */
 import { resolve } from "node:path";
@@ -263,8 +263,8 @@ const ANSWERED =
 /** What Paseo sends back for the questionnaire: answers by header (`Q<n>`: no question has one). */
 const PICKED = { answers: { Q1: "8", Q2: "Log each retry" } };
 
-it("raises every pi-ask questionnaire as one Paseo question request, watched or not", async () => {
-  const { channel, router, model } = provider();
+it("raises every pi-ask questionnaire as one Paseo question request", async () => {
+  const { channel, model } = provider();
   const { ui, dialog, requests, closed, answerWith } = rpcUi();
   let bus: Parameters<typeof listFormConsumers>[0] | undefined;
   const script = withChannel(
@@ -272,8 +272,7 @@ it("raises every pi-ask questionnaire as one Paseo question request, watched or 
     defineScenario({
       replies: [],
       prompts: {
-        "Ask unwatched": [[ASK], "Using what you picked."],
-        "Ask watched": [[ASK], "Using what you picked."],
+        Ask: [[ASK], "Using what you picked."],
         "Ask one": [[ASK_ONE], "Using what you picked."],
         "Ask incomplete": [[ASK], "Using what you picked."],
         "Ask, then lose the channel": [[ASK], "Using what you picked."],
@@ -292,9 +291,9 @@ it("raises every pi-ask questionnaire as one Paseo question request, watched or 
   });
   const questions = (request: QuestionnaireRequest) => request.questions.map((q) => q.question);
 
-  // No client answers forms: the questionnaire is still one question request, not two dialogs.
+  // The questionnaire is one question request, not two dialogs.
   answerWith.next = () => PICKED;
-  await pi.prompt("Ask unwatched");
+  await pi.prompt("Ask");
   expect(listFormConsumers(bus!)).toEqual([{ name: "paseo" }]);
   expect(requests).toHaveLength(1);
   expect(questions(requests[0]!)).toEqual(["Which attempt limit?", "Anything else?"]);
@@ -302,20 +301,11 @@ it("raises every pi-ask questionnaire as one Paseo question request, watched or 
   expect(dialog).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(model("ask.questions")).toBeNull());
 
-  // A client that answers forms watches too: nothing changes.
-  const stop = router.answerForms(AGENT);
-  cleanups.push(stop);
-  await pi.prompt("Ask watched");
-  expect(requests).toHaveLength(2);
-  expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
-  expect(dialog).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(model("ask.questions")).toBeNull());
-
   // One single-select question is a question request as well, not a native choice dialog.
   answerWith.next = () => ({ answers: { Q1: "8" } });
   await pi.prompt("Ask one");
-  expect(requests).toHaveLength(3);
-  expect(questions(requests[2]!)).toEqual(["Which attempt limit?"]);
+  expect(requests).toHaveLength(2);
+  expect(questions(requests[1]!)).toEqual(["Which attempt limit?"]);
   expect(runsOf(pi, "ask").at(-1)!.text).toContain('Which attempt limit? → "8"');
   expect(dialog).not.toHaveBeenCalled();
 
@@ -324,8 +314,8 @@ it("raises every pi-ask questionnaire as one Paseo question request, watched or 
   const replies = [{ answers: { Q1: "8" } }, PICKED];
   answerWith.next = () => replies.shift();
   await pi.prompt("Ask incomplete");
-  expect(requests).toHaveLength(5);
-  expect(requests[4]!.questionnaireId).toBe(requests[3]!.questionnaireId);
+  expect(requests).toHaveLength(4);
+  expect(requests[3]!.questionnaireId).toBe(requests[2]!.questionnaireId);
   expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
   expect(dialog).not.toHaveBeenCalled();
 
@@ -333,10 +323,10 @@ it("raises every pi-ask questionnaire as one Paseo question request, watched or 
   // Pi's own dialogs.
   answerWith.next = () => "hold";
   const left = pi.prompt("Ask, then lose the channel");
-  await vi.waitFor(() => expect(requests).toHaveLength(6));
+  await vi.waitFor(() => expect(requests).toHaveLength(5));
   channel.close();
   await left;
-  expect(closed).toEqual([requests[5]!.questionnaireId]);
+  expect(closed).toEqual([requests[4]!.questionnaireId]);
   expect(listFormConsumers(bus!)).toEqual([]);
   expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
   expect(dialog.mock.calls.map(([title]) => title)).toEqual([
@@ -346,7 +336,7 @@ it("raises every pi-ask questionnaire as one Paseo question request, watched or 
 
   // With the channel still down, the next questionnaire is asked the same way.
   await pi.prompt("Ask without the channel");
-  expect(requests).toHaveLength(6);
+  expect(requests).toHaveLength(5);
   expect(dialog).toHaveBeenCalledTimes(4);
   expect(runsOf(pi, "ask").at(-1)!.text).toBe(ANSWERED);
 

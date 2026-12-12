@@ -1,23 +1,21 @@
 /**
- * Every agent's attention, live from the view store or saved on disk, for the plugin's RPC
- * `attention.list` and its subscription `attention.watch` (contracts in
- * `shared/attention-rpc.ts`).
+ * One agent's attention, live from the view store or saved on disk, for the plugin's
+ * subscription `attention.agent` (contract in `shared/attention-rpc.ts`).
  *
- * An agent is listed while a Personal Pi session runs for it or it has saved attention. Its
+ * An agent has an entry while a Personal Pi session runs for it or it has saved attention. The
  * entry is live once its latest connected session has sent its views; before that (starting,
  * reloading) and after the agent stopped, it is what was saved.
  *
  * Saved attention outlives its agent unless something removes it, so the RPC asks the daemon
- * about each agent that has a file and no session (`createAttentionPruner`): before it answers
- * `attention.list`, before a `attention.watch` subscriber hears anything, and once a minute while
- * one listens. A deleted or archived agent's file is removed, and a watcher hears `removed`.
+ * about each agent that has a file and no session (`createAttentionPruner`): before an
+ * `attention.agent` subscriber hears anything, and once a minute while one listens. A deleted or
+ * archived agent's file is removed, and a watcher hears `removed`.
  */
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
 
 import { ATTENTION_KINDS } from "../shared/attention.js";
 import {
-  attentionList,
-  attentionWatch,
+  attentionAgent,
   type AgentAttention,
   type AttentionEvent,
 } from "../shared/attention-rpc.js";
@@ -54,52 +52,34 @@ export function agentAttention(
   };
 }
 
-/** Every agent the filter selects that runs or has saved attention, by id. */
-export function listAttention(
-  store: ViewStore,
-  files: AttentionFiles,
-  filter: { agentId?: string } = {},
-): AgentAttention[] {
-  const ids = new Set<string>();
-  for (const { agentId } of store.list(filter)) if (agentId !== null) ids.add(agentId);
-  for (const { agentId } of files.list())
-    if (filter.agentId === undefined || filter.agentId === agentId) ids.add(agentId);
-  return [...ids]
-    .sort()
-    .map((agentId) => agentAttention(store, files, agentId))
-    .filter((entry): entry is AgentAttention => entry !== undefined);
-}
-
 /**
- * Hear what changes in the attention of the agents the filter selects: first an `agent` event
- * for each one now, then one each time an agent's entry changes, and `removed` when it goes.
- * Returns the unsubscribe.
+ * Hear what changes in one agent's attention: first an `agent` event if it runs or has saved
+ * attention, then one each time its entry changes, and `removed` when it goes. Returns the
+ * unsubscribe.
  */
 export function watchAttention(
   store: ViewStore,
   files: AttentionFiles,
-  filter: { agentId?: string },
+  agentId: string,
   listener: (event: AttentionEvent) => void,
 ): () => void {
-  /** What the listener last heard of each agent. */
-  const heard = new Map<string, string>();
-  const report = (agentId: string) => {
-    if (filter.agentId !== undefined && filter.agentId !== agentId) return;
+  /** What the listener last heard. */
+  let heard: string | undefined;
+  const report = (changed: string) => {
+    if (changed !== agentId) return;
     const entry = agentAttention(store, files, agentId);
     if (!entry) {
-      if (heard.delete(agentId)) listener({ type: "removed", agentId });
+      if (heard !== undefined) listener({ type: "removed", agentId });
+      heard = undefined;
       return;
     }
     const key = JSON.stringify(entry);
-    if (heard.get(agentId) === key) return;
-    heard.set(agentId, key);
+    if (heard === key) return;
+    heard = key;
     listener({ type: "agent", ...entry });
   };
-  for (const entry of listAttention(store, files, filter)) {
-    heard.set(entry.agentId, JSON.stringify(entry));
-    listener({ type: "agent", ...entry });
-  }
-  const offViews = store.watch(filter, (event) => {
+  report(agentId);
+  const offViews = store.watch({ agentId }, (event) => {
     if (event.agentId !== null) report(event.agentId);
   });
   const offFiles = files.watch(report);
@@ -197,9 +177,9 @@ const bounded = (work: Promise<void>, ms: number) =>
   });
 
 /**
- * Serve `attention.list` and `attention.watch`. With `prune`, each first removes what deleted
- * or archived agents left (through the handler's `paseo`), waiting `PRUNE_WAIT_MS` at most, and
- * a watch prunes again every `PRUNE_INTERVAL_MS` while it lasts.
+ * Serve `attention.agent`. With `prune`, a subscription first removes what deleted or archived
+ * agents left (through the handler's `paseo`), waiting `PRUNE_WAIT_MS` at most, and prunes again
+ * every `PRUNE_INTERVAL_MS` while it lasts.
  */
 export function serveAttention(
   server: AttentionRpcServer,
@@ -218,19 +198,14 @@ export function serveAttention(
   const intervalMs = options.intervalMs ?? PRUNE_INTERVAL_MS;
   const pruned = (context: Partial<PluginHandlerContext> | undefined) =>
     prune && context?.paseo ? bounded(prune(lookup(context.paseo)), waitMs) : undefined;
-  server.handle(attentionList, (input, context) => {
-    const list = () => ({ agents: listAttention(store, files, input) });
-    const pruning = pruned(context);
-    return pruning ? pruning.then(list) : list();
-  });
-  server.handle(attentionWatch, (input, context) => {
+  server.handle(attentionAgent, ({ agentId }, context) => {
     const { push, signal } = context;
     if (signal.aborted) return;
     let off: (() => void) | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
     const start = () => {
       if (signal.aborted) return;
-      off = watchAttention(store, files, input, (event) => {
+      off = watchAttention(store, files, agentId, (event) => {
         // An event pushed after the subscriber left is dropped; nothing to report.
         push(event).catch(() => undefined);
       });

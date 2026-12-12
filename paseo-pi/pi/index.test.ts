@@ -309,11 +309,6 @@ describe("the internal extension", () => {
     );
     // Every questionnaire goes to Paseo as a question request, so pi-ask hands them over.
     expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]);
-    // Whether an Attention client watches changes nothing.
-    channel.send({ type: "forms", answer: false });
-    channel.send({ type: "forms", answer: true });
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]);
 
     root.shutdown("quit");
     expect(listFormConsumers(bus)).toEqual([]);

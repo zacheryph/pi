@@ -1,9 +1,8 @@
 /**
- * What the Attention screen shows, worked out from `attention.watch` (`shared/attention-rpc.ts`):
- * every agent's entry, live or saved, turned into rows by pi-surface's `attentionRows` rule,
- * merged across agents, with the selection, the counts and what each row offers, and one agent's
- * rows for the `attention` agent panel. Plain functions with no React, so tests run them
- * directly; `attention-screen.tsx` and `attention-panel.tsx` draw the result.
+ * What the Attention panel shows, worked out from `attention.agent` (`shared/attention-rpc.ts`):
+ * one agent's entry, live or saved, turned into rows by pi-surface's `attentionRows` rule, with
+ * the selection and what each row offers. Plain functions with no React, so tests run them
+ * directly; `attention-panel.tsx` draws the result.
  *
  * The client bundle can't import pi-surface, so the attention and form types below are the parts
  * of its `attention.ts` and `form.ts` the screen reads (`attention-model.test.ts` checks them
@@ -58,7 +57,7 @@ export type FormQuestionAnswer = {
 export type FormAnswer = { answers: readonly FormQuestionAnswer[]; globalNote?: string };
 
 // ---------------------------------------------------------------------------------------------
-// What `attention.watch` sends
+// What `attention.agent` sends
 // ---------------------------------------------------------------------------------------------
 
 export interface AttentionView {
@@ -88,7 +87,7 @@ export type Entries = ReadonlyMap<string, AgentEntry>;
 
 export const NO_ENTRIES: Entries = new Map();
 
-/** The entries after one `attention.watch` event. */
+/** The entries after one `attention.agent` event. */
 export function applyAttentionEvent(entries: Entries, event: AttentionEvent): Entries {
   const next = new Map(entries);
   if (event.type === "removed") next.delete(event.agentId);
@@ -307,36 +306,6 @@ export function agentRows(entry: AgentEntry): AttentionList {
   };
 }
 
-/** Every agent's rows, merged in one order. */
-export function attentionList(entries: Entries): AttentionList {
-  const list: AttentionList = { rows: [], blocking: 0, owed: 0, more: 0, failed: [] };
-  for (const entry of entries.values()) {
-    const one = agentRows(entry);
-    list.rows.push(...one.rows);
-    list.blocking += one.blocking;
-    list.owed += one.owed;
-    list.more += one.more;
-    list.failed.push(...one.failed);
-  }
-  list.rows.sort(ordered);
-  return list;
-}
-
-/** The sidebar's count: blocking rows and owed items; null when nothing needs the user. */
-export function countText(list: Pick<AttentionList, "blocking" | "owed">): string | null {
-  const count = list.blocking + list.owed;
-  return count ? (count > 99 ? "99+" : String(count)) : null;
-}
-
-/** A composer pill's label for one agent: `1 question`, `2 need you`; null when nothing does. */
-export function agentPillText(list: AttentionList): string | null {
-  const count = list.blocking + list.owed;
-  if (!count) return null;
-  if (list.blocking && list.blocking === count && list.rows.every((r) => r.category === "question"))
-    return count === 1 ? "1 question" : `${count} questions`;
-  return `${count} need${count === 1 ? "s" : ""} you`;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Selection
 // ---------------------------------------------------------------------------------------------
@@ -374,7 +343,7 @@ export function nextSelection(
 
 const NO_ROWS: AttentionList = { rows: [], blocking: 0, owed: 0, more: 0, failed: [] };
 
-/** One agent's rows; none while the agent owes nothing (`attention.watch` has no entry). */
+/** One agent's rows; none while the agent owes nothing (`attention.agent` has no entry). */
 export const agentList = (entries: Entries, agentId: string): AttentionList => {
   const entry = entries.get(agentId);
   return entry ? agentRows(entry) : NO_ROWS;
@@ -399,7 +368,7 @@ export function findItem(rows: readonly AttentionRow[], item: string): string | 
 /**
  * The agent panel's selection: the row `requested` names (the panel's `item` parameter) once it
  * is there; while the subscription is still sending (`settled` false), nothing yet; else, as
- * on a wide Attention screen, the same row while it is there, the one that took its place, or
+ * on a wide screen, the same row while it is there, the one that took its place, or
  * the first. With no rows, null: the panel says nothing needs you.
  */
 export function panelSelection(

@@ -4,14 +4,9 @@
  *
  * - `actions.run`: run a pi-surface action in the session's Pi (`dispatchAction` on its bus),
  *   such as an attention item's `dismiss` or `reply` (with `{ text }` added to its arguments).
- * - `forms.watch`: a client that shows questionnaires and answers them subscribes to the
- *   sessions it watches. Every pi-ask questionnaire is also a Paseo question request, whoever
- *   watches (`pi/questions.ts`); the first answer counts. A subscriber first hears a
- *   `forms` event per session it selects, then one each time a session's open questionnaires
- *   change, and `closed` when a session closes. `errors` lists form views whose model could not
- *   be read or sent, whose questionnaires it cannot show. The same questionnaires are in
- *   `views.watch`, as the `form` view `ask.questions`, for a client that only shows them.
- * - `forms.answer`: answer one open questionnaire, by id, or decline it (`cancel: true`).
+ * - `forms.answer`: answer one open questionnaire, by id, or decline it (`cancel: true`). Every
+ *   pi-ask questionnaire is also a Paseo question request (`pi/questions.ts`); the first answer
+ *   counts. The same questionnaires are in `views.watch`, as the `form` view `ask.questions`.
  *
  * `actions.run` and `forms.answer` name their session by Paseo's agent id (`agentId`), its
  * provider session (`sessionId`), or both. Neither throws for what can happen to a session:
@@ -26,7 +21,7 @@
  * - `timeout`: Pi did not answer in time; the action may still have run;
  * - `lost`: the connection to Pi ended before it answered; the action may have run.
  */
-import { defineRpc, defineSubscription } from "@getpaseo/plugin";
+import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
 /** Which session: by Paseo's agent id, its provider session id, or both (they must agree). */
@@ -90,27 +85,4 @@ export const formsAnswer = defineRpc({
     ]),
   ),
   output: actionOutcomeSchema,
-});
-
-export const formsEventSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("forms"),
-    sessionId: z.string(),
-    agentId: z.string().nullable(),
-    /** pi-surface `FormQuestionnaire`s, oldest first: `{ id, title?, questions, … }`. */
-    questionnaires: z.array(z.json()),
-    errors: z.array(z.object({ id: z.string(), error: z.string() })).optional(),
-  }),
-  z.object({ type: z.literal("closed"), sessionId: z.string(), agentId: z.string().nullable() }),
-]);
-export type FormsEvent = z.infer<typeof formsEventSchema>;
-
-export const formsWatch = defineSubscription({
-  name: "forms.watch",
-  /** The sessions this client answers: every one by default. */
-  input: z.object({
-    agentId: z.string().min(1).optional(),
-    sessionId: z.string().min(1).optional(),
-  }),
-  event: formsEventSchema,
 });
