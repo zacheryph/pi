@@ -414,7 +414,7 @@ anyone resuming the run:
   (24). A step 9 test passed locally and overflowed the stack in CI (fixed in
   820bc58).
 - Steps 7 to 10 landed after the compaction that followed step 6.
-  Step 12 landed (475af41). **Next: step 13**, alone.
+  Step 12 landed (d153603). **Next: step 13**, alone.
 - **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
   `devbox-octo-sts token zacheryph/pi` in the daemon's own command. Never
   print the token or save it. See step 8's Landed note.
@@ -761,7 +761,7 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
 **Verification:** model tests and a capture.
 **Ships alone:** yes · **Rollback:** hide the section.
 **Depends on:** 9 · **Size:** S
-**Landed:** 5092ae6, with the review fixes after it · 2026-12-12.
+**Landed:** 993e137, with the review fixes after it · 2026-12-12.
 
 - The section (`client/tickets-section.tsx`) sits under the pull requests in
   the list. Logic is in `client/tickets-model.ts`: one pass over the single
@@ -839,7 +839,7 @@ beyond the watch, and the sign-in flow brings tickets in without a reload.
   `PaseoApi`), and a harness run of both placements.
   **Ships alone:** yes · **Rollback:** hide the button.
   **Depends on:** 10 · **Size:** M
-  **Landed:** 0343d58, with the review fixes after it · 2026-12-12.
+  **Landed:** 19b3639, with the review fixes after it · 2026-12-12.
 
 - RPC `work.ticket.start` (`shared/start.ts`, `server/start.ts`): input is the
   key, extra text, a placement (`{kind:"current", workspaceId}` or
@@ -948,7 +948,7 @@ named `PROJ-123-x` links to PROJ-123.
 several agents), and a harness walk through all six directions.
 **Ships alone:** yes · **Rollback:** revert the step.
 **Depends on:** 8, 11 · **Size:** M
-**Landed:** 475af41 · 2026-12-12.
+**Landed:** d153603 · 2026-12-12.
 
 - **Where it runs:** on the server, as the roadmap says. `shared/links.ts` is the
   pure index (`buildLinks`, `keyIn`, `linkLookups`); `server/links.ts` runs it
