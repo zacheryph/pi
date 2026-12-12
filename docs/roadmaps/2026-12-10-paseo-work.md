@@ -1072,6 +1072,23 @@ several agents), and a harness walk through all six directions.
     to 60 s.
   - After a load error, `reload()` keeps the selected worktree only if it is
     among the 30 most recently active workspaces.
+- **Harden step 12's links** (its review found these):
+  - Opening Work again at the ticket it already shows does not refocus it,
+    because the screen reacts only to a changed `ticket` param. Add a
+    per-press nonce to the params.
+  - Tapping **Ticket** on an open screen marks the row but often does not
+    scroll: scrolling happens only from `onLayout`. The last row offset can
+    also scroll to the previous ticket.
+  - The one-time filter switch can be judged against the default filter
+    before the saved one loads.
+  - `feature_wrk-3` links nothing, because the project group reads
+    `FEATURE_WRK`. `WRK-03` does not match WRK-3.
+  - Before the settings load, links are computed with the defaults, so a
+    user with Jira off can get one push of metadata links at startup.
+  - A PR on a ticket row opens GitHub, while the agent's PR pill opens
+    Work's PR row. Pick one.
+  - The focus and reveal UI logic has no tests. A PR linked only by its
+    branch or title was not seen live.
 - **Delete from `paseo-pi/`** what the panel no longer needs. Step 7 removed
   the screen, `push.ts`, `attention.list`, `attention.watch` and
   `forms.watch`. The panel still reads `attention.agent`, which needs

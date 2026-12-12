@@ -139,13 +139,16 @@ flowchart LR
 
 ## Plugin RPC
 
-| Name                | Kind         | Does                                                                  |
-| ------------------- | ------------ | --------------------------------------------------------------------- |
-| `work.watch`        | subscription | a `snapshot` of every row, then `changed` events (`upsert`, `remove`) |
-| `work.answer`       | RPC          | `{ key, response }`: answers or a decision, sent to the row's source  |
-| `work.run`          | RPC          | `{ key, action, args }`: an action a source declares (none do yet)    |
-| `work.tickets`      | subscription | my Jira tickets and the Jira status, the whole state on each change   |
-| `work.jira.refresh` | RPC          | read the tickets now; answers with the state                          |
+| Name                 | Kind         | Does                                                                                |
+| -------------------- | ------------ | ----------------------------------------------------------------------------------- |
+| `work.watch`         | subscription | a `snapshot` of every row, then `changed` events (`upsert`, `remove`)               |
+| `work.answer`        | RPC          | `{ key, response }`: answers or a decision, sent to the row's source                |
+| `work.run`           | RPC          | `{ key, action, args }`: an action a source declares (none do yet)                  |
+| `work.tickets`       | subscription | my Jira tickets and the Jira status, the whole state on each change                 |
+| `work.jira.refresh`  | RPC          | read the tickets now; answers with the state                                        |
+| `work.ticket.start`  | RPC          | `{ key, extra, placement, provider, model, idempotencyKey }`: starts a tagged agent |
+| `work.ticket.prompt` | RPC          | `{ key }`: the prompt a start would send, for the sheet's preview                   |
+| `work.links`         | subscription | ticket, agent, pull request and workspace links, the whole state on each change     |
 
 Work's server holds the agent list open from the first agent hook it hears
 (`agent.create.after`, `agent.turn.before`, `agent.permission.before`), so pushes
