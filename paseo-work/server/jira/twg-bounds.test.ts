@@ -53,9 +53,15 @@ describe("the comment shape twg really sends", () => {
 describe("bounds on Jira's text", () => {
   it("survives nesting thousands deep", async () => {
     const { client, twg } = setup();
-    let node: Record<string, unknown> = { type: "text", text: "deep" };
-    for (let i = 0; i < 5000; i++) node = { type: "blockquote", content: [node] };
-    twg.override = get({ description: { type: "doc", content: [node] } });
+    // Written as text: on Node 24 (CI), JSON.stringify of this depth overflows the stack.
+    const depth = 5000;
+    const node =
+      '{"type":"blockquote","content":['.repeat(depth) +
+      '{"type":"text","text":"deep"}' +
+      "]}".repeat(depth);
+    twg.override = ok(
+      `{"data":[{"key":"WRK-1","summary":"s","url":"u","description":{"type":"doc","content":[${node}]}}]}`,
+    );
     const detail = await client.ticket("WRK-1");
     expect(detail.description).toBe("");
   });
