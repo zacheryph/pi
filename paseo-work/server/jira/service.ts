@@ -10,7 +10,7 @@
  * place. It never loops: the next automatic read waits the refresh interval, and after
  * repeated `error`s it waits twice as long each time, up to eight times the interval. A read
  * on demand (`refresh`) is always allowed, but joins one that is running and is answered from
- * the cache when the last one ended moments ago.
+ * the cache when the last one ended moments ago, unless that one found twg signed out.
  */
 import {
   DEFAULT_JIRA_SETTINGS,
@@ -320,7 +320,9 @@ export function createJiraService(options: {
     async refresh() {
       if (running) return running;
       await (settingsLoaded ??= loadSettings());
-      if (now() - lastEndedAt < MIN_GAP_MS) return state();
+      // A read that found twg signed out is not worth protecting: the user may have signed in
+      // since, and the cached "signed out" would be wrong.
+      if (status.state !== "signed-out" && now() - lastEndedAt < MIN_GAP_MS) return state();
       return read();
     },
     holders: () => reasons,

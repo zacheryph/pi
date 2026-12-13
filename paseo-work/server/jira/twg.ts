@@ -154,6 +154,23 @@ export function createTwgRunner(
     });
 }
 
+/**
+ * What to tell a user twg will not serve. Sign-in runs plain `twg login` (the interactive login,
+ * which makes the profile), so twg's own advice to run `twg login --new-profile <name>` is left
+ * out: two different commands would be one too many.
+ */
+export function signedOutMessage(message: string): string {
+  const cleaned = message
+    .replace(
+      /[;,.]?\s*(?:create it with|run)\s+`?twg login --new-profile[^\s`]*(?:\s+[^\s`.]+)?`?\.?/i,
+      "",
+    )
+    .trim()
+    .replace(/[;,]$/, "");
+  if (/twg login/.test(cleaned)) return cleaned;
+  return `${cleaned.replace(/\.$/, "")}. Run \`twg login\`.`;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | undefined =>
@@ -285,10 +302,7 @@ export function createTwgClient(options: {
       const kind = text(failure?.kind) ?? "";
       const message = text(failure?.message) ?? `twg failed (exit ${result.code}).`;
       if (/^AUTH/i.test(code) || /^auth/i.test(kind))
-        throw new JiraError(
-          "signed-out",
-          /twg login/.test(message) ? message : `${message} Run \`twg login\`.`,
-        );
+        throw new JiraError("signed-out", signedOutMessage(message));
       throw new JiraError("error", message);
     }
     return isRecord(body) ? body.data : undefined;

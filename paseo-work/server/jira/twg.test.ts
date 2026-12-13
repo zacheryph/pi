@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { fakeTwg, FIXTURES, ok } from "./fake-twg.ts";
-import { createTwgClient, createTwgRunner, findTwg, type TwgConfig } from "./twg.ts";
+import {
+  createTwgClient,
+  createTwgRunner,
+  findTwg,
+  signedOutMessage,
+  type TwgConfig,
+} from "./twg.ts";
 import { JiraError } from "./types.ts";
 
 const config = (extra: Partial<TwgConfig> = {}): TwgConfig => ({
@@ -291,5 +297,17 @@ describe("the real runner", () => {
     expect(await createTwgRunner({ find: () => loud })([], { timeoutMs: 5000 })).toEqual({
       kind: "overflow",
     });
+  });
+});
+
+describe("the signed-out message", () => {
+  it("names the plain `twg login` the button runs, not twg's --new-profile advice", () => {
+    expect(
+      signedOutMessage("No profile named nobody; create it with twg login --new-profile nobody"),
+    ).toBe("No profile named nobody. Run `twg login`.");
+    expect(signedOutMessage("Token expired.")).toBe("Token expired. Run `twg login`.");
+    expect(signedOutMessage("Session ended. Run twg login to continue.")).toBe(
+      "Session ended. Run twg login to continue.",
+    );
   });
 });

@@ -132,12 +132,16 @@ export function ticketsView(
 }
 
 /**
- * The line under a ticket's summary: its priority and, under All mine, the sprint it is in.
+ * The line under a ticket's summary: its priority and, under All mine, its sprint, marked
+ * "(closed)" when that sprint is over (a ticket in no open sprint takes the last closed one).
  * Empty when Jira sent neither.
  */
 export function ticketDetail(ticket: JiraTicket, filter: SprintScope): string {
   const parts: string[] = [];
   if (ticket.priority) parts.push(`${ticket.priority} priority`);
-  if (filter === "any" && ticket.sprint) parts.push(ticket.sprint.name);
+  if (filter === "any" && ticket.sprint)
+    parts.push(
+      ticket.sprint.state === "closed" ? `${ticket.sprint.name} (closed)` : ticket.sprint.name,
+    );
   return parts.join(" · ");
 }

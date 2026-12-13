@@ -178,6 +178,13 @@ describe("a ticket's detail line", () => {
     expect(ticketDetail(ticket, "any")).toBe("High priority · Sprint 2");
   });
 
+  it("marks a closed sprint under All mine, and only there", () => {
+    const sprint = { id: 4, name: "Sprint 4", state: "closed" as const, boardId: 1 };
+    const { ticket } = entry("WRK-6", ["any"], { sprint });
+    expect(ticketDetail(ticket, "any")).toBe("High priority · Sprint 4 (closed)");
+    expect(ticketDetail(ticket, "current")).toBe("High priority");
+  });
+
   it("is empty when Jira sent neither", () => {
     const { ticket } = entry("WRK-8", ["any"], { priority: undefined });
     expect(ticketDetail(ticket, "any")).toBe("");

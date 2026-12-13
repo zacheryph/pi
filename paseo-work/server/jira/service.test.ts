@@ -222,7 +222,9 @@ describe("the jira service", () => {
       message: expect.stringContaining("twg login"),
     });
     twg.override = null;
-    time.tick(MIN_GAP_MS);
+    // Signing in takes a moment less than MIN_GAP_MS after the read that found it signed out:
+    // the refresh must still read, not answer "signed out" from the cache.
+    time.tick(MIN_GAP_MS - 1000);
     const after = await service.refresh();
     expect(after.status.state).toBe("ok");
     expect(inScope(after, "current")).toHaveLength(3);
