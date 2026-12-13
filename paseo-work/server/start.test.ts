@@ -36,6 +36,8 @@ function fake(
     missing?: boolean;
     worktree?: Error;
     agent?: Error;
+    /** Model the daemon's idempotency: a key reused for a different request is refused. */
+    idempotent?: boolean;
     descriptorBranch?: (requested: string) => string;
   } = {},
 ) {
@@ -44,12 +46,26 @@ function fake(
     agentCreate: [],
   };
   let made = 0;
+  /** What each idempotency key first asked for, as the daemon fingerprints it. */
+  const seen = new Map<string, string>();
+  const fingerprint = (kind: string, request: Record<string, any>) => {
+    if (!options.idempotent) return;
+    const key = String(request.idempotencyKey);
+    const now = JSON.stringify(request);
+    const before = seen.get(`${kind}:${key}`);
+    if (before !== undefined && before !== now)
+      throw Object.assign(new Error("The request differs from the one first made with this key"), {
+        code: `${kind}_request_key_conflict`,
+      });
+    seen.set(`${kind}:${key}`, now);
+  };
   const handle = (id: string, found: boolean, branch: string | null) => ({
     id,
     refresh: async () => (found ? { branch } : null),
     agents: {
       async create(request: Record<string, any>) {
         calls.agentCreate.push({ workspaceId: id, options: request });
+        fingerprint("agent", request);
         if (options.agent) throw options.agent;
         return { id: `agent-${calls.agentCreate.length}` };
       },
@@ -305,6 +321,44 @@ describe("startTicketAgent", () => {
     expect(result.ok === false && result.message).toContain(
       "worktree WRK-3-fix-login-redirect was created",
     );
+  });
+
+  it("asks for a new key when the daemon refuses the old one or cannot say what became of it", async () => {
+    const f = fake({ idempotent: true });
+    const first = await run(f, input());
+    expect(first).toMatchObject({ ok: true });
+    // The ticket gained a comment: the same key now asks for something else.
+    const changed = {
+      ...detail,
+      comments: [{ author: "Ana", body: "Also handle the 404 page." }],
+    };
+    const conflict = await run(f, input(), { jira: jira(changed) });
+    expect(conflict).toMatchObject({ ok: false, reason: "agent", freshKey: true });
+    expect(conflict.ok === false && conflict.message).toContain("may already have been started");
+    // A new key goes through.
+    expect(
+      await run(f, input({ idempotencyKey: "press-0002" }), { jira: jira(changed) }),
+    ).toMatchObject({ ok: true });
+
+    const lost = fake({
+      agent: Object.assign(new Error("Connection lost"), { outcome: "unknown" }),
+    });
+    const unknown = await run(lost, input({ placement: worktree }));
+    expect(unknown).toMatchObject({ ok: false, freshKey: true, workspaceId: "wt-1" });
+
+    // An ordinary failure keeps the key: a retry is safe and wanted.
+    const plain = await run(fake({ agent: new Error("provider down") }), input());
+    expect(plain).toMatchObject({ ok: false });
+    expect(plain.ok === false && plain.freshKey).toBeUndefined();
+
+    const worktreeConflict = fake({
+      worktree: Object.assign(new Error("conflict"), { code: "workspace_request_key_conflict" }),
+    });
+    expect(await run(worktreeConflict, input({ placement: worktree }))).toMatchObject({
+      ok: false,
+      reason: "worktree",
+      freshKey: true,
+    });
   });
 
   it("falls back to the bare key with no summary", async () => {

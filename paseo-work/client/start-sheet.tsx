@@ -11,6 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button, Message, type Look } from "./pane.tsx";
 import {
   branchPreview,
+  canClose,
   startBlocker,
   type Placement,
   type StartSheet,
@@ -33,8 +34,9 @@ export function StartSheetModal(props: StartSheetProps) {
       title={ticket ? `Start an agent on ${ticket.key}` : "Start an agent"}
       open={ticket !== null}
       onOpenChange={(open) => {
-        // While a start runs the sheet stays: closing would hide a result that matters.
-        if (!open && !sheet.get().starting) sheet.close();
+        // While a young start runs the sheet stays: closing would hide a result that matters. A
+        // slow one can be left: its result is then handled as one that came late.
+        if (!open && canClose(sheet.get())) sheet.close();
       }}
     >
       <Modal.Content>
@@ -230,12 +232,18 @@ function Body(props: StartSheetProps & { state: StartSheetState; onSubmit: () =>
           </View>
         </View>
       ) : null}
+      {state.starting && state.slow ? (
+        <Message
+          look={look}
+          text="Still starting. You can close this: the agent may still appear in the workspace."
+        />
+      ) : null}
       {state.error ? <Message look={look} tone="error" text={state.error.message} /> : null}
       <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
         <Button
           look={look}
           label="Cancel"
-          disabled={state.starting || state.started !== null}
+          disabled={!canClose(state)}
           testID="work-start-cancel"
           onPress={() => sheet.close()}
         />

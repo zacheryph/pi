@@ -22,6 +22,7 @@ import type { JiraSettings, JiraTicketDetail } from "../shared/jira.ts";
 import {
   branchName,
   freeBranchName,
+  needsFreshKey,
   TICKET_METADATA_KEY,
   type PromptResult,
   type StartResult,
@@ -144,10 +145,12 @@ export async function startTicketAgent(deps: StartDeps, input: StartInput): Prom
     reason: Failure["reason"],
     message: string,
     worktree?: { workspaceId: string; branch?: string },
+    freshKey = false,
   ): StartResult => ({
     ok: false,
     reason,
     message,
+    ...(freshKey ? { freshKey } : {}),
     ...(worktree?.workspaceId ? { workspaceId: worktree.workspaceId } : {}),
     ...(worktree?.branch ? { branch: worktree.branch } : {}),
   });
@@ -206,7 +209,14 @@ export async function startTicketAgent(deps: StartDeps, input: StartInput): Prom
         },
       });
     } catch (error) {
-      return fail("worktree", `Could not create the worktree ${requested}: ${errorText(error)}`);
+      return needsFreshKey(error)
+        ? fail(
+            "worktree",
+            `Could not create the worktree ${requested}: ${errorText(error)}. A worktree may already exist for it; look in your workspaces before starting again.`,
+            undefined,
+            true,
+          )
+        : fail("worktree", `Could not create the worktree ${requested}: ${errorText(error)}`);
     }
     // What the daemon made is what counts: it may have named the branch differently.
     try {
@@ -229,12 +239,19 @@ export async function startTicketAgent(deps: StartDeps, input: StartInput): Prom
       ...(branch && requested && branch !== requested ? { requestedBranch: requested } : {}),
     };
   } catch (error) {
+    // The daemon would refuse or replay the same key for good: the retry takes a new one, and
+    // the message says an agent may already be there.
+    const fresh = needsFreshKey(error);
+    const maybe = fresh
+      ? " An agent may already have been started: look in the workspace's agents before starting again."
+      : "";
     return branch
       ? fail(
           "agent",
-          `The worktree ${branch} was created, but the agent could not be started: ${errorText(error)}. It is now selected: try again to start the agent there.`,
+          `The worktree ${branch} was created, but the agent could not be started: ${errorText(error)}.${maybe} It is now selected: try again to start the agent there.`,
           { workspaceId: workspace.id, branch },
+          fresh,
         )
-      : fail("agent", `Could not start the agent: ${errorText(error)}`);
+      : fail("agent", `Could not start the agent: ${errorText(error)}.${maybe}`, undefined, fresh);
   }
 }

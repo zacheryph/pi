@@ -4,6 +4,7 @@ import type { JiraTicket } from "../shared/jira.ts";
 import type { PromptResult, StartResult } from "../shared/start.ts";
 import {
   branchPreview,
+  canClose,
   createStartSheet,
   NO_PROVIDERS,
   NO_WORKSPACES,
@@ -73,6 +74,8 @@ function setup(options: Partial<StartDeps> & { results?: StartResult[] } = {}) {
     newKey: options.newKey ?? (() => `key-${++keys}-padding`),
     onStarted: (agent) => void started.push(agent),
     onOrphan: (result) => void orphans.push(result),
+    ...(options.timers ? { timers: options.timers } : {}),
+    ...(options.slowMs ? { slowMs: options.slowMs } : {}),
   };
   return { sheet: createStartSheet(deps), requests, directories, started, orphans };
 }
@@ -275,6 +278,79 @@ describe("the launch sheet", () => {
       "key-1-padding",
       "key-2-padding",
     ]);
+  });
+
+  it("takes a new key after a failure that says the old one must not be reused", async () => {
+    const stuck: StartResult = {
+      ok: false,
+      reason: "agent",
+      message: "Could not start the agent: conflict. An agent may already have been started.",
+      freshKey: true,
+    };
+    const { sheet, requests } = setup({
+      results: [stuck, stuck, { ok: true, agentId: "g", workspaceId: "a" }],
+    });
+    sheet.open(ticket);
+    await settle();
+    await sheet.submit();
+    expect(sheet.get().error?.message).toContain("may already have been started");
+    await sheet.submit();
+    await sheet.submit();
+    expect(requests.map((request) => request.idempotencyKey)).toEqual([
+      "key-1-padding",
+      "key-2-padding",
+      "key-3-padding",
+    ]);
+  });
+
+  it("can be closed over a start that hangs, and handles its late result as an orphan", async () => {
+    let finish!: (result: StartResult) => void;
+    const pending: Array<() => void> = [];
+    const { sheet, orphans, started } = setup({
+      start: () => new Promise<StartResult>((resolve) => (finish = resolve)),
+      slowMs: 5000,
+      timers: {
+        setTimeout: (callback) => pending.push(callback),
+        clearTimeout: () => undefined,
+      },
+    });
+    sheet.open(ticket);
+    await settle();
+    const running = sheet.submit();
+    expect(sheet.get()).toMatchObject({ starting: true, slow: false });
+    expect(canClose(sheet.get())).toBe(false);
+    pending[0]!();
+    expect(sheet.get()).toMatchObject({ starting: true, slow: true });
+    expect(canClose(sheet.get())).toBe(true);
+    sheet.close();
+    expect(sheet.get().ticket).toBeNull();
+    finish({ ok: true, agentId: "late", workspaceId: "a" });
+    await running;
+    expect(started).toEqual([]);
+    expect(orphans).toEqual([{ ok: true, agentId: "late", workspaceId: "a" }]);
+    // A start that finishes in time is never slow, and a closed sheet cannot be closed over.
+    expect(canClose(sheet.get())).toBe(true);
+  });
+
+  it("keeps the worktree a failed start pointed at when the workspaces are read again", async () => {
+    const failure: StartResult = {
+      ok: false,
+      reason: "agent",
+      message: "The worktree WRK-3 was created, but the agent could not be started.",
+      workspaceId: "wt-1",
+      branch: "WRK-3",
+    };
+    const { sheet } = setup({ results: [failure] });
+    sheet.open(ticket);
+    await settle();
+    sheet.setPlacement("worktree");
+    await sheet.submit();
+    expect(sheet.get().workspaceId).toBe("wt-1");
+    // The daemon's recent list does not have the new worktree: it stays selected.
+    sheet.reload();
+    await settle();
+    expect(sheet.get()).toMatchObject({ workspaceId: "wt-1", loadError: null });
+    expect(sheet.get().workspaces.map((each) => each.id)).toEqual(["wt-1", "a", "b"]);
   });
 
   it("points at a worktree made before the agent failed, so a retry makes no second one", async () => {

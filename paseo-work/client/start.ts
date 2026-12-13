@@ -14,11 +14,14 @@
  *   takes a new key.
  * - When a worktree was made and the agent could not be, the sheet points at that worktree (it
  *   becomes the current workspace), so the retry puts the agent there and makes no second one.
+ * - A start that takes longer than `slowMs` (a hung call can hold for a minute) marks the sheet
+ *   `slow`: it can then be closed, and the start's result is handled as one that arrived late.
  * - A result that arrives after the sheet was closed or opened again never acts on the new
  *   sheet: no closing, no navigation. A worktree or agent it made is reported to `onOrphan`.
  */
 import type { JiraTicket } from "../shared/jira.ts";
 import { branchName, type PromptResult, type StartResult } from "../shared/start.ts";
+import type { LiveTimers } from "./live.ts";
 
 export interface WorkspaceOption {
   id: string;
@@ -65,7 +68,18 @@ export interface StartDeps {
   onStarted(agent: { agentId: string; workspaceId: string }): void;
   /** A start that ended after its sheet was closed or reopened, and made something. */
   onOrphan?(result: StartResult): void;
+  timers?: LiveTimers;
+  /** How long a start runs before the sheet may be closed over it (default 8 s). */
+  slowMs?: number;
 }
+
+/** How long a start runs before the sheet can be closed. */
+export const SLOW_START_MS = 8_000;
+
+const globalTimers: LiveTimers = {
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
 
 export type Placement = "current" | "worktree";
 
@@ -92,6 +106,8 @@ export interface StartSheetState {
   modelId: string | null;
   extra: string;
   starting: boolean;
+  /** The start has run longer than `slowMs`: the sheet can be closed, and the result comes later. */
+  slow: boolean;
   /** The last start's failure: its message, and a worktree it made before failing. */
   error: { message: string; workspaceId?: string } | null;
   /** The default prompt preview: shown or not, and read, reading or failed. */
@@ -128,6 +144,7 @@ const CLOSED: StartSheetState = {
   modelId: null,
   extra: "",
   starting: false,
+  slow: false,
   error: null,
   promptOpen: false,
   promptPhase: "idle",
@@ -145,6 +162,10 @@ export function defaultModel(provider: ProviderOption | undefined): string | nul
 export function branchPreview(ticket: JiraTicket): string {
   return branchName(ticket.key, ticket.summary);
 }
+
+/** Whether the sheet may be closed now: not while a start is young, nor once it has started. */
+export const canClose = (state: StartSheetState): boolean =>
+  state.started === null && (!state.starting || state.slow);
 
 export function selectedWorkspace(state: StartSheetState): WorkspaceOption | undefined {
   return state.workspaces.find((workspace) => workspace.id === state.workspaceId);
@@ -191,6 +212,12 @@ export function createStartSheet(deps: StartDeps): StartSheet {
   let loads = 0;
   let running: Promise<StartResult | null> | null = null;
   let lastRequest: { signature: string; key: string } | null = null;
+  const timers = deps.timers ?? globalTimers;
+  let slowTimer: unknown = null;
+  const clearSlow = () => {
+    if (slowTimer !== null) timers.clearTimeout(slowTimer);
+    slowTimer = null;
+  };
 
   const set = (patch: Partial<StartSheetState>) => {
     state = { ...state, ...patch };
@@ -232,7 +259,11 @@ export function createStartSheet(deps: StartDeps): StartSheet {
     try {
       const workspaces = await deps.workspaces();
       if (mine !== generation || load !== loads) return;
-      const kept = workspaces.find((each) => each.id === state.workspaceId);
+      // The workspace picked stays picked, even when it is not among those just read (a worktree
+      // made by a start that failed is new and may not be among the most recently active yet).
+      const previous = state.workspaces.find((each) => each.id === state.workspaceId);
+      const kept = workspaces.find((each) => each.id === state.workspaceId) ?? previous;
+      if (kept && !workspaces.includes(kept)) workspaces.unshift(kept);
       const workspace = kept ?? workspaces[0];
       if (!workspace) {
         set({ loading: false, workspaces, workspaceId: null, loadError: NO_WORKSPACES });
@@ -263,6 +294,7 @@ export function createStartSheet(deps: StartDeps): StartSheet {
     open(ticket) {
       generation += 1;
       running = null;
+      clearSlow();
       lastRequest = null;
       state = { ...CLOSED, ticket, loading: true };
       set({});
@@ -275,6 +307,7 @@ export function createStartSheet(deps: StartDeps): StartSheet {
     close() {
       generation += 1;
       running = null;
+      clearSlow();
       lastRequest = null;
       state = CLOSED;
       set({});
@@ -344,7 +377,12 @@ export function createStartSheet(deps: StartDeps): StartSheet {
       const sig = signature(request);
       const idempotencyKey = lastRequest?.signature === sig ? lastRequest.key : deps.newKey();
       lastRequest = { signature: sig, key: idempotencyKey };
-      set({ starting: true, error: null });
+      set({ starting: true, slow: false, error: null });
+      clearSlow();
+      slowTimer = timers.setTimeout(() => {
+        slowTimer = null;
+        if (mine === generation && running) set({ slow: true });
+      }, deps.slowMs ?? SLOW_START_MS);
       const attempt = (async (): Promise<StartResult | null> => {
         let result: StartResult;
         try {
@@ -361,12 +399,16 @@ export function createStartSheet(deps: StartDeps): StartSheet {
           return result;
         }
         running = null;
+        clearSlow();
+        // The daemon refused the key or lost track of it: the next press takes a new one.
+        if (!result.ok && result.freshKey) lastRequest = null;
         if (result.ok) {
           // Done: the next press, from this or another sheet, is a new agent with a new key.
           lastRequest = null;
           if (result.branch && result.requestedBranch) {
             set({
               starting: false,
+              slow: false,
               started: {
                 agentId: result.agentId,
                 workspaceId: result.workspaceId,
@@ -393,13 +435,14 @@ export function createStartSheet(deps: StartDeps): StartSheet {
           };
           set({
             starting: false,
+            slow: false,
             workspaces: [worktree, ...state.workspaces.filter((each) => each.id !== worktree.id)],
             workspaceId: worktree.id,
             placement: "current",
             error: { message: result.message, workspaceId: result.workspaceId },
           });
         } else {
-          set({ starting: false, error: { message: result.message } });
+          set({ starting: false, slow: false, error: { message: result.message } });
         }
         return result;
       })();

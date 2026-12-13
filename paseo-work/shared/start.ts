@@ -104,6 +104,11 @@ export const workTicketStart = defineRpc({
       /** A worktree created before the agent failed, and its branch. */
       workspaceId: z.string().optional(),
       branch: z.string().optional(),
+      /**
+       * Pressing Start again must take a new idempotency key: the daemon refused the old one for
+       * a request that changed (`*_request_key_conflict`), or could not say what became of it.
+       */
+      freshKey: z.boolean().optional(),
     }),
   ]),
 });
@@ -119,3 +124,26 @@ export const workTicketPrompt = defineRpc({
   ]),
 });
 export type PromptResult = z.infer<typeof workTicketPrompt.output>;
+
+/**
+ * Whether a failure of the daemon's create calls means the same idempotency key must not be
+ * used again: the daemon fingerprints a request, so a retry that differs (the ticket changed, a
+ * template was edited) is refused with `*_request_key_conflict`, and a request whose outcome
+ * is unknown (`outcomeUnknown`, or a lost connection) would be replayed under the same key for
+ * good.
+ */
+export function needsFreshKey(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const fields = error as {
+    code?: unknown;
+    message?: unknown;
+    outcome?: unknown;
+    outcomeUnknown?: unknown;
+  };
+  return (
+    (typeof fields.code === "string" && /_request_key_conflict$/.test(fields.code)) ||
+    (typeof fields.message === "string" && /_request_key_conflict/.test(fields.message)) ||
+    fields.outcome === "unknown" ||
+    fields.outcomeUnknown === true
+  );
+}
