@@ -81,12 +81,41 @@ export function question(id: string, extra: Partial<WorkPermissionRequest> = {})
   } as WorkPermissionRequest;
 }
 
-export function fakePaseo(initial: WorkAgent[] = [], initialWorkspaces: WorkWorkspace[] = []) {
+/** One page of `all`: `cursor` is the index to start at, and `pageSize` unset means everything. */
+function pageOf<T>(
+  all: readonly T[],
+  page: { limit?: number; cursor?: string } | undefined,
+  pageSize?: number,
+) {
+  const start = page?.cursor ? Number(page.cursor) : 0;
+  const size = pageSize ?? all.length;
+  const entries = all.slice(start, start + size);
+  const end = start + entries.length;
+  return {
+    entries,
+    pageInfo: { hasMore: end < all.length, nextCursor: end < all.length ? String(end) : null },
+  };
+}
+
+export function fakePaseo(
+  initial: WorkAgent[] = [],
+  initialWorkspaces: WorkWorkspace[] = [],
+  options: { pageSize?: number } = {},
+) {
   let observer: AgentListObserver | null = null;
   let workspaceObserver: WorkspaceListObserver | null = null;
   let workspaces = initialWorkspaces;
   let failWorkspaces: Error | null = null;
-  const calls = { list: 0, release: 0, subscribe: 0, workspaceList: 0, workspaceRelease: 0 };
+  let failWorkspacesTimes: number | null = null;
+  const calls = {
+    list: 0,
+    release: 0,
+    subscribe: 0,
+    workspaceList: 0,
+    workspaceRelease: 0,
+    agentPages: 0,
+    workspacePages: 0,
+  };
   const responses: Array<{
     agentId: string;
     requestId: string;
@@ -97,13 +126,25 @@ export function fakePaseo(initial: WorkAgent[] = [], initialWorkspaces: WorkWork
   let agents = initial;
   const api: WorkPaseo = {
     workspaces: {
-      async list() {
+      async list(request: {
+        subscribe?: {};
+        page?: { limit?: number; cursor?: string };
+      }): Promise<any> {
+        if (!request.subscribe) {
+          calls.workspacePages += 1;
+          return pageOf(workspaces, request.page, options.pageSize);
+        }
         calls.workspaceList += 1;
-        if (failWorkspaces) throw failWorkspaces;
+        if (failWorkspaces) {
+          const error = failWorkspaces;
+          if (failWorkspacesTimes !== null && (failWorkspacesTimes -= 1) <= 0)
+            failWorkspaces = null;
+          throw error;
+        }
         return {
-          entries: workspaces,
+          ...pageOf(workspaces, undefined, options.pageSize),
           subscription: {
-            subscribe(next) {
+            subscribe(next: WorkspaceListObserver) {
               workspaceObserver = next;
               return () => {
                 if (workspaceObserver === next) workspaceObserver = null;
@@ -118,13 +159,23 @@ export function fakePaseo(initial: WorkAgent[] = [], initialWorkspaces: WorkWork
       },
     },
     agents: {
-      async list() {
+      async list(request: {
+        subscribe?: {};
+        page?: { limit?: number; cursor?: string };
+      }): Promise<any> {
+        if (!request.subscribe) {
+          calls.agentPages += 1;
+          const page = pageOf(agents, request.page, options.pageSize);
+          return { ...page, entries: page.entries.map((each) => ({ agent: each })) };
+        }
         calls.list += 1;
         if (failList) throw failList;
+        const first = pageOf(agents, undefined, options.pageSize);
         return {
-          entries: agents.map((each) => ({ agent: each })),
+          ...first,
+          entries: first.entries.map((each) => ({ agent: each })),
           subscription: {
-            subscribe(next) {
+            subscribe(next: AgentListObserver) {
               calls.subscribe += 1;
               observer = next;
               return () => {
@@ -154,12 +205,14 @@ export function fakePaseo(initial: WorkAgent[] = [], initialWorkspaces: WorkWork
     failList(error: Error | null) {
       failList = error;
     },
-    failWorkspaces(error: Error | null) {
+    /** Fail the workspace list's start, `times` times (always when not given). */
+    failWorkspaces(error: Error | null, times?: number) {
       failWorkspaces = error;
+      failWorkspacesTimes = times ?? null;
     },
     snapshotWorkspaces(next: WorkWorkspace[]) {
       workspaces = next;
-      workspaceObserver?.snapshot({ entries: next });
+      workspaceObserver?.snapshot(pageOf(next, undefined, options.pageSize));
     },
     upsertWorkspace(next: WorkWorkspace) {
       workspaces = [...workspaces.filter((each) => each.id !== next.id), next];
@@ -177,7 +230,8 @@ export function fakePaseo(initial: WorkAgent[] = [], initialWorkspaces: WorkWork
     },
     snapshot(next: WorkAgent[]) {
       agents = next;
-      observer?.snapshot({ entries: next.map((each) => ({ agent: each })) });
+      const first = pageOf(next, undefined, options.pageSize);
+      observer?.snapshot({ ...first, entries: first.entries.map((each) => ({ agent: each })) });
     },
     upsert(next: WorkAgent) {
       agents = [...agents.filter((each) => each.id !== next.id), next];

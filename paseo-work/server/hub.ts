@@ -19,6 +19,11 @@ import type { AgentFeed, WorkPaseo } from "./agents.ts";
 import type { WorkspaceFeed } from "./workspaces.ts";
 import { errorText, refused, type AttentionSource } from "./sources/types.ts";
 
+/** How long a workspace list that could not start waits for its first retry. */
+export const WORKSPACE_RETRY_MS = 30_000;
+/** The longest it waits between retries. */
+const WORKSPACE_RETRY_MAX_MS = 5 * 60_000;
+
 export interface HubWatch {
   /** Resolves once the snapshot was sent; rejects when the feed could not start. */
   readonly ready: Promise<void>;
@@ -58,9 +63,13 @@ export function createWorkHub(options: {
   workspaces?: WorkspaceFeed;
   sources: readonly AttentionSource[];
   onError?: (error: unknown) => void;
+  /** How long a workspace list that failed to start waits before it tries again, doubling. */
+  workspaceRetryMs?: number;
 }): WorkHub {
   const { feed, sources } = options;
   const report = (error: unknown) => options.onError?.(error);
+  const workspaceRetryMs = options.workspaceRetryMs ?? WORKSPACE_RETRY_MS;
+  const retries = new Set<ReturnType<typeof setTimeout>>();
   const watchers = new Set<Watcher>();
   const rowListeners = new Set<() => void>();
   const rowsChanged = () => {
@@ -124,8 +133,21 @@ export function createWorkHub(options: {
         remerge();
       }),
     );
+    // Pull requests are not urgent: a failed start is reported and tried again, while rows that
+    // need you flow.
+    const startWorkspaces = (wait: number): Promise<void> =>
+      options.workspaces!.start(paseo).catch((error: unknown) => {
+        report(error);
+        if (mine !== epoch) return;
+        const timer = setTimeout(() => {
+          retries.delete(timer);
+          if (mine === epoch) void startWorkspaces(Math.min(wait * 2, WORKSPACE_RETRY_MAX_MS));
+        }, wait);
+        timer.unref?.();
+        retries.add(timer);
+      });
     const workspaceStart = options.workspaces
-      ? options.workspaces.start(paseo).catch(report)
+      ? startWorkspaces(workspaceRetryMs)
       : Promise.resolve();
     return Promise.all([feed.start(paseo), workspaceStart]).then(() => {
       if (mine !== epoch) return;
@@ -138,6 +160,8 @@ export function createWorkHub(options: {
     epoch += 1;
     starting = null;
     ready = false;
+    for (const timer of retries) clearTimeout(timer);
+    retries.clear();
     for (const off of unwatch) off();
     unwatch = [];
     bySource.clear();

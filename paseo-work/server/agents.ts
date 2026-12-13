@@ -8,6 +8,7 @@
  */
 import type { PaseoAgent, PaseoAgentPermissionResponse } from "@getpaseo/client";
 
+import { readRemainingPages, type PageInfo } from "./paging.ts";
 import type { WorkspacesApi } from "./workspaces.ts";
 
 /** One agent as Work reads it: a subset of the SDK's agent snapshot. */
@@ -33,7 +34,7 @@ export type WorkPermissionRequest = WorkAgent["pendingPermissions"][number];
 
 /** What an agent-list subscription delivers, as far as the feed reads it. */
 export interface AgentListObserver {
-  snapshot(snapshot: { entries: Array<{ agent: WorkAgent }> }): void;
+  snapshot(snapshot: { entries: Array<{ agent: WorkAgent }>; pageInfo?: PageInfo }): void;
   update(message: unknown): void;
   error?(error: unknown): void;
 }
@@ -42,12 +43,18 @@ export interface AgentListObserver {
 export interface WorkPaseo {
   workspaces: WorkspacesApi;
   agents: {
-    list(options: { subscribe: {}; page?: { limit: number } }): Promise<{
+    list(options: { subscribe: {}; page?: { limit: number; cursor?: string } }): Promise<{
       entries: Array<{ agent: WorkAgent }>;
+      pageInfo?: PageInfo;
       subscription: {
         subscribe(observer: AgentListObserver): () => void;
         release(): Promise<void>;
       };
+    }>;
+    /** A page of the list with no subscription: the pages after the first. */
+    list(options: { page: { limit: number; cursor?: string } }): Promise<{
+      entries: Array<{ agent: WorkAgent }>;
+      pageInfo?: PageInfo;
     }>;
     ref(agentId: string): {
       respondToPermission(options: {
@@ -71,7 +78,7 @@ export interface AgentFeed {
   stop(): Promise<void>;
 }
 
-/** The most agents the first page brings; later ones arrive as their updates do. */
+/** How many agents a page brings; the pages after the first are read until none is left. */
 const PAGE_LIMIT = 200;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -95,6 +102,16 @@ export function createAgentFeed(options: { onError?: (error: unknown) => void } 
   const replace = (entries: Array<{ agent: WorkAgent }>) => {
     const next = new Map<string, WorkAgent>();
     for (const { agent } of entries) if (!agent.archivedAt) next.set(agent.id, agent);
+    agents = next;
+    changed();
+  };
+  /** Add what the pages after the first hold; what the feed already has is newer. */
+  const addPage = (entries: Array<{ agent: WorkAgent }>) => {
+    const next = new Map(agents);
+    for (const { agent } of entries) {
+      if (!agent.archivedAt && !next.has(agent.id)) next.set(agent.id, agent);
+    }
+    if (next.size === agents.size) return;
     agents = next;
     changed();
   };
@@ -128,9 +145,19 @@ export function createAgentFeed(options: { onError?: (error: unknown) => void } 
         await listed.subscription.release().catch(() => undefined);
         return;
       }
+      const rest = (first: PageInfo | undefined) =>
+        readRemainingPages({
+          first,
+          fetch: (cursor) => paseo.agents.list({ page: { limit: PAGE_LIMIT, cursor } }),
+          onPage: addPage,
+          alive: () => mine === generation,
+          onError: options.onError,
+        });
       const unsubscribe = listed.subscription.subscribe({
         snapshot: (snapshot) => {
-          if (mine === generation) replace(snapshot.entries);
+          if (mine !== generation) return;
+          replace(snapshot.entries);
+          void rest(snapshot.pageInfo);
         },
         update: (message) => {
           if (mine === generation) update(message);
@@ -142,6 +169,7 @@ export function createAgentFeed(options: { onError?: (error: unknown) => void } 
         await listed.subscription.release();
       };
       replace(listed.entries);
+      void rest(listed.pageInfo);
     },
     async stop() {
       generation += 1;

@@ -7,6 +7,8 @@
  */
 import type { PaseoWorkspace } from "@getpaseo/client";
 
+import { readRemainingPages, type PageInfo } from "./paging.ts";
+
 /** One workspace as Work reads it: a subset of the SDK's workspace descriptor. */
 export type WorkWorkspace = Pick<
   PaseoWorkspace,
@@ -22,19 +24,25 @@ export type WorkWorkspace = Pick<
 
 /** What a workspace-list subscription delivers, as far as the feed reads it. */
 export interface WorkspaceListObserver {
-  snapshot(snapshot: { entries: WorkWorkspace[] }): void;
+  snapshot(snapshot: { entries: WorkWorkspace[]; pageInfo?: PageInfo }): void;
   update(message: unknown): void;
   error?(error: unknown): void;
 }
 
 /** The part of `PaseoApi.workspaces` Work uses. */
 export interface WorkspacesApi {
-  list(options: { subscribe: {}; page?: { limit: number } }): Promise<{
+  list(options: { subscribe: {}; page?: { limit: number; cursor?: string } }): Promise<{
     entries: WorkWorkspace[];
+    pageInfo?: PageInfo;
     subscription: {
       subscribe(observer: WorkspaceListObserver): () => void;
       release(): Promise<void>;
     };
+  }>;
+  /** A page of the list with no subscription: the pages after the first. */
+  list(options: { page: { limit: number; cursor?: string } }): Promise<{
+    entries: WorkWorkspace[];
+    pageInfo?: PageInfo;
   }>;
 }
 
@@ -49,7 +57,11 @@ export interface WorkspaceFeed {
   stop(): Promise<void>;
 }
 
-/** The most workspaces the first page brings; later ones arrive as their updates do. */
+/**
+ * How many workspaces a page brings; the pages after the first are read until none is left.
+ * Background workspaces (helpers hidden from the sidebar) are not asked for: none carries a pull
+ * request anyone opened, so `includeBackground` stays off.
+ */
 const PAGE_LIMIT = 200;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -74,6 +86,16 @@ export function createWorkspaceFeed(
   const replace = (entries: WorkWorkspace[]) => {
     const next = new Map<string, WorkWorkspace>();
     for (const workspace of entries) if (!workspace.archivingAt) next.set(workspace.id, workspace);
+    workspaces = next;
+    changed();
+  };
+  /** Add what the pages after the first hold; what the feed already has is newer. */
+  const addPage = (entries: WorkWorkspace[]) => {
+    const next = new Map(workspaces);
+    for (const workspace of entries) {
+      if (!workspace.archivingAt && !next.has(workspace.id)) next.set(workspace.id, workspace);
+    }
+    if (next.size === workspaces.size) return;
     workspaces = next;
     changed();
   };
@@ -106,9 +128,19 @@ export function createWorkspaceFeed(
         await listed.subscription.release().catch(() => undefined);
         return;
       }
+      const rest = (first: PageInfo | undefined) =>
+        readRemainingPages({
+          first,
+          fetch: (cursor) => paseo.workspaces.list({ page: { limit: PAGE_LIMIT, cursor } }),
+          onPage: addPage,
+          alive: () => mine === generation,
+          onError: options.onError,
+        });
       const unsubscribe = listed.subscription.subscribe({
         snapshot: (snapshot) => {
-          if (mine === generation) replace(snapshot.entries);
+          if (mine !== generation) return;
+          replace(snapshot.entries);
+          void rest(snapshot.pageInfo);
         },
         update: (message) => {
           if (mine === generation) update(message);
@@ -120,6 +152,7 @@ export function createWorkspaceFeed(
         await listed.subscription.release();
       };
       replace(listed.entries);
+      void rest(listed.pageInfo);
     },
     async stop() {
       generation += 1;
