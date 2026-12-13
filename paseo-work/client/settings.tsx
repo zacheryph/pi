@@ -14,11 +14,14 @@ import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 
 import { jiraSettings } from "../shared/jira.ts";
-import { draftOf, settingsOf, type JiraDraft } from "./settings-model.ts";
+import { changedElsewhere, draftOf, settingsOf, type JiraDraft } from "./settings-model.ts";
 
 export function WorkSettings({ theme }: PluginSurfaceProps) {
   const settings = useSettings(jiraSettings);
   const draft = useRef<JiraDraft | null>(null);
+  /** The revision the draft started from, and whether anything was typed since. */
+  const base = useRef<string | null>(null);
+  const edited = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   if (settings.status === "loading") return <Loading />;
   if (settings.status !== "ready") {
@@ -29,17 +32,30 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
     );
   }
   const { values, revision } = settings;
-  // Edits are kept in a draft and saved together; it starts from what is saved.
+  // Edits are kept in a draft and saved together; it starts from what is saved, and follows
+  // what another client saves until something is typed.
+  if (!edited.current) {
+    draft.current = null;
+    base.current = revision;
+  }
   const current = (draft.current ??= draftOf(values));
+  base.current ??= revision;
+  const stale = changedElsewhere(base.current, revision, edited.current);
   const edit = (change: Partial<JiraDraft>) => {
     // Typing does not re-render, so build on the latest draft, not this render's copy.
     draft.current = { ...(draft.current ?? current), ...change };
+    edited.current = true;
+    setProblem(null);
+  };
+  const discard = () => {
+    draft.current = null;
+    edited.current = false;
     setProblem(null);
   };
   const save = async () => {
     const result = settingsOf(draft.current ?? current, values.enabled);
     if (!result.ok) return setProblem(result.error);
-    if (await settings.save(result.values, revision)) draft.current = null;
+    if (await settings.save(result.values, revision)) discard();
   };
   return (
     <SettingsSection title="Work">
@@ -54,6 +70,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Jira site"
           hint="Such as team.atlassian.net. Empty uses twg's profile."
+          key={`site-${revision}`}
           initialValue={current.site}
           onChangeText={(site) => edit({ site })}
           disabled={settings.saving}
@@ -61,6 +78,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Project keys"
           hint="Only tickets in these projects, separated by commas. Empty means every project."
+          key={`projectKeys-${revision}`}
           initialValue={current.projectKeys}
           onChangeText={(projectKeys) => edit({ projectKeys })}
           disabled={settings.saving}
@@ -68,6 +86,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Refresh every (minutes)"
           hint="While Work's Tickets are open: 1 to 120."
+          key={`refreshMinutes-${revision}`}
           initialValue={current.refreshMinutes}
           onChangeText={(refreshMinutes) => edit({ refreshMinutes })}
           disabled={settings.saving}
@@ -75,20 +94,30 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Sprint field"
           hint="Such as customfield_10020. Empty finds it by itself."
+          key={`sprintField-${revision}`}
           initialValue={current.sprintField}
           onChangeText={(sprintField) => edit({ sprintField })}
           disabled={settings.saving}
         />
         <SettingsInput
           label="Agent prompt"
-          hint="Used when starting an agent from a ticket: {{key}}, {{summary}}, {{url}}, {{description}}, {{comments}}."
+          hint="Used when starting an agent from a ticket: {{key}}, {{summary}}, {{url}}, {{description}}, {{comments}}. Write a line break as \n."
+          key={`promptTemplate-${revision}`}
           initialValue={current.promptTemplate}
           onChangeText={(promptTemplate) => edit({ promptTemplate })}
           disabled={settings.saving}
         />
+        {stale ? (
+          <SettingsAction
+            label="Changed elsewhere"
+            actionLabel="Discard my edits"
+            onPress={discard}
+            disabled={settings.saving}
+          />
+        ) : null}
         <SettingsAction
           label="Save"
-          actionLabel="Save"
+          actionLabel={stale ? "Replace what was saved" : "Save"}
           onPress={() => void save()}
           disabled={settings.saving}
         />

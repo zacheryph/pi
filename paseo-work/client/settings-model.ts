@@ -14,12 +14,25 @@ export interface JiraDraft {
   promptTemplate: string;
 }
 
+/**
+ * The settings screen's text box is one line, so a template's line breaks are shown as `\n` (and
+ * a backslash as `\\`) while it is edited, and turned back when saved.
+ */
+export const escapeBreaks = (text: string): string =>
+  text.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n");
+export const unescapeBreaks = (text: string): string =>
+  text.replace(/\\(\\|n)/g, (_all, kind: string) => (kind === "n" ? "\n" : "\\"));
+
+/** Another client saved while edits here were waiting: the draft was started on an older revision. */
+export const changedElsewhere = (draftRevision: string | null, revision: string, edited: boolean) =>
+  edited && draftRevision !== null && draftRevision !== revision;
+
 export const draftOf = (values: JiraSettings): JiraDraft => ({
   site: values.site,
   projectKeys: values.projectKeys.join(", "),
   refreshMinutes: String(values.refreshMinutes),
   sprintField: values.sprintField,
-  promptTemplate: values.promptTemplate,
+  promptTemplate: escapeBreaks(values.promptTemplate),
 });
 
 export type DraftResult = { ok: true; values: JiraSettings } | { ok: false; error: string };
@@ -33,7 +46,7 @@ export function settingsOf(draft: JiraDraft, enabled: boolean): DraftResult {
     projectKeys: draft.projectKeys.split(/[\s,]+/).filter(Boolean),
     refreshMinutes: /^\d+$/.test(minutes) ? Number(minutes) : Number.NaN,
     sprintField: draft.sprintField,
-    promptTemplate: draft.promptTemplate,
+    promptTemplate: unescapeBreaks(draft.promptTemplate),
   });
   if (parsed.success) return { ok: true, values: parsed.data };
   const issue = parsed.error.issues[0];

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_JIRA_SETTINGS } from "../shared/jira.ts";
-import { draftOf, settingsOf } from "./settings-model.ts";
+import {
+  changedElsewhere,
+  draftOf,
+  escapeBreaks,
+  settingsOf,
+  unescapeBreaks,
+} from "./settings-model.ts";
 
 describe("the settings draft", () => {
   it("round-trips the defaults", () => {
@@ -34,5 +40,33 @@ describe("the settings draft", () => {
       ok: false,
       error: expect.stringContaining("Unknown placeholders"),
     });
+  });
+});
+
+describe("a template in a one-line box", () => {
+  it("keeps its line breaks and backslashes through editing", () => {
+    const template = "Work on {{key}}\n\nUse C:\\temp and a literal \\n\r\nDone";
+    const shown = escapeBreaks(template);
+    expect(shown).not.toContain("\n");
+    expect(shown).toBe("Work on {{key}}\\n\\nUse C:\\\\temp and a literal \\\\n\\nDone");
+    expect(unescapeBreaks(shown)).toBe(template.replace("\r\n", "\n"));
+  });
+
+  it("saves the default template with its breaks, and a typed \\n as a break", () => {
+    const base = draftOf(DEFAULT_JIRA_SETTINGS);
+    expect(base.promptTemplate).not.toContain("\n");
+    expect(settingsOf({ ...base, promptTemplate: "Fix {{key}}\\nThen stop" }, true)).toMatchObject({
+      ok: true,
+      values: { promptTemplate: "Fix {{key}}\nThen stop" },
+    });
+  });
+});
+
+describe("a draft whose settings changed elsewhere", () => {
+  it("is stale only when something was typed and the revision moved on", () => {
+    expect(changedElsewhere("r1", "r2", true)).toBe(true);
+    expect(changedElsewhere("r1", "r2", false)).toBe(false);
+    expect(changedElsewhere("r1", "r1", true)).toBe(false);
+    expect(changedElsewhere(null, "r1", true)).toBe(false);
   });
 });

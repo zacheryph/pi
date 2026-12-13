@@ -82,11 +82,40 @@ export function findTwg(
   return isExecutable(fallback) ? fallback : null;
 }
 
-/** The real runner: finds `twg` on each call, so installing it takes effect with no restart. */
-export function createTwgRunner(options: { find?: () => string | null } = {}): TwgRunner {
+/** How long a twg that ignores SIGTERM (a timeout or an abort) has before it is killed for good. */
+export const KILL_GRACE_MS = 3_000;
+
+/**
+ * The real runner: finds `twg` on each call, so installing it takes effect with no restart. A
+ * run that outlives its timeout or an abort by `killGraceMs` is sent SIGKILL and ended there, so
+ * a twg that ignores SIGTERM cannot hold every later read.
+ */
+export function createTwgRunner(
+  options: { find?: () => string | null; killGraceMs?: number } = {},
+): TwgRunner {
   const find = options.find ?? findTwg;
+  const killGraceMs = options.killGraceMs ?? KILL_GRACE_MS;
   return (args, { timeoutMs, signal }) =>
-    new Promise<TwgResult>((resolve) => {
+    new Promise<TwgResult>((rawResolve) => {
+      let finished = false;
+      const timers: Array<ReturnType<typeof setTimeout>> = [];
+      const resolve = (result: TwgResult) => {
+        if (finished) return;
+        finished = true;
+        for (const timer of timers) clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        rawResolve(result);
+      };
+      /** SIGTERM was sent (execFile does it); if the process is still there later, kill it. */
+      const killLater = (after: number, result: TwgResult) => {
+        const timer = setTimeout(() => {
+          child.kill("SIGKILL");
+          resolve(result);
+        }, after);
+        timer.unref?.();
+        timers.push(timer);
+      };
+      const onAbort = () => killLater(killGraceMs, { kind: "aborted" });
       if (signal?.aborted) return resolve({ kind: "aborted" });
       const file = find();
       if (!file) return resolve({ kind: "missing" });
@@ -118,6 +147,8 @@ export function createTwgRunner(options: { find?: () => string | null } = {}): T
           });
         },
       );
+      killLater(timeoutMs + killGraceMs, { kind: "timeout" });
+      signal?.addEventListener("abort", onAbort, { once: true });
       // twg reads stdin when it is a pipe: close ours at once.
       child.stdin?.end();
     });

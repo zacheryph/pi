@@ -260,6 +260,22 @@ describe("the real runner", () => {
     ).toEqual({ kind: "aborted" });
   });
 
+  it("kills a twg that ignores SIGTERM once the grace has passed", async () => {
+    const stubborn = script("trap '' TERM; while :; do sleep 0.1; done");
+    const started = Date.now();
+    expect(
+      await createTwgRunner({ find: () => stubborn, killGraceMs: 200 })([], { timeoutMs: 100 }),
+    ).toEqual({ kind: "timeout" });
+    expect(Date.now() - started).toBeLessThan(3000);
+    const controller = new AbortController();
+    const running = createTwgRunner({ find: () => stubborn, killGraceMs: 200 })([], {
+      timeoutMs: 10_000,
+      signal: controller.signal,
+    });
+    setTimeout(() => controller.abort(), 50);
+    expect(await running).toEqual({ kind: "aborted" });
+  });
+
   it("reports a missing binary, a timeout and too much output", async () => {
     expect(await createTwgRunner({ find: () => null })([], { timeoutMs: 100 })).toEqual({
       kind: "missing",

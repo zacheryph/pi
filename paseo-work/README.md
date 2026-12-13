@@ -23,6 +23,9 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   Personal Pi agents, running or stopped. **Open in agent** opens Personal Pi's
   Attention panel on the item in its workspace, where you reply or dismiss.
 - Every row has **Open agent**.
+- **Settings > Plugins > Work** switches Jira on or off and sets its site,
+  project keys, refresh time, sprint field and the prompt for starting an agent
+  from a ticket.
 - **Pull requests**: the pull request of every workspace on the daemon shows
   once, under the rows that need you, grouped by how it stands: failing
   checks, changes requested, conflicting, ready to merge, waiting on review or checks,
@@ -77,9 +80,9 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
     all its pull requests, as many as it has: draft, open and merged, each
     marked with its state and merged ones last (a tap opens it on GitHub). The
     filter above does not apply there: the ticket row is the whole picture.
-    Pull requests come from the daemon's workspaces, one per workspace. A pull request's pane has a
-    **Ticket** button that opens Work at the ticket, beside its agents; its
-    row also names the ticket.
+    Pull requests come from the daemon's workspaces, one per workspace. A pull
+    request's pane has a **Ticket** button that opens Work at the ticket,
+    beside its agents; its row also names the ticket.
   - Each agent with a ticket gets a **ticket pill** (`PROJ-123`) in its
     composer, which opens Work at the ticket: the Tickets section switches to a
     filter that holds it, marks it and scrolls to it. An agent whose workspace
