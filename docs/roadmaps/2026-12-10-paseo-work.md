@@ -1059,6 +1059,10 @@ several agents), and a harness walk through all six directions.
     most recently active workspace wins even if its copy is older.
   - Wrap the long README line ("Pull requests come from the daemon's
     workspaces, one per workspace. …").
+  - Opening Work at a hidden PR before the saved filter loads widens the
+    default instead of the saved choice. Wait until the setting is loaded.
+  - A PR row kept because of a folded review shows even with its chip off,
+    and nothing says why. Mark it.
 - **Harden step 9's Jira reader** (its reviews found these):
   - "Next" is picked from sprints that hold my tickets, and future sprints
     without a `startDate` fall back to sprint-id order. With project keys
