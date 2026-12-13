@@ -32,6 +32,7 @@ import type {
 } from "@getpaseo/plugin/server";
 
 import type { WorkRow } from "../shared/rows.ts";
+import { permissionKey } from "./sources/paseo-native.ts";
 
 /** The plugin's id in `paseo-plugin.json`. */
 export const PLUGIN_ID = "work";
@@ -86,6 +87,11 @@ export interface BlockingPush {
   stop(): void;
   /** Wait for what is remembered to reach the disk. */
   flush(): Promise<void>;
+  /**
+   * Paseo is alerting for this request (`agent.permission.before` reports it), so it is the one
+   * of the agent's first rows that needs no push of ours, whatever else appears beside it.
+   */
+  alerted(agentId: string, requestId: string): void;
 }
 
 /** The rows the push reads: the hub's. */
@@ -158,6 +164,8 @@ export function createBlockingPush(options: {
 
   /** The row if it still waits. */
   const stillOpen = (row: WorkRow) => options.rows.rows().some(({ key }) => key === row.key);
+  /** The request Paseo last alerted for, by agent. */
+  const alertedFor = new Map<string, string>();
   /** Each agent's blocking rows when last heard, by key. */
   const waiting = new Map<string, Set<string>>();
 
@@ -219,9 +227,15 @@ export function createBlockingPush(options: {
       const before = waiting.get(agentId) ?? new Set<string>();
       /** How many of the agent's blocking rows wait beside the next new one. */
       let others = items.filter(({ key }) => before.has(key)).length;
-      // Oldest first, so the agent's first request is the one Paseo alerts for.
+      // The request Paseo alerted for first; then oldest first, so an agent's first request is
+      // the one Paseo alerts for. Two that tie on `since` (first seen in the same list) are told
+      // apart by the request the hook reported.
+      const alertedKey = alertedFor.has(agentId)
+        ? permissionKey(agentId, alertedFor.get(agentId)!)
+        : null;
+      const first = (row: WorkRow) => (row.key === alertedKey ? 0 : 1);
       for (const row of [...items].sort(
-        (a, b) => a.since - b.since || a.key.localeCompare(b.key),
+        (a, b) => first(a) - first(b) || a.since - b.since || a.key.localeCompare(b.key),
       )) {
         if (before.has(row.key)) continue;
         // The agent's first waiting request: Paseo's own alert for it covers it.
@@ -240,6 +254,12 @@ export function createBlockingPush(options: {
       retries.clear();
     },
     flush: () => writing,
+    alerted(agentId, requestId) {
+      if (stopped) return;
+      alertedFor.delete(agentId);
+      alertedFor.set(agentId, requestId);
+      while (alertedFor.size > MAX_REMEMBERED) alertedFor.delete(alertedFor.keys().next().value!);
+    },
   };
 }
 

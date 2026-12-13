@@ -5,6 +5,7 @@ import { createLinkFeed } from "./server/links.ts";
 import { createWorkHub } from "./server/hub.ts";
 import { createJiraService } from "./server/jira/service.ts";
 import { createTwgClient, createTwgRunner } from "./server/jira/twg.ts";
+import { createKeepOpen } from "./server/keep-open.ts";
 import { createBlockingPush } from "./server/push.ts";
 import { serveWork } from "./server/serve.ts";
 import { paseoNativeSource } from "./server/sources/paseo-native.ts";
@@ -39,35 +40,6 @@ export default function contribute(server: PluginServerContext) {
   const links = createLinkFeed({ feed, workspaces, jira, onError });
   serveWork(server, hub, jira, links);
 
-  // Pushes need the rows while no client is open (a phone is the point), and the server has no
-  // `paseo` of its own. A hook hands over the same one on every call and it stays usable after
-  // the hook returns, so the first hook that runs lends it: the hub holds its feed open from
-  // then on. A hook never throws (that would fail the agent's creation) and returns nothing.
-  let held: { release(): void } | null = null;
-  let closed = false;
-  const keepOpen = async (
-    _payload: unknown,
-    context: { paseo?: Parameters<typeof hub.watch>[0] },
-  ) => {
-    try {
-      if (held || closed || !context?.paseo) return;
-      const watch = hub.watch(context.paseo, () => undefined);
-      held = watch;
-      watch.ready.catch((error: unknown) => {
-        onError(error);
-        // The feed could not start: the next hook tries again.
-        if (held === watch) held = null;
-        watch.release();
-      });
-    } catch (error) {
-      onError(error);
-    }
-  };
-  const offHooks = [
-    server.addHook("agent.create.after", keepOpen),
-    server.addHook("agent.turn.before", keepOpen),
-    server.addHook("agent.permission.before", keepOpen),
-  ];
   const push = createBlockingPush({
     send: (input) => server.notifications.send(input),
     rows: hub,
@@ -76,11 +48,35 @@ export default function contribute(server: PluginServerContext) {
       warn: (fields, message) => console.warn("Work:", message, fields),
     },
   });
+  // Pushes need the rows while no client is open (a phone is the point), and the server has no
+  // `paseo` of its own: the first hook that runs lends it, and the hub holds its feed open from
+  // then on (`createKeepOpen`).
+  const keep = createKeepOpen<Parameters<typeof hub.watch>[0]>({
+    watch: (paseo) => hub.watch(paseo, () => undefined),
+    onError,
+  });
+  const offHooks = [
+    server.addHook("agent.create.after", keep.hook),
+    server.addHook("agent.turn.before", keep.hook),
+    server.addHook("agent.permission.before", async (payload, context) => {
+      // Paseo alerts for this request itself: the push must not name it.
+      try {
+        const { agent, request } = payload as {
+          agent?: { id?: unknown };
+          request?: { id?: unknown };
+        };
+        if (typeof agent?.id === "string" && typeof request?.id === "string")
+          push.alerted(agent.id, request.id);
+      } catch (error) {
+        onError(error);
+      }
+      await keep.hook(payload, context);
+    }),
+  ];
   return async () => {
-    closed = true;
     push.stop();
     for (const off of offHooks) off();
-    held?.release();
+    keep.close();
     links.close();
     jira.close();
     await hub.close();

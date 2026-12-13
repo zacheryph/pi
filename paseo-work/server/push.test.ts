@@ -112,6 +112,30 @@ describe("what pushes", () => {
 });
 
 describe("the push for blocking rows", () => {
+  it("leaves the request Paseo alerted for, not the first of two that tie on since", async () => {
+    const source = fakeRows();
+    const { sent, send } = sender();
+    const push = createBlockingPush({ send, rows: source, file: null });
+    // Both first appear in one list, so they carry the same `since`; the key sorts "old" first.
+    const old = row("a1", "old", { since: 100 });
+    const fresh = row("a1", "z-new", { since: 100 });
+    push.alerted("a1", "z-new");
+    source.set([old, fresh]);
+    await flush();
+    expect(keys(sent)).toEqual(["a1/permission/old"]);
+    // With no hint the oldest is left to Paseo, as before.
+    const second = fakeRows();
+    const other = sender();
+    const quiet = createBlockingPush({ send: other.send, rows: second, file: null });
+    second.set([row("a2", "b", { since: 5 }), row("a2", "a", { since: 5 })]);
+    await flush();
+    expect(keys(other.sent)).toEqual(["a2/permission/b"]);
+    quiet.stop();
+    push.stop();
+    // Nothing is remembered once stopped.
+    push.alerted("a1", "x");
+  });
+
   it("leaves an agent's first row to Paseo's alert and pushes the ones beside it", async () => {
     const source = fakeRows();
     const { sent, send } = sender();
