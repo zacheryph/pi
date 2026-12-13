@@ -414,7 +414,8 @@ anyone resuming the run:
   (24). A step 9 test passed locally and overflowed the stack in CI (fixed in
   820bc58).
 - Steps 7 to 10 landed after the compaction that followed step 6.
-  Step 12 landed (d153603). **Next: step 13**, alone.
+  Step 12 landed (d153603). Step 13 is split: 13a (the hardening lists) landed,
+  **Next: step 13b: delete dead attention code, docs and screenshots.**
 - **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
   `devbox-octo-sts token zacheryph/pi` in the daemon's own command. Never
   print the token or save it. See step 8's Landed note.
@@ -1017,105 +1018,11 @@ several agents), and a harness walk through all six directions.
 **Type:** cleanup
 **Does:**
 
-- **Harden step 4's publisher** (its review found these; none blocks
-  anything):
-  - forget the `written` entry of archived agents
-    (`server/attention-publisher.ts:189`);
-  - retry a failed write instead of waiting for the next change (`:209`),
-    so a failed write at close cannot leave stale `live` items;
-  - clear `live` items even when Paseo disposes the plugin before the
-    sessions close (`index.server.ts:53`);
-  - let `boundedValue` skip one oversized item and keep the rest.
-- **Harden step 6's feed** (its review found these):
-  - page past the first 200 agents in `paseo-work/server/agents.ts:72,123`,
-    so a stopped agent's owed items show on a busy daemon;
-  - hide **Open in agent** when a row has no `workspaceId`
-    (`index.client.tsx:25-29`, `client/pane.tsx:273-276`).
-- **Harden step 7's handover** (its review found these):
-  - `paseo-work/server/push.ts:223-228`: when an agent's old and new
-    requests first appear in the same list, they tie on `since`, so the push
-    may name the old one. Prefer the request id that `agent.permission.before`
-    reports.
-  - Move `keepOpen` (`paseo-work/index.server.ts:21-46`) into a tested
-    helper. Cover hooks firing together, a failed start, and a close during
-    `ready`.
-  - `paseo-pi/server/attention.ts:212,226` prunes saved files only while an
-    Attention panel is open. Either document that, or prune on a timer.
-  - `docs/paseo/verification.md:37,46,51-53` still cites `attention.list`,
-    `forms.watch`, `server/push.test.ts` and the Attention screen. Mark it
-    historical, or update it.
-- **Harden step 8's PR feed** (its reviews found these):
-  - retry a failed `workspaces.list` start (`paseo-work/server/hub.ts:127-129`);
-  - page past the first 200 workspaces, and decide on `includeBackground`
-    (`server/workspaces.ts:46,97`);
-  - retake `docs/images/paseo/work-prs.png` and show it in Work's README.
-- **Harden step 12's pull request follow-up** (its review found these):
-  - Toggling two filter chips fast can save against a stale revision, so
-    the second save can be lost.
-  - A shared pull request row's position (`since`, the representative
-    workspace's `createdAt`) can jump when two workspaces on one PR swap which
-    was active last.
-  - When two workspaces hold copies of one PR polled at different times, the
-    most recently active workspace wins even if its copy is older.
-  - Wrap the long README line ("Pull requests come from the daemon's
-    workspaces, one per workspace. …").
-  - Opening Work at a hidden PR before the saved filter loads widens the
-    default instead of the saved choice. Wait until the setting is loaded.
-  - A PR row kept because of a folded review shows even with its chip off,
-    and nothing says why. Mark it.
-- **Harden step 9's Jira reader** (its reviews found these):
-  - "Next" is picked from sprints that hold my tickets, and future sprints
-    without a `startDate` fall back to sprint-id order. With project keys
-    set, read each board's real next sprint instead.
-  - The Agent prompt setting is a single-line input. A multi-line template
-    loses its newlines when edited on the web.
-  - The settings draft overwrites a change saved from another client while
-    the form is open. The save fails on the revision check, but it should
-    show that.
-  - A twg that ignores SIGTERM would block every later read, because each
-    read waits for the previous one.
-  - "At a glance" does not mention Settings > Plugins > Work.
-- **Harden step 10's Tickets section** (its review found these):
-  - A refresh within 3 s (`MIN_GAP_MS`) of a scheduled signed-out read
-    returns the cached signed-out state, so a fast sign-in can show "Still
-    signed out". Let `work.jira.refresh` skip the gap when the last read was
-    signed out.
-  - Under All mine, a ticket that is only in `any` takes its sprint name from
-    `mainSprint`, which can be a closed sprint.
-  - The server's signed-out message suggests `twg login --new-profile
-    default`, but the button runs plain `twg login`. Check real `twg login`
-    with no default profile.
-  - The signed-out capture already shows the last tickets, so it does not
-    prove tickets arrive after sign-in. Retake it from an empty cache.
-- **Harden step 11's start:**
-  - The daemon fingerprints idempotent requests. A retry with the same key
-    after the ticket changed (a new comment, a template edit) fails with
-    `agent_request_key_conflict`, and a failure with `outcomeUnknown` replays
-    forever under the same key. Take a new key (and say what may already
-    exist) for those.
-  - The server tests' fake `PaseoApi` does not model the daemon's
-    idempotency or its branch naming; a harness test should cover them.
-  - The sheet ignores its X while a start runs, so a hung RPC holds it for up
-    to 60 s.
-  - After a load error, `reload()` keeps the selected worktree only if it is
-    among the 30 most recently active workspaces.
-- **Harden step 12's links** (its review found these):
-  - Opening Work again at the ticket it already shows does not refocus it,
-    because the screen reacts only to a changed `ticket` param. Add a
-    per-press nonce to the params.
-  - Tapping **Ticket** on an open screen marks the row but often does not
-    scroll: scrolling happens only from `onLayout`. The last row offset can
-    also scroll to the previous ticket.
-  - The one-time filter switch can be judged against the default filter
-    before the saved one loads.
-  - `feature_wrk-3` links nothing, because the project group reads
-    `FEATURE_WRK`. `WRK-03` does not match WRK-3.
-  - Before the settings load, links are computed with the defaults, so a
-    user with Jira off can get one push of metadata links at startup.
-  - A PR on a ticket row opens GitHub, while the agent's PR pill opens
-    Work's PR row. Pick one.
-  - The focus and reveal UI logic has no tests. A PR linked only by its
-    branch or title was not seen live.
+- **Left for 13b from the hardening** (screenshots, which 13b takes):
+  - retake `docs/images/paseo/work-prs.png` and show it in Work's README
+    (step 8);
+  - retake the signed-out capture from an empty cache, so it proves tickets
+    arrive after sign-in (step 10).
 - **Delete from `paseo-pi/`** what the panel no longer needs. Step 7 removed
   the screen, `push.ts`, `attention.list`, `attention.watch` and
   `forms.watch`. The panel still reads `attention.agent`, which needs
@@ -1131,6 +1038,53 @@ several agents), and a harness walk through all six directions.
   scenario.
   **Ships alone:** yes · **Rollback:** revert.
   **Depends on:** 7, 12 · **Size:** S
+  **Landed (13a), the hardening lists:** every item of steps 4, 6, 7, 8, 9, 10,
+  11, 12 and the step 12 pull request follow-up was checked. Fixed:
+  - step 4's publisher (84ffafb, `paseo-pi`): a failed `pi.attention` write is
+    retried (4 times, 5 s doubling, dropped for a newer value); the `written`
+    entry goes on `agent.archive.after`; `live` items are cleared when the
+    plugin is disposed before its sessions close; `boundedValue` skips one
+    oversized item and keeps the rest;
+  - step 7's `attention.ts` pruning (documented: only while a panel is open)
+    and `docs/paseo/verification.md` (marked historical), also 84ffafb;
+  - step 6's paging and step 8's (5f0f523): both feeds read every page, also
+    after a reconnect snapshot; `includeBackground` stays off (helper
+    workspaces carry no pull request anyone opened); a failed
+    `workspaces.list` start is retried (30 s, doubling to 5 min);
+  - step 6's **Open in agent** with no `workspaceId` was already hidden
+    (`rowControls`), so no change;
+  - step 7's push tie and `keepOpen` (17c9801): the request that
+    `agent.permission.before` reports is the one left to Paseo's alert, and
+    `keepOpen` is `server/keep-open.ts` with tests for hooks firing together,
+    a failed start and a close during `ready`;
+  - step 9 (a0b44cd): a template's line breaks show as `\n` in the one-line
+    settings box (the SDK input has no multi-line mode) and come back on save;
+    edits made while another client saved are marked, with **Replace what was
+    saved** and **Discard my edits**; a twg that ignores SIGTERM is sent
+    SIGKILL after 3 s; "At a glance" names Settings > Plugins > Work;
+  - step 10 (4c04faf): `refresh` skips the 3 s gap after a signed-out read;
+    All mine marks a closed sprint "(closed)"; the signed-out message drops
+    twg's `--new-profile` advice so it names the one command the button runs
+    (`twg login --help` shows plain `twg login` is the default interactive
+    login; the real login was not run);
+  - step 11 (3c26d40): a start refused with `*_request_key_conflict` or with an
+    unknown outcome takes a new key (`freshKey`) and says an agent may
+    already exist; a start slower than 8 s lets the sheet be closed (its
+    result is handled as a late one); a reload keeps the picked worktree; the
+    server tests' fake daemon models the idempotency fingerprint;
+  - step 12 and its pull request follow-up (fca1f99, and the README line in
+    a0b44cd): each press of a ticket or PR link has its own id so re-opening
+    refocuses; the scroll looks up the focused row by key and also runs on a
+    focus change (`client/reveal.ts`); the filter switch and the widening
+    wait for the saved choice; `feature_wrk-3` links (an underscore may join a
+    prefix) and `WRK-03` deliberately does not; links wait for the settings;
+    a PR on a ticket row now opens its row in Work, like the agent's PR pill
+    (one place to read status, with **Open PR** for GitHub); fast filter
+    toggles are saved in turn; a shared row's `since` is the oldest creation
+    time of its workspaces and its facts come from the copy polled last
+    (`refreshedAt`); a row kept by a review request says "Listed for its
+    review request"; the long README line is wrapped.
+    What was left is in **Follow-ups**.
 
 **Start with:** steps 1 and 2 (spikes, safe today and runnable in parallel),
 and step 5, which needs neither. Step 6 is the first that shows Work.
@@ -1213,6 +1167,31 @@ is no `twg api`, and no command lists fields. The fixtures are redacted, in
 - KAN could not be used: it is team-managed with sprints turned off, so the
   Sprint field is not editable there. The temporary KAN tickets, board,
   filter and sprints were deleted.
+
+## Follow-ups
+
+What step 13a's hardening left, each with why:
+
+- **Board-based next sprint** (step 9): with project keys set, read each
+  board's real next sprint. Needs the boards' API through twg and a Jira
+  with several boards to check against; "Next" still comes from the sprints
+  that hold my tickets.
+- **A real `twg login` with no default profile** (step 10): only `twg login
+  --help` was read, because the real login must not be touched. The
+  signed-out message now names plain `twg login`; check it on a machine with
+  no profile.
+- **A harness test of the daemon's idempotency and branch naming** (step 11):
+  the server tests' fake models the fingerprint, and the branch name through
+  `descriptorBranch`, but only a real daemon proves both. Needs a harness
+  scenario with a real worktree start.
+- **A pull request linked only by its branch or title, seen live** (step 12):
+  needs a live daemon with such a workspace.
+- **Component tests of the focus and reveal UI** (step 12): the logic is in
+  tested plain functions (`reveal.ts`, `decideSwitch`, the save queue), but
+  `paseo-work` has no React Native test renderer to mount the screen.
+- **Filter saves for Tickets** (step 12): the Tickets filter has the same
+  one-save-at-a-time risk as the pull request chips had; it saves a single
+  choice per tap, so it was not changed.
 
 ## Open questions
 
