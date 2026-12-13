@@ -5,8 +5,10 @@ import { sortRows, type PrState, type WorkRow } from "../shared/rows.ts";
 import { foldedKeys, prSections, workList } from "./model.ts";
 import {
   asPrStates,
+  createSaveQueue,
   filterPrRows,
   hiddenByFilter,
+  keptByReview,
   prFilterEmpty,
   prStateCounts,
   statesForRow,
@@ -143,5 +145,77 @@ describe("the pull request state filter", () => {
       "Draft",
     ]);
     expect(prSections(filterPrRows(all, ["open"])).map((s) => s.group)).toEqual(["ready"]);
+  });
+});
+
+describe("a row kept by a review request", () => {
+  it("is marked only when its own chip is off", () => {
+    const review = {
+      key: "pi/pi/git.attention/1",
+      agentId: "pi",
+      workspaceId: "pi-ws",
+      title: "Review",
+    };
+    const kept = pr("m", "merged");
+    kept.pr!.reviews = [review];
+    expect(keptByReview(kept, ["draft", "open"])).toBe(true);
+    expect(keptByReview(kept, ["merged"])).toBe(false);
+    expect(keptByReview(pr("plain", "merged"), ["open"])).toBe(false);
+    expect(keptByReview(owed("o"), ["open"])).toBe(false);
+  });
+});
+
+describe("saving the chosen states", () => {
+  /** A settings store that refuses a save made against any revision but the newest. */
+  function store() {
+    let revision = 1;
+    let shown = 1;
+    const saved: string[] = [];
+    return {
+      saved,
+      queue: createSaveQueue<string>({
+        // The revision the screen shows moves on only once a turn has passed.
+        save: async (value) => {
+          const accepted = shown === revision;
+          if (accepted) {
+            revision += 1;
+            saved.push(value);
+          }
+          return accepted;
+        },
+        turn: async () => {
+          shown = revision;
+        },
+      }),
+    };
+  }
+
+  it("saves two quick choices one after the other, so the second is not lost", async () => {
+    const { queue, saved } = store();
+    await Promise.all([queue.request("open"), queue.request("open+merged")]);
+    expect(saved).toEqual(["open", "open+merged"]);
+    const again = store();
+    const first = again.queue.request("a");
+    await Promise.resolve();
+    const second = again.queue.request("b");
+    await Promise.all([first, second]);
+    expect(again.saved.at(-1)).toBe("b");
+  });
+
+  it("tries a refused save once more against the newest revision", async () => {
+    let calls = 0;
+    const saved: string[] = [];
+    const queue = createSaveQueue<string>({
+      save: async (value) => {
+        calls += 1;
+        if (calls === 1) return false;
+        saved.push(value);
+        return true;
+      },
+      turn: async () => undefined,
+    });
+    await queue.request("x");
+    expect(saved).toEqual(["x"]);
+    expect(calls).toBe(2);
   });
 });

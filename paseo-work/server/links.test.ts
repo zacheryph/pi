@@ -156,6 +156,47 @@ describe("the link feed", () => {
     held.release();
   });
 
+  it("links nothing until the settings are read, so Jira switched off never shows a link", async () => {
+    const { paseo, hub, jira, links } = setup({ enabled: false, projectKeys: ["WRK"] });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const real = jira.jira.ready;
+    jira.jira.ready = async () => {
+      await gate;
+      return real();
+    };
+    const seen: LinkState[] = [];
+    links.listen((state) => seen.push(state));
+    links.start();
+    const held = hub.watch(paseo.api, () => undefined);
+    await held.ready;
+    // The defaults say Jira is on and nothing names a project: still nothing is announced.
+    expect(links.state()).toEqual({ agents: [], prs: [], workspaces: [] });
+    expect(seen).toEqual([]);
+    release();
+    await vi.waitFor(() => expect(jira.calls.ready).toBe(1));
+    await Promise.resolve();
+    expect(seen).toEqual([]);
+    held.release();
+
+    // With Jira on, the links arrive once the settings are in.
+    const on = setup();
+    let open!: () => void;
+    const wait = new Promise<void>((resolve) => (open = resolve));
+    const ready = on.jira.jira.ready;
+    on.jira.jira.ready = async () => {
+      await wait;
+      return ready();
+    };
+    on.links.start();
+    const second = on.hub.watch(on.paseo.api, () => undefined);
+    await second.ready;
+    expect(on.links.state().agents).toEqual([]);
+    open();
+    await vi.waitFor(() => expect(on.links.state().agents.length).toBe(2));
+    second.release();
+  });
+
   it("stops announcing once closed", async () => {
     const { paseo, hub, links } = setup();
     links.start();

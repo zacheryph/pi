@@ -19,6 +19,10 @@
  * lowercase a worktree's branch (`wrk-3-fix`), and reported in Jira's own case (`WRK-3`).
  * A match is `<project>-<number>` with the project starting with a letter and not glued to
  * another letter or digit before it (`WRK-3-fix`, `feature/wrk-3`, `Fix WRK-3`; not `AWRK-3`).
+ * An underscore may join a prefix to the project (`feature_wrk-3` finds WRK-3, as `feature/wrk-3`
+ * does), the whole word being tried first, so a project that has an underscore (`MY_APP-3`)
+ * still wins when it is known. The number has no leading zero, as Jira writes it: `WRK-03` is
+ * not WRK-3 (it is more likely a date or another id) and links nothing.
  * It only counts when its **project is known**, so `utf-8`, `sha-256` and `x-1` never link:
  *
  * - the projects in Work's `projectKeys` setting;
@@ -100,7 +104,7 @@ export const workLinks = defineSubscription({
 // ---------------------------------------------------------------------------------------------
 
 /** A project and a number, not glued to a letter or digit before it. */
-const CANDIDATE = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9_]*)-(\d+)(?!\d)/g;
+const CANDIDATE = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9_]*)-([1-9]\d*)(?!\d)/g;
 
 /** A key's project, in Jira's case. */
 export const projectOf = (key: string): string => key.slice(0, key.lastIndexOf("-")).toUpperCase();
@@ -112,8 +116,13 @@ export const projectOf = (key: string): string => key.slice(0, key.lastIndexOf("
 export function keyIn(text: string | undefined, known: ReadonlySet<string>): string | null {
   if (!text || !known.size) return null;
   for (const match of text.matchAll(CANDIDATE)) {
-    const project = (match[1] ?? "").toUpperCase();
-    if (known.has(project)) return `${project}-${match[2]}`;
+    // The whole word, then what follows each underscore: `feature_wrk` is FEATURE_WRK, then WRK.
+    const word = (match[1] ?? "").toUpperCase();
+    const projects = [word];
+    for (let at = word.indexOf("_"); at >= 0; at = word.indexOf("_", at + 1))
+      if (at + 1 < word.length && /[A-Z]/.test(word[at + 1]!)) projects.push(word.slice(at + 1));
+    const project = projects.find((each) => known.has(each));
+    if (project) return `${project}-${match[2]}`;
   }
   return null;
 }

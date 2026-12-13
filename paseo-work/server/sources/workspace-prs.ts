@@ -7,7 +7,10 @@
  *
  * **One pull request, one row.** Two workspaces on the same branch show the same pull request:
  * the row is keyed by the PR's URL, names the most recently active of those workspaces (the
- * one **Open workspace** opens) and lists the ids and the agents of every one of them.
+ * one **Open workspace** opens) and lists the ids and the agents of every one of them. Its facts
+ * (state, checks, review) come from the copy Paseo polled last (`githubRuntime.refreshedAt`),
+ * which need not be the active workspace's. Its `since` is the oldest of the workspaces'
+ * creation times, so the row keeps its place when another workspace becomes the active one.
  *
  * A pull request is not something that needs you, so these rows never block and the screen
  * lists them apart, a merged one included. They declare no capabilities: opening the PR's URL,
@@ -53,9 +56,23 @@ export function listedPullRequest(workspace: WorkWorkspace): PullRequestFacts | 
 export const activityOf = (workspace: WorkWorkspace): number =>
   Math.max(time(workspace.activityAt), time(workspace.createdAt));
 
+/** When Paseo last polled a workspace's pull request; 0 when it does not say. */
+export const polledAt = (workspace: WorkWorkspace): number =>
+  time(workspace.githubRuntime?.refreshedAt);
+
+/** The freshest polled copy first, then the most recently active; ties by id. */
+export const byFreshness = (a: WorkWorkspace, b: WorkWorkspace): number =>
+  polledAt(b) - polledAt(a) || byActivity(a, b);
+
 /** The most recently active workspace first; ties by id so the order never flickers. */
 export const byActivity = (a: WorkWorkspace, b: WorkWorkspace): number =>
   activityOf(b) - activityOf(a) || a.id.localeCompare(b.id);
+
+/** The earliest creation time among these workspaces (0 when none says), so a row stays put. */
+const oldestCreated = (workspaces: readonly WorkWorkspace[]): number => {
+  const times = workspaces.map((each) => time(each.createdAt)).filter((each) => each > 0);
+  return times.length ? Math.min(...times) : 0;
+};
 
 type Agents = ReturnType<AgentFeed["agents"]>;
 /** Every agent's review requests, by the normalised URL of the pull request they name. */
@@ -98,7 +115,8 @@ export function prRows(
   for (const [url, shared] of byUrl) {
     const ordered = [...shared].sort(byActivity);
     const workspace = ordered[0]!;
-    const pr = listedPullRequest(workspace)!;
+    // The facts come from the copy polled last, which may be another workspace's.
+    const pr = listedPullRequest([...shared].sort(byFreshness)[0]!)!;
     const group = prGroup(pr);
     const state = prState(pr);
     if (!group || !state) continue;
@@ -131,7 +149,7 @@ export function prRows(
       source: PR_SOURCE,
       kind: "pr",
       title: pr.title,
-      since: time(workspace.createdAt),
+      since: oldestCreated(ordered),
       blocking: false,
       link: {
         url: pr.url,

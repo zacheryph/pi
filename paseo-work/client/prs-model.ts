@@ -77,6 +77,57 @@ export function statesForRow(
   return row?.pr && hiddenByFilter(row, states) ? withPrState(states, row.pr.state) : null;
 }
 
+/**
+ * A pull request listed only because a review request is folded into it: its own state's chip is
+ * off, so the row would be hidden if it carried none. The list marks it, so a row that is there
+ * with its chip off says why.
+ */
+export const keptByReview = (row: WorkRow, states: readonly PrState[]): boolean =>
+  !!row.pr && row.pr.reviews.length > 0 && !states.includes(row.pr.state);
+
+/** What the list says on a row kept by a review request. */
+export const KEPT_BY_REVIEW = "Listed for its review request";
+
+/**
+ * Saves the chosen states one at a time, newest wins. A save is made against a revision, and a
+ * second one made before the first has come back would use the same, stale revision and be
+ * refused: so a choice made while a save runs waits for it, then is saved against the revision
+ * that save produced (`revision()` is read after `turn()`, which lets the new one arrive). A
+ * refused save is tried once more against the newest revision.
+ */
+export function createSaveQueue<Value>(options: {
+  save(value: Value): Promise<boolean>;
+  /** Wait for the revision a finished save produced to be known. */
+  turn(): Promise<void>;
+}) {
+  let waiting: { value: Value } | null = null;
+  let running = false;
+  const drain = async () => {
+    if (running) return;
+    running = true;
+    try {
+      while (waiting) {
+        const { value } = waiting;
+        waiting = null;
+        let saved = await options.save(value);
+        await options.turn();
+        if (!saved && waiting === null) {
+          saved = await options.save(value);
+          await options.turn();
+        }
+      }
+    } finally {
+      running = false;
+    }
+  };
+  return {
+    request(value: Value) {
+      waiting = { value };
+      return drain();
+    },
+  };
+}
+
 /** Shown under the chips when there are pull requests but none in the states that are on. */
 export const prFilterEmpty = (states: readonly PrState[]): string =>
   states.length

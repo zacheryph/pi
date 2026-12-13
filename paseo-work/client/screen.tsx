@@ -12,11 +12,15 @@ import { Pressable, Text, View, type ScrollView as NativeScrollView } from "reac
 import type { LinkLookups } from "../shared/links.ts";
 import { DEFAULT_PR_STATES, prView } from "../shared/pr-view.ts";
 import type { PrState, WorkRow } from "../shared/rows.ts";
-import { requestedTicket } from "./links-model.ts";
+import type { LinkPr } from "../shared/links.ts";
+import { prRowIn, requestedPress, requestedTicket } from "./links-model.ts";
 import { foldedInto, nextSelection, prSections, summaryText } from "./model.ts";
 import {
   asPrStates,
+  createSaveQueue,
   filterPrRows,
+  keptByReview,
+  KEPT_BY_REVIEW,
   PR_STATE_FILTERS,
   prFilterEmpty,
   prStateCounts,
@@ -24,6 +28,7 @@ import {
   statesForRow,
 } from "./prs-model.ts";
 import { InboxRow, Message, WorkPane, type Look, type WorkActions } from "./pane.tsx";
+import type { Focus } from "./reveal.ts";
 import type { WorkStore } from "./store.ts";
 import { TicketsSection, type TicketActions } from "./tickets-section.tsx";
 
@@ -42,12 +47,30 @@ function usePrStates() {
   const saved = settings.status === "ready" ? asPrStates(settings.values.states) : undefined;
   const [chosen, setChosen] = useState<readonly PrState[] | undefined>();
   const states = chosen ?? saved ?? DEFAULT_PR_STATES;
+  // Saves go one at a time, each against the revision the one before produced: two quick taps
+  // would otherwise save against the same revision and the second would be refused.
+  const latest = useRef(settings);
+  latest.current = settings;
+  const queue = useRef(
+    createSaveQueue<readonly PrState[]>({
+      save: async (next) => {
+        const current = latest.current;
+        return current.status === "ready"
+          ? current.save({ states: [...next] }, current.revision)
+          : false;
+      },
+      // Let the screen show the revision the save made before the next one reads it.
+      turn: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+    }),
+  ).current;
   return {
     states,
+    /** The saved choice is known (or could not be read): a view may be judged against it. */
+    loaded: settings.status !== "loading",
     toggle: (state: PrState) => {
       const next = togglePrState(states, state);
       setChosen(next);
-      if (settings.status === "ready") void settings.save({ states: [...next] }, settings.revision);
+      void queue.request(next);
     },
     /** List these states in this view only: nothing is saved. */
     showHere: (next: readonly PrState[]) => setChosen(next),
@@ -63,6 +86,7 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
     const prStates = usePrStates();
     const allPrs = snapshot.list.prs;
     const rows = filterPrRows(snapshot.list.rows, prStates.states);
+    const press = requestedPress(props.params);
     const [selected, setSelected] = useState<string | null>(props.params.item ?? null);
     const requested = useRef<string | null>(props.params.item ?? null);
     // A review request folded into a pull request's row opens on that row.
@@ -74,10 +98,11 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
         requested.current = props.params.item;
         setSelected(props.params.item);
       }
-    }, [props.params.item]);
+    }, [props.params.item, press]);
     // Work opened at a pull request the filter hides (a merged one, from its pill): list its state.
     // For this view only: it is not saved, so one merged pull request does not leave Merged on.
-    const widened = statesForRow(snapshot.rows, asked, prStates.states);
+    // Not before the saved choice is known: widening the default would replace the saved one.
+    const widened = prStates.loaded ? statesForRow(snapshot.rows, asked, prStates.states) : null;
     const { showHere } = prStates;
     useEffect(() => {
       if (widened) showHere(widened);
@@ -97,18 +122,34 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
 
     // The ticket the screen was opened at, or chosen from a pull request: the Tickets section
     // marks it and the list scrolls to it.
-    const [ticket, setTicket] = useState<string | null>(() => requestedTicket(props.params));
+    // Each request has its own id (the params' `press`, or a local count), so asking for the
+    // ticket that is already marked marks it and scrolls to it again.
+    const requests = useRef(0);
+    const [ticket, setTicket] = useState<Focus | null>(() => {
+      const key = requestedTicket(props.params);
+      return key ? { key, id: `${key}|${press}` } : null;
+    });
     const wanted = requestedTicket(props.params);
     useEffect(() => {
-      if (wanted) setTicket(wanted);
-    }, [wanted]);
+      if (wanted) setTicket({ key: wanted, id: `${wanted}|${press}` });
+    }, [wanted, press]);
     const scroll = useRef<NativeScrollView | null>(null);
     const reveal = (y: number) =>
       scroll.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
     const openTicket = (key: string) => {
-      setTicket(key.toUpperCase());
+      const upper = key.toUpperCase();
+      requests.current += 1;
+      setTicket({ key: upper, id: `${upper}|local-${requests.current}` });
       // On a phone the list and the pane take turns: the ticket is in the list.
       if (compact) select(null);
+    };
+    // A pull request tapped on a ticket opens its row here, as the agent's PR pill does; one with
+    // no row (it was closed meanwhile) opens on GitHub.
+    const openPr = (pr: LinkPr) => {
+      const found = prRowIn(snapshot.rows.values(), pr.workspaceId);
+      if (!found) return actions.openUrl(pr.url);
+      requested.current = found.key;
+      setSelected(found.key);
     };
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
@@ -155,6 +196,7 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
         ticket={ticket}
         scroll={scroll}
         onReveal={reveal}
+        onOpenPr={openPr}
         now={now}
       />
     );
@@ -217,7 +259,8 @@ function Inbox(props: {
   onSelect: (key: string) => void;
   tickets: TicketActions;
   /** The ticket to mark and scroll to. */
-  ticket: string | null;
+  ticket: Focus | null;
+  onOpenPr: (pr: LinkPr) => void;
   linked: LinkLookups;
   scroll: { current: NativeScrollView | null };
   onReveal: (y: number) => void;
@@ -347,6 +390,7 @@ function Inbox(props: {
                   key={row.key}
                   look={look}
                   row={row}
+                  note={keptByReview(row, props.prStates.states) ? KEPT_BY_REVIEW : undefined}
                   tickets={props.linked.keysOfPr(row.workspaceId)}
                   selected={row.key === props.selected}
                   onPress={() => props.onSelect(row.key)}
@@ -362,6 +406,7 @@ function Inbox(props: {
         actions={props.tickets}
         focus={props.ticket}
         onReveal={props.onReveal}
+        onOpenPr={props.onOpenPr}
       />
     </ScrollView>
   );

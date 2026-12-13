@@ -10,8 +10,22 @@ import type { PrState, WorkRow } from "../shared/rows.ts";
 /** The Work screen's param that selects a ticket: `openScreen({ screenId, params: { ticket } })`. */
 export const TICKET_PARAM = "ticket";
 
-/** The params that open Work at a ticket. */
-export const ticketParams = (key: string): { ticket: string } => ({ ticket: key });
+/** A param that differs with every press, so opening the same thing again is a new request. */
+export const PRESS_PARAM = "press";
+
+let presses = 0;
+/** A fresh press id: unique across reloads of the plugin as well as within one. */
+export const newPress = (): string => `${Date.now().toString(36)}-${(presses += 1)}`;
+
+/** The params that open Work at a ticket; each press carries its own `press`. */
+export const ticketParams = (
+  key: string,
+  press: string = newPress(),
+): { ticket: string; press: string } => ({ ticket: key, press });
+
+/** The press a screen was opened with; the empty string for params that carry none. */
+export const requestedPress = (params: Record<string, string>): string =>
+  params[PRESS_PARAM]?.trim() ?? "";
 
 /** The ticket a screen was opened at, or null; a blank or missing param is none. */
 export function requestedTicket(params: Record<string, string>): string | null {
@@ -60,10 +74,11 @@ export const prStateLabel = (state: PrState): string =>
 export function prPill(
   rows: Iterable<WorkRow>,
   workspaceId: string | undefined,
-): { label: string; params: { item: string } } | null {
+  press: string = newPress(),
+): { label: string; params: { item: string; press: string } } | null {
   if (!workspaceId) return null;
   const row = prRowIn(rows, workspaceId);
-  return row?.pr ? { label: prLabel(row.pr.number), params: { item: row.key } } : null;
+  return row?.pr ? { label: prLabel(row.pr.number), params: { item: row.key, press } } : null;
 }
 
 /** The ticket entry with this key (any case), or undefined. */
@@ -82,4 +97,20 @@ export function filterForTicket(
   const entry = entryFor(entries, key);
   if (!entry || entry.scopes.includes(current)) return null;
   return SPRINT_SCOPES.find((scope) => entry.scopes.includes(scope)) ?? null;
+}
+
+/**
+ * What to do about the filter when Work is opened at a ticket: `wait` until the tickets are in
+ * and the saved filter is known (the default would be judged in its place), `none` when it is not
+ * one of my tickets, else the filter to switch to (null when the current one holds it).
+ */
+export function decideSwitch(
+  entries: readonly JiraEntry[] | undefined,
+  key: string,
+  current: SprintScope,
+  filterKnown: boolean,
+): "wait" | "none" | { to: SprintScope | null } {
+  if (!entries || !filterKnown) return "wait";
+  if (!entryFor(entries, key)) return "none";
+  return { to: filterForTicket(entries, key, current) };
 }

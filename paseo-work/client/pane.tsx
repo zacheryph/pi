@@ -81,6 +81,8 @@ interface InboxRowProps {
   onPress: () => void;
   /** A pull request row's tickets, from the link index. */
   tickets?: readonly string[];
+  /** Why the row is listed when it would not be: replaces "Review requested" in its status. */
+  note?: string | undefined;
 }
 
 export function InboxRow(props: InboxRowProps) {
@@ -114,7 +116,8 @@ function PrListRow(props: InboxRowProps) {
     draftText(pr),
     checksText(pr),
     reviewText(pr),
-    pr.reviews.length ? "Review requested" : null,
+    // A row listed only for its review request says so (its own state's chip is off).
+    props.note ?? (pr.reviews.length ? "Review requested" : null),
   ]
     .filter(Boolean)
     .join(" · ");

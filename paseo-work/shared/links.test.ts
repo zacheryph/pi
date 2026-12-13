@@ -50,6 +50,21 @@ describe("keyIn", () => {
     expect(keyIn("WRK-3", new Set())).toBeNull();
   });
 
+  it("reads a project after an underscore, trying the whole word first", () => {
+    expect(keyIn("feature_wrk-3", known)).toBe("WRK-3");
+    expect(keyIn("bugfix_feature_wrk-12-x", known)).toBe("WRK-12");
+    expect(keyIn("feature_wrk-3", new Set(["FEATURE_WRK"]))).toBe("FEATURE_WRK-3");
+    expect(keyIn("feature_wrk-3", new Set(["FEATURE_WRK", "WRK"]))).toBe("FEATURE_WRK-3");
+    expect(keyIn("some_other-3", known)).toBeNull();
+    expect(keyIn("trailing_-3", known)).toBeNull();
+  });
+
+  it("does not read a number with a leading zero as a ticket", () => {
+    expect(keyIn("WRK-03", known)).toBeNull();
+    expect(keyIn("WRK-03 then WRK-3", known)).toBe("WRK-3");
+    expect(keyIn("WRK-0", known)).toBeNull();
+  });
+
   it("reads the whole number", () => {
     expect(keyIn("WRK-3456-x", known)).toBe("WRK-3456");
   });

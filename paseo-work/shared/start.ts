@@ -141,7 +141,7 @@ export function needsFreshKey(error: unknown): boolean {
     outcomeUnknown?: unknown;
   };
   return (
-    (typeof fields.code === "string" && /_request_key_conflict$/.test(fields.code)) ||
+    (typeof fields.code === "string" && fields.code.endsWith("_request_key_conflict")) ||
     (typeof fields.message === "string" && /_request_key_conflict/.test(fields.message)) ||
     fields.outcome === "unknown" ||
     fields.outcomeUnknown === true

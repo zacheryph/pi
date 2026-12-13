@@ -150,6 +150,51 @@ describe("a workspace's pull request row", () => {
     expect(swapped[0]?.workspaceId).toBe("w1");
   });
 
+  it("keeps a shared row's place when another workspace becomes the active one", () => {
+    const pr = pullRequest(7);
+    const created = (id: string, createdAt: string, activityAt: string) =>
+      workspace(id, pr, { createdAt, activityAt });
+    const before = prRows(
+      [
+        created("w1", "2026-12-01T10:00:00.000Z", "2026-12-12T10:00:00.000Z"),
+        created("w2", "2026-12-09T10:00:00.000Z", "2026-12-11T10:00:00.000Z"),
+      ],
+      agents(),
+    );
+    const after = prRows(
+      [
+        created("w1", "2026-12-01T10:00:00.000Z", "2026-12-10T10:00:00.000Z"),
+        created("w2", "2026-12-09T10:00:00.000Z", "2026-12-13T10:00:00.000Z"),
+      ],
+      agents(),
+    );
+    expect(before[0]?.workspaceId).toBe("w1");
+    expect(after[0]?.workspaceId).toBe("w2");
+    expect(after[0]?.since).toBe(before[0]?.since);
+    expect(after[0]?.since).toBe(Date.parse("2026-12-01T10:00:00.000Z"));
+  });
+
+  it("reads a shared pull request's facts from the copy polled last, not the most active workspace's", () => {
+    const stale = { ...pullRequest(7), checksStatus: "failure" };
+    const fresh = { ...pullRequest(7), checksStatus: "success", reviewDecision: "approved" };
+    const rows = prRows(
+      [
+        workspace("w1", stale, {
+          activityAt: "2026-12-13T10:00:00.000Z",
+          githubRuntime: { pullRequest: stale, refreshedAt: "2026-12-12T08:00:00.000Z" },
+        } as never),
+        workspace("w2", fresh, {
+          activityAt: "2026-12-11T10:00:00.000Z",
+          githubRuntime: { pullRequest: fresh, refreshedAt: "2026-12-12T09:00:00.000Z" },
+        } as never),
+      ],
+      agents(),
+    );
+    // Open workspace still opens the active one; the status is the newer poll's.
+    expect(rows[0]?.workspaceId).toBe("w1");
+    expect(rows[0]?.pr).toMatchObject({ group: "ready", checksStatus: "success" });
+  });
+
   it("folds a Personal Pi review request for the same pull request into its row", () => {
     const pi = agent("pi", {
       workspaceId: "w1",

@@ -78,7 +78,8 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   direction:
   - A ticket row lists its agents (with their status; a tap opens one) and
     all its pull requests, as many as it has: draft, open and merged, each
-    marked with its state and merged ones last (a tap opens it on GitHub). The
+    marked with its state and merged ones last (a tap shows it in Work, as an
+    agent's PR pill does; **Open PR** there opens it on GitHub). The
     filter above does not apply there: the ticket row is the whole picture.
     Pull requests come from the daemon's workspaces, one per workspace. A pull
     request's pane has a **Ticket** button that opens Work at the ticket,

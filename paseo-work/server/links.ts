@@ -24,7 +24,10 @@ import type { WorkspaceFeed } from "./workspaces.ts";
 export interface LinkFeed {
   /** The state as it stands: the same object until something changes. */
   state(): LinkState;
-  /** Read the settings the index depends on (once); call it when the first client subscribes. */
+  /**
+   * Read the settings the index depends on (once); call it when the first client subscribes.
+   * Nothing is linked before they are in.
+   */
   start(): void;
   /** Hear each change. Returns the unsubscribe. */
   listen(listener: (state: LinkState) => void): () => void;
@@ -44,9 +47,14 @@ export function createLinkFeed(options: {
   let state: LinkState = NO_LINKS;
   let json = JSON.stringify(state);
   let closed = false;
+  /** The settings are in: before that `jira.settings()` is the defaults, which say Jira is on. */
+  let loaded = false;
   const listeners = new Set<(state: LinkState) => void>();
 
   const compute = (): LinkState => {
+    // Until the real settings are read nothing links, so a user with Jira off sees no link at
+    // startup that the defaults would have made.
+    if (!loaded) return NO_LINKS;
     const settings = jira.settings();
     if (!settings.enabled) return NO_LINKS;
     const agents = [...feed.agents().values()];
@@ -115,7 +123,13 @@ export function createLinkFeed(options: {
       // read of Jira.
       if (started) return;
       started = true;
-      void jira.ready().then(update, (error: unknown) => options.onError?.(error));
+      void jira.ready().then(
+        () => {
+          loaded = true;
+          update();
+        },
+        (error: unknown) => options.onError?.(error),
+      );
     },
     listen(listener) {
       listeners.add(listener);

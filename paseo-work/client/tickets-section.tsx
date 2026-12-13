@@ -4,8 +4,10 @@
  * logic is in `tickets-model.ts` (what to show) and `sign-in.ts` (the login); this draws it.
  * **Start agent** (the launch sheet, `start-sheet.tsx`) is in `TicketRow`, under its meta line,
  * with the ticket's linked agents (a tap opens one) and pull requests (a tap opens it on GitHub)
- * from the link index. Work opens at a ticket with the screen's `ticket` param: the section
- * switches to a filter that holds it, marks the row and has the screen scroll to it.
+ * from the link index; a pull request opens on its row in Work (the pane has **Open PR**), the
+ * same place an agent's PR pill opens. Work opens at a ticket with the screen's `ticket` param:
+ * the section switches to a filter that holds it (once the saved filter is known), marks the row
+ * and has the screen scroll to it (`reveal.ts`), once for each request.
  */
 import { useSettings } from "@getpaseo/plugin/client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -15,14 +17,9 @@ import type { JiraState, JiraTicket, SprintScope } from "../shared/jira.ts";
 import type { LinkAgent, LinkPr } from "../shared/links.ts";
 import { DEFAULT_FILTER, ticketView } from "../shared/ticket-view.ts";
 import type { LinkStore } from "./links.ts";
-import {
-  agentStatusLabel,
-  entryFor,
-  filterForTicket,
-  prLabel,
-  prStateLabel,
-} from "./links-model.ts";
+import { agentStatusLabel, entryFor, decideSwitch, prLabel, prStateLabel } from "./links-model.ts";
 import { Button, Message, type Look } from "./pane.tsx";
+import { createReveal, type Focus } from "./reveal.ts";
 import type { SignIn } from "./sign-in.ts";
 import type { StartSheet } from "./start.ts";
 import { StartSheetModal } from "./start-sheet.tsx";
@@ -64,13 +61,16 @@ export function TicketsSection(props: {
   look: Look;
   now: number;
   actions: TicketActions;
-  /** The ticket Work was opened at (upper case), if any. */
-  focus?: string | null;
-  /** Called once per focused ticket with the row's offset in the screen's scroll content. */
+  /** The ticket Work was opened at, if any; each request has its own id. */
+  focus?: Focus | null;
+  /** Called once per request with the row's offset in the screen's scroll content. */
   onReveal?: (y: number) => void;
+  /** A pull request on a ticket was tapped: show its row in Work. */
+  onOpenPr: (pr: LinkPr) => void;
 }) {
   const { look, actions } = props;
-  const focus = props.focus ?? null;
+  const focusRequest = props.focus ?? null;
+  const focus = focusRequest?.key ?? null;
   const { colors } = look;
   // The section is why the server reads Jira: hold the subscription while it is on screen. A
   // login in progress is not stopped when the screen goes: signing in happens in the terminal's
@@ -112,35 +112,35 @@ export function TicketsSection(props: {
     }
   };
 
-  // Work opened at a ticket: show the filter that holds it, once, when the tickets are in.
+  // Work opened at a ticket: show the filter that holds it, once for each request, when the
+  // tickets are in and the saved filter is known (the default stands in for it until then, and
+  // would judge the ticket against the wrong list).
   const entries = snapshot.jira?.tickets;
+  const filterKnown = settings.status !== "loading";
   const switched = useRef<string | null>(null);
+  const onReveal = useRef(props.onReveal);
+  onReveal.current = props.onReveal;
+  const reveal = useRef(createReveal((y) => onReveal.current?.(y))).current;
   useEffect(() => {
-    if (!focus) {
+    if (!focusRequest) {
       switched.current = null;
       return;
     }
-    if (!entries || switched.current === focus) return;
-    if (!entryFor(entries, focus)) return;
-    switched.current = focus;
-    const target = filterForTicket(entries, focus, filter);
-    if (target) setChosen(target);
-  }, [focus, entries, filter]);
-  // Where the section and the focused row sit, to scroll them into view once.
-  const layout = useRef<{ section?: number; row?: number }>({});
-  const revealed = useRef<string | null>(null);
-  const reveal = () => {
-    const { section, row } = layout.current;
-    if (!focus || section === undefined || row === undefined || revealed.current === focus) return;
-    revealed.current = focus;
-    props.onReveal?.(section + row);
-  };
-  useEffect(() => {
-    if (!focus) {
-      revealed.current = null;
-      layout.current.row = undefined;
+    if (switched.current === focusRequest.id) return;
+    const decision = decideSwitch(entries, focusRequest.key, filter, filterKnown);
+    if (decision === "wait" || decision === "none") return;
+    switched.current = focusRequest.id;
+    if (decision.to) {
+      setChosen(decision.to);
+      // The rows are about to change: scroll to where the ticket lands.
+      reveal.moved();
     }
-  }, [focus]);
+  }, [focusRequest?.id, entries, filter, filterKnown]);
+  // Scroll when a request arrives, as well as when a row is laid out: a tap on a ticket that is
+  // already on screen lays nothing out again.
+  useEffect(() => {
+    reveal.focus(focusRequest);
+  }, [focusRequest?.id]);
 
   const view = ticketsView(snapshot.jira, snapshot.status, filter, props.now);
   if (!view.visible) return null;
@@ -152,10 +152,7 @@ export function TicketsSection(props: {
   return (
     <View
       testID="work-tickets"
-      onLayout={(event: LayoutChangeEvent) => {
-        layout.current.section = event.nativeEvent.layout.y;
-        reveal();
-      }}
+      onLayout={(event: LayoutChangeEvent) => reveal.section(event.nativeEvent.layout.y)}
     >
       <View
         style={{
@@ -246,10 +243,8 @@ export function TicketsSection(props: {
           agents={links.agentsOf(focus)}
           prs={links.prsOf(focus)}
           actions={actions}
-          onLayout={(y) => {
-            layout.current.row = y;
-            reveal();
-          }}
+          onOpenPr={props.onOpenPr}
+          onLayout={(y) => reveal.row(focus, y)}
         />
       ) : null}
       {view.tickets.map((ticket) => (
@@ -264,11 +259,8 @@ export function TicketsSection(props: {
           onPress={() => actions.openUrl(ticket.url)}
           onStart={() => actions.start.open(ticket)}
           onOpenAgent={(agentId) => actions.navigation.openAgent?.(agentId)}
-          onOpenPr={(url) => actions.openUrl(url)}
-          onLayout={(y) => {
-            layout.current.row = y;
-            reveal();
-          }}
+          onOpenPr={props.onOpenPr}
+          onLayout={(y) => reveal.row(ticket.key.toUpperCase(), y)}
         />
       ))}
       <StartSheetModal look={look} sheet={actions.start} />
@@ -346,8 +338,8 @@ function TicketRow(props: {
   onPress: () => void;
   onStart: () => void;
   onOpenAgent: (agentId: string) => void;
-  onOpenPr: (url: string) => void;
-  /** The row's offset in the section, reported when it is the focused one. */
+  onOpenPr: (pr: LinkPr) => void;
+  /** The row's offset in the section: every row reports, the reveal looks up the focused one. */
   onLayout: (y: number) => void;
 }) {
   const { look, ticket } = props;
@@ -367,9 +359,7 @@ function TicketRow(props: {
       accessibilityState={{ selected: props.focused }}
       testID={`work-ticket-${ticket.key}`}
       onPress={props.onPress}
-      onLayout={(event: LayoutChangeEvent) => {
-        if (props.focused) props.onLayout(event.nativeEvent.layout.y);
-      }}
+      onLayout={(event: LayoutChangeEvent) => props.onLayout(event.nativeEvent.layout.y)}
       style={({ pressed }) => ({
         paddingHorizontal: look.inset,
         paddingVertical: 10,
@@ -435,6 +425,7 @@ function LinkedOnly(props: {
   agents: readonly LinkAgent[];
   prs: readonly LinkPr[];
   actions: TicketActions;
+  onOpenPr: (pr: LinkPr) => void;
   onLayout: (y: number) => void;
 }) {
   const { look } = props;
@@ -464,7 +455,7 @@ function LinkedOnly(props: {
         agents={props.agents}
         prs={props.prs}
         onOpenAgent={(agentId) => props.actions.navigation.openAgent?.(agentId)}
-        onOpenPr={(url) => props.actions.openUrl(url)}
+        onOpenPr={props.onOpenPr}
       />
     </View>
   );
@@ -477,7 +468,7 @@ function Links(props: {
   agents: readonly LinkAgent[];
   prs: readonly LinkPr[];
   onOpenAgent: (agentId: string) => void;
-  onOpenPr: (url: string) => void;
+  onOpenPr: (pr: LinkPr) => void;
 }) {
   const { look } = props;
   const { colors } = look;
@@ -517,9 +508,9 @@ function Links(props: {
         <Pressable
           key={pr.workspaceId}
           accessibilityRole="link"
-          accessibilityLabel={`Open ${prLabel(pr.number)}, ${prStateLabel(pr.state)}: ${pr.title}`}
+          accessibilityLabel={`Show ${prLabel(pr.number)}, ${prStateLabel(pr.state)}: ${pr.title}`}
           testID={`work-ticket-pr-${pr.workspaceId}`}
-          onPress={() => props.onOpenPr(pr.url)}
+          onPress={() => props.onOpenPr(pr)}
           style={({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",

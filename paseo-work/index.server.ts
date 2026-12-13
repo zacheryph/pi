@@ -56,8 +56,8 @@ export default function contribute(server: PluginServerContext) {
     onError,
   });
   const offHooks = [
-    server.addHook("agent.create.after", keep.hook),
-    server.addHook("agent.turn.before", keep.hook),
+    server.addHook("agent.create.after", (payload, context) => keep.hook(payload, context)),
+    server.addHook("agent.turn.before", (payload, context) => keep.hook(payload, context)),
     server.addHook("agent.permission.before", async (payload, context) => {
       // Paseo alerts for this request itself: the push must not name it.
       try {
