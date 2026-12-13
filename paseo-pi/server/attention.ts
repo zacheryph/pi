@@ -119,6 +119,10 @@ export const PRUNE_WAIT_MS = 3_000;
  * Removes the saved attention of agents the daemon no longer has, or has archived. Only agents
  * with a saved file and no session are asked about; one found present is not asked again for
  * `PRUNE_RECHECK_MS`. Calls made while a pruning runs share it.
+ *
+ * Pruning runs only while an Attention panel is subscribed (`serveAttention`), never on a timer
+ * of its own: the files of an agent deleted or archived while no panel is open stay on disk, and
+ * go the next time one is opened. They are small and nothing reads them until then.
  */
 export function createAttentionPruner(
   store: ViewStore,

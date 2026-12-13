@@ -33,6 +33,11 @@ The fixes have regression coverage in `paseo-pi/client/stop.test.ts` and
 
 ## Attention and questions
 
+> **Historical.** This was checked before Work (`paseo-work/`) took over: the
+> Attention screen, `attention.list`, `forms.watch` and `server/push.test.ts`
+> no longer exist. Work's push and rows are tested in `paseo-work/`, and the
+> panel still reads `attention.agent`.
+
 - A saved waiting task appeared with **Pi stopped** at 1280px and 390px widths.
   Sending its reply reopened the agent; `attention.list` then reported a live
   agent and an empty `todo.attention` model.

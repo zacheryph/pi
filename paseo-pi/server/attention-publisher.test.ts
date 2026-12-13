@@ -12,6 +12,7 @@ import {
   type PiAttention,
 } from "../shared/pi-attention-metadata.js";
 import {
+  boundedValue,
   capturePaseo,
   createMetadataPublisher,
   followViews,
@@ -311,6 +312,95 @@ describe("the metadata publisher", () => {
     }).not.toThrow();
   });
 
+  it("tries a failed write again, waiting longer each time, and gives up after a few", async () => {
+    const { paseo, writes, failing } = fakePaseo();
+    const publisher = createMetadataPublisher({
+      getPaseo: () => paseo,
+      logger: silentLogger,
+      debounceMs: 10,
+      retryMs: 100,
+    });
+    failing(true);
+    publisher.publish("a1", value(1));
+    await vi.advanceTimersByTimeAsync(10);
+    failing(false);
+    await vi.advanceTimersByTimeAsync(99);
+    expect(writes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(writes).toEqual([{ agentId: "a1", patch: { [PI_ATTENTION_KEY]: value(1) } }]);
+    // Never succeeding: four retries, 100 + 200 + 400 + 800 ms, then it waits for a change.
+    failing(true);
+    const attempts = vi.fn();
+    const counting: MetadataPaseo = {
+      agents: {
+        ref: () => ({
+          setMetadata: async () => {
+            attempts();
+            throw new Error("daemon gone");
+          },
+        }),
+      },
+    };
+    const stubborn = createMetadataPublisher({
+      getPaseo: () => counting,
+      logger: silentLogger,
+      debounceMs: 10,
+      retryMs: 100,
+    });
+    stubborn.publish("a2", value(1));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(attempts).toHaveBeenCalledTimes(5);
+  });
+
+  it("lets a newer value replace a retry, and does not retry after stop", async () => {
+    const { paseo, writes, failing } = fakePaseo();
+    const publisher = createMetadataPublisher({
+      getPaseo: () => paseo,
+      logger: silentLogger,
+      debounceMs: 10,
+      retryMs: 1000,
+    });
+    failing(true);
+    publisher.publish("a1", value(1));
+    await vi.advanceTimersByTimeAsync(10);
+    failing(false);
+    publisher.publish("a1", value(2));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(writes).toEqual([{ agentId: "a1", patch: { [PI_ATTENTION_KEY]: value(2) } }]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(writes).toHaveLength(1);
+    failing(true);
+    publisher.publish("a1", value(3));
+    await vi.advanceTimersByTimeAsync(10);
+    // Stopping sends what waits once; if that fails too it is not tried again.
+    publisher.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    failing(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(writes).toHaveLength(1);
+  });
+
+  it("forgets an archived agent's written value and what waits for it", async () => {
+    const { paseo, writes } = fakePaseo();
+    const publisher = createMetadataPublisher({
+      getPaseo: () => paseo,
+      logger: silentLogger,
+      debounceMs: 10,
+    });
+    publisher.publish("a1", value(1));
+    await vi.advanceTimersByTimeAsync(10);
+    publisher.forget("a1");
+    // Nothing is remembered as written, so the same value is written again...
+    publisher.publish("a1", value(1));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(writes).toHaveLength(2);
+    // ...and what was waiting is dropped.
+    publisher.publish("a1", value(2));
+    publisher.forget("a1");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(writes).toHaveLength(2);
+  });
+
   it("sends what is pending when stopped, then ignores what comes after", async () => {
     const { paseo, writes } = fakePaseo();
     const publisher = createMetadataPublisher({
@@ -397,6 +487,44 @@ describe("following the view store", () => {
   });
 });
 
+describe("the plugin's own limits", () => {
+  it("skips one item too large for the room left and keeps the ones after it", () => {
+    const small = (id: string) => ({ ...value(1, [id]).items[0]! });
+    const big = { ...small("big"), reason: "r".repeat(MAX_PI_ATTENTION_BYTES) };
+    const result = boundedValue({ ...value(3), items: [small("a"), big, small("c")] });
+    expect(result.items.map((each) => each.id)).toEqual(["a", "c"]);
+    expect(result.total).toBe(3);
+  });
+
+  it("announces connected sessions as closed when settled, but not on a plain stop", () => {
+    const store = createViewStore();
+    const calls: Array<[string, string, number?]> = [];
+    const publisher: AttentionPublisher = {
+      publish: (agentId, owed) => calls.push(["publish", agentId, owed.total]),
+      clear: (agentId) => calls.push(["clear", agentId]),
+      stop: () => {},
+    };
+    const stop = followViews(store, publisher);
+    store.open("s1", "a1");
+    store.replace("s1", [attention("todo.attention", [item("live", { live: true }), item("pr")])]);
+    store.open("s2", "a2");
+    store.replace("s2", [attention("todo.attention", [item("live", { live: true })])]);
+    calls.length = 0;
+    stop({ settle: true });
+    expect(calls).toEqual([
+      ["publish", "a1", 1],
+      ["clear", "a2"],
+    ]);
+    const other = createViewStore();
+    const quiet = followViews(other, publisher);
+    other.open("s1", "a1");
+    other.replace("s1", [attention("todo.attention", [item("live", { live: true })])]);
+    calls.length = 0;
+    quiet();
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("the agent.open.before hook", () => {
   it("hands over the paseo and never throws or returns anything", async () => {
     const seen: unknown[] = [];
@@ -435,6 +563,10 @@ describe("the agent.open.before hook", () => {
       const { paseo, writes } = fakePaseo();
       await expect(hook!({ request: {} }, { paseo })).resolves.toBeUndefined();
       expect(writes).toEqual([]);
+      const archived = hooks.get("agent.archive.after");
+      expect(archived).toBeDefined();
+      await expect(archived!({ agent: { id: "a1" } }, {})).resolves.toBeUndefined();
+      await expect(archived!(undefined, {})).resolves.toBeUndefined();
       cleanup?.();
     } finally {
       vi.useRealTimers();

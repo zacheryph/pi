@@ -105,13 +105,16 @@ const ordered = (a: PiAttentionItem, b: PiAttentionItem) =>
 
 const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 
-/** The value held to `limit` bytes: items go from the end of the list; `total` stays. */
+/**
+ * The value held to `limit` bytes: items that do not fit are left out (one too large for the
+ * room left is skipped and the ones after it still get theirs); `total` stays.
+ */
 export function boundedValue(value: PiAttention, limit = MAX_PI_ATTENTION_BYTES): PiAttention {
   let size = bytes({ ...value, items: [] });
   const items: PiAttentionItem[] = [];
   for (const item of value.items) {
     const added = bytes(item) + (items.length ? 1 : 0);
-    if (size + added > limit) break;
+    if (size + added > limit) continue;
     items.push(item);
     size += added;
   }
@@ -165,23 +168,33 @@ export interface MetadataPaseo {
 export interface MetadataPublisher extends AttentionPublisher {
   /** A `paseo` is there now: write what waited for one. */
   paseoReady(): void;
+  /** The agent is gone (archived): drop everything held for it, written and waiting. */
+  forget(agentId: string): void;
 }
 
 /** How long a change waits for the next before it is written. */
 export const PUBLISH_DEBOUNCE_MS = 500;
+/** How long a failed write waits before its first retry; each further retry waits longer. */
+export const PUBLISH_RETRY_MS = 5_000;
+/** How many times a failed write is retried before it waits for the next change. */
+export const PUBLISH_RETRIES = 4;
 
 /**
  * Writes `pi.attention` through `getPaseo()`, at most once per `debounceMs` for each agent, the
  * latest value only, and not at all when the value is the one last written. While `getPaseo()`
- * has none, values wait for `paseoReady()`. Writes to one agent go in order.
+ * has none, values wait for `paseoReady()`. Writes to one agent go in order. A failed write is
+ * tried again after `retryMs`, then after twice that and so on, up to `PUBLISH_RETRIES` times,
+ * unless something newer came meanwhile; `forget` drops an archived agent's entries.
  */
 export function createMetadataPublisher(options: {
   getPaseo: () => MetadataPaseo | null | undefined;
   logger: Logger;
   debounceMs?: number;
+  retryMs?: number;
 }): MetadataPublisher {
   const { getPaseo, logger } = options;
   const debounceMs = options.debounceMs ?? PUBLISH_DEBOUNCE_MS;
+  const retryMs = options.retryMs ?? PUBLISH_RETRY_MS;
   /** What each agent should carry next, `null` to clear. */
   const pending = new Map<string, PiAttention | null>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -189,8 +202,20 @@ export function createMetadataPublisher(options: {
   const written = new Map<string, string>();
   /** Each agent's chain of writes. */
   const writes = new Map<string, Promise<void>>();
+  /** How many times in a row each agent's write has failed. */
+  const failures = new Map<string, number>();
+  /** The agents whose timer is a retry's, which a newer value does not wait for. */
+  const retrying = new Set<string>();
   let stopped = false;
   let waitingLogged = false;
+
+  const arm = (agentId: string, ms: number, retry = false) => {
+    if (timers.has(agentId)) return;
+    if (retry) retrying.add(agentId);
+    const timer = setTimeout(() => flush(agentId), ms);
+    timer.unref?.();
+    timers.set(agentId, timer);
+  };
 
   const write = async (agentId: string, value: PiAttention | null) => {
     const json = JSON.stringify(value);
@@ -204,14 +229,23 @@ export function createMetadataPublisher(options: {
     try {
       await paseo.agents.ref(agentId).setMetadata({ [PI_ATTENTION_KEY]: value });
       written.set(agentId, json);
+      failures.delete(agentId);
       logger.debug({ agentId, total: value?.total ?? 0 }, "Personal Pi published what is owed");
     } catch (error) {
       logger.warn({ agentId, err: error }, "Personal Pi could not publish what an agent owes");
+      // Try again unless something newer is waiting, the publisher stopped or retries ran out.
+      const failed = (failures.get(agentId) ?? 0) + 1;
+      failures.set(agentId, failed);
+      if (!stopped && !pending.has(agentId) && failed <= PUBLISH_RETRIES) {
+        pending.set(agentId, value);
+        arm(agentId, retryMs * 2 ** (failed - 1), true);
+      }
     }
   };
 
   const flush = (agentId: string) => {
     timers.delete(agentId);
+    retrying.delete(agentId);
     if (!pending.has(agentId)) return;
     if (!getPaseo()) {
       if (!waitingLogged)
@@ -232,10 +266,15 @@ export function createMetadataPublisher(options: {
     try {
       if (stopped) return;
       pending.set(agentId, value);
-      if (timers.has(agentId)) return;
-      const timer = setTimeout(() => flush(agentId), debounceMs);
-      timer.unref?.();
-      timers.set(agentId, timer);
+      // A new value starts the count of failures again, and replaces a retry's longer wait.
+      failures.delete(agentId);
+      const waiting = timers.get(agentId);
+      if (waiting && retrying.has(agentId)) {
+        clearTimeout(waiting);
+        timers.delete(agentId);
+      }
+      retrying.delete(agentId);
+      arm(agentId, debounceMs);
     } catch (error) {
       logger.warn({ agentId, err: error }, "Personal Pi could not publish what an agent owes");
     }
@@ -244,6 +283,15 @@ export function createMetadataPublisher(options: {
   return {
     publish: (agentId, value) => schedule(agentId, value),
     clear: (agentId) => schedule(agentId, null),
+    forget(agentId) {
+      try {
+        clearTimeout(timers.get(agentId));
+        for (const map of [timers, pending, written, writes, failures]) map.delete(agentId);
+        retrying.delete(agentId);
+      } catch (error) {
+        logger.warn({ agentId, err: error }, "Personal Pi could not forget an archived agent");
+      }
+    },
     paseoReady() {
       try {
         waitingLogged = false;
@@ -293,9 +341,13 @@ export function capturePaseo<Paseo>(
  * agent's value is published, or cleared when it owes nothing. A view that arrives with an error
  * keeps the copy the session sent before it. When the connection ends (a reload in Pi) the value
  * stays; when the session closes, the items marked `live` go. Sessions with no agent id are
- * skipped. Returns the unsubscribe.
+ * skipped. Returns the unsubscribe; with `{ settle: true }` (the plugin is disposed, which can
+ * happen before the sessions close) every session still connected is announced as closed first.
  */
-export function followViews(store: ViewStore, publisher: AttentionPublisher): () => void {
+export function followViews(
+  store: ViewStore,
+  publisher: AttentionPublisher,
+): (options?: { settle?: boolean }) => void {
   /** Each session's agent and the attention views it last sent while connected. */
   const sessions = new Map<string, { agentId: string; views: Map<string, ChannelView> }>();
   const announce = (agentId: string, views: Iterable<ChannelView>, running: boolean) => {
@@ -303,7 +355,7 @@ export function followViews(store: ViewStore, publisher: AttentionPublisher): ()
     if (value) publisher.publish(agentId, value);
     else publisher.clear(agentId);
   };
-  return store.watch({}, (event) => {
+  const unwatch = store.watch({}, (event) => {
     const { sessionId, agentId } = event;
     if (!agentId) return;
     if (event.type === "closed") {
@@ -331,4 +383,10 @@ export function followViews(store: ViewStore, publisher: AttentionPublisher): ()
     sessions.set(sessionId, { agentId, views });
     announce(agentId, views.values(), true);
   });
+  return (options) => {
+    unwatch();
+    if (!options?.settle) return;
+    for (const { agentId, views } of sessions.values()) announce(agentId, views.values(), false);
+    sessions.clear();
+  };
 }

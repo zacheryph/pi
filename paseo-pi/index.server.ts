@@ -40,9 +40,20 @@ export default function contribute(server: PluginServerContext) {
       publisher.paseoReady();
     }, logger),
   );
+  // An archived agent's last write is behind it: nothing more is held for it.
+  server.addHook("agent.archive.after", async (payload) => {
+    try {
+      const id = (payload as { agent?: { id?: unknown } } | undefined)?.agent?.id;
+      if (typeof id === "string") publisher.forget(id);
+    } catch (error) {
+      logger.warn({ err: error }, "Personal Pi could not forget an archived agent");
+    }
+  });
   const stopFollowing = followViews(views, publisher);
   return () => {
-    stopFollowing();
+    // Paseo can dispose the plugin before the sessions close: what ended with their processes
+    // must not stay on the agents as live.
+    stopFollowing({ settle: true });
     publisher.stop();
   };
 }
