@@ -93,7 +93,7 @@ describe("the link feed", () => {
     held.release();
   });
 
-  it("changes when an agent's title does, and when a pull request merges", async () => {
+  it("changes when an agent's title does, and when a pull request merges or closes", async () => {
     const { paseo, hub, links } = setup();
     links.start();
     const seen: LinkState[] = [];
@@ -106,8 +106,16 @@ describe("the link feed", () => {
     paseo.upsertWorkspace(
       workspace("w2", pullRequest(8, { state: "merged", isMerged: true }), { branch: "wrk-4-x" }),
     );
-    expect(links.state().prs.map((each) => each.number)).toEqual([7]);
+    // A merged pull request stays linked, last, and says so.
+    expect(links.state().prs.map((each) => [each.number, each.state])).toEqual([
+      [7, "open"],
+      [8, "merged"],
+    ]);
     expect(seen.length).toBeGreaterThan(before);
+    paseo.upsertWorkspace(
+      workspace("w2", pullRequest(8, { state: "closed" }), { branch: "wrk-4-x" }),
+    );
+    expect(links.state().prs.map((each) => each.number)).toEqual([7]);
     held.release();
   });
 

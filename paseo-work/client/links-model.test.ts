@@ -8,6 +8,7 @@ import {
   filterForTicket,
   prLabel,
   prPill,
+  prStateLabel,
   requestedTicket,
   ticketParams,
 } from "./links-model.ts";
@@ -34,6 +35,8 @@ const prRow = (workspaceId: string, number?: number): WorkRow => ({
   capabilities: [],
   pr: {
     group: "waiting",
+    state: "open",
+    workspaceIds: [workspaceId],
     ...(number === undefined ? {} : { number }),
     workspaceName: "w",
     draft: false,
@@ -90,9 +93,29 @@ describe("an agent's pull request pill", () => {
     expect(prPill(rows, "w2")).toEqual({ label: "PR #8", params: { item: "w2/pr" } });
   });
 
+  it("finds the shared row from any workspace on the pull request, and a merged one too", () => {
+    const shared = prRow("w1", 7);
+    shared.pr!.workspaceIds = ["w1", "w2"];
+    shared.pr!.state = "merged";
+    shared.pr!.group = "merged";
+    expect(prPill([shared], "w2")).toEqual({ label: "PR #7", params: { item: "w1/pr" } });
+    expect(prPill([shared], "w1")?.label).toBe("PR #7");
+    expect(prPill([shared], "w3")).toBeNull();
+  });
+
   it("shows nothing without one", () => {
     expect(prPill([prRow("w1", 7)], "w9")).toBeNull();
     expect(prPill([prRow("w1", 7)], undefined)).toBeNull();
     expect(prPill([], "w1")).toBeNull();
+  });
+});
+
+describe("a linked pull request's state", () => {
+  it("reads as Draft, Open or Merged", () => {
+    expect(["draft", "open", "merged"].map((state) => prStateLabel(state as never))).toEqual([
+      "Draft",
+      "Open",
+      "Merged",
+    ]);
   });
 });

@@ -8,7 +8,17 @@ const state: LinkState = {
   agents: [
     { id: "a", workspaceId: "w1", title: "Fix", status: "running", key: "WRK-3", via: "metadata" },
   ],
-  prs: [{ workspaceId: "w1", number: 7, url: "https://x/pull/7", title: "Fix", keys: ["WRK-3"] }],
+  prs: [
+    {
+      workspaceId: "w1",
+      workspaceIds: ["w1"],
+      state: "open",
+      number: 7,
+      url: "https://x/pull/7",
+      title: "Fix",
+      keys: ["WRK-3"],
+    },
+  ],
   workspaces: [{ id: "w1", keys: ["WRK-3"] }],
 };
 

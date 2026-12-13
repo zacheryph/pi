@@ -950,6 +950,19 @@ several agents), and a harness walk through all six directions.
 **Depends on:** 8, 11 · **Size:** M
 **Landed:** d153603 · 2026-12-12.
 
+- **Follow-up (user, 2026-12-12):** a ticket can have many pull requests, and
+  Work must never limit it to one. Work now lists draft, open and merged pull
+  requests (closed without merging stays hidden): merged ones are a **Merged**
+  group shown last, never counted, pushed or pilled as needing you. The link
+  index links merged ones too, and a ticket row lists every linked pull request,
+  each marked draft, open or merged. One pull request seen from two workspaces
+  on the same branch is one row and one link entry, deduped by URL, with the
+  most recently active workspace as the one **Open workspace** opens and the
+  other workspaces' ids and agents listed. The Pull requests section has
+  Draft, Open and Merged toggles with counts (default Draft and Open, kept
+  per device); the ticket row ignores them. The PR source stays the Paseo
+  workspaces' pull requests (see Open questions for the two sources not added).
+
 - **Where it runs:** on the server, as the roadmap says. `shared/links.ts` is the
   pure index (`buildLinks`, `keyIn`, `linkLookups`); `server/links.ts` runs it
   over the agent feed, the workspace feed and the Jira service, and
@@ -1189,6 +1202,11 @@ is no `twg api`, and no command lists fields. The fixtures are redacted, in
 
 ## Open questions
 
+- **More pull request sources (deferred, user, 2026-12-12):** Work finds a
+  ticket's pull requests only through the Paseo workspaces, one per workspace.
+  Two ways to find more, not built: GitHub search by the ticket key in the
+  branch or title across the projects' repositories, and Jira's development
+  links through `twg` (only works with the GitHub for Jira integration).
 - **#6:** which bb Jira plugin used OAuth? Not found on the marketplace page.
   It only matters if twg falls short and direct OAuth is needed: the
   `JiraClient` seam in step 9 allows it.

@@ -14,9 +14,14 @@
  * 6. `draft`: what is left, a draft.
  *
  * So a draft with failing checks is `failing`, and an approved pull request with a conflict is
- * `conflicting`. A merged or closed pull request has no group: it is not listed.
+ * `conflicting`. A merged pull request is `merged` whatever its checks said, and is listed
+ * last. A closed one that was not merged has no group: it is not listed.
+ *
+ * **State** (`prState`) is separate from the group: `draft`, `open` or `merged`. The Pull
+ * requests filter chooses by state, so a draft with failing checks is in the `failing` group
+ * and still a draft for the filter.
  */
-import type { PrGroup, WorkPr } from "./rows.ts";
+import type { PrGroup, PrState, WorkPr } from "./rows.ts";
 
 /** The part of a descriptor's `githubRuntime.pullRequest` this reads. */
 export interface PullRequestFacts {
@@ -36,12 +41,29 @@ export interface PullRequestFacts {
   repoName?: string | undefined;
 }
 
-/** The pull request is still open: not merged, and its state is not `closed` or `merged`. */
-export const isOpen = (pr: PullRequestFacts): boolean =>
-  !pr.isMerged && !["closed", "merged"].includes(pr.state.trim().toLowerCase());
+const stateWord = (pr: PullRequestFacts): string => pr.state.trim().toLowerCase();
 
-/** The group of an open pull request; null for a merged or closed one. */
+/** The pull request was merged. */
+export const isMerged = (pr: PullRequestFacts): boolean =>
+  pr.isMerged || stateWord(pr) === "merged";
+
+/** The pull request is still open: not merged, and not closed. */
+export const isOpen = (pr: PullRequestFacts): boolean =>
+  !isMerged(pr) && stateWord(pr) !== "closed";
+
+/** `merged`, `draft` or `open`; null for a pull request closed without merging. */
+export function prState(pr: PullRequestFacts): PrState | null {
+  if (isMerged(pr)) return "merged";
+  if (!isOpen(pr)) return null;
+  return pr.isDraft ? "draft" : "open";
+}
+
+/** A pull request's URL as two workspaces' copies of it compare: no trailing slash, no case. */
+export const sameUrl = (url: string): string => url.trim().replace(/\/+$/, "").toLowerCase();
+
+/** The group of a listed pull request; null for one closed without merging. */
 export function prGroup(pr: PullRequestFacts): PrGroup | null {
+  if (isMerged(pr)) return "merged";
   if (!isOpen(pr)) return null;
   if (pr.checksStatus === "failure") return "failing";
   if (pr.reviewDecision === "changes_requested") return "changes";

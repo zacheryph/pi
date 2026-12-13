@@ -193,6 +193,7 @@ export const PR_GROUP_TEXT: Record<PrGroup, { heading: string; pill: string }> =
   ready: { heading: "Ready to merge", pill: "Ready" },
   waiting: { heading: "Waiting on review or checks", pill: "Waiting" },
   draft: { heading: "Draft", pill: "Draft" },
+  merged: { heading: "Merged", pill: "Merged" },
 };
 
 /** The pull requests in each group, in group order; a group with none is left out. */
@@ -222,6 +223,13 @@ export function checksText(pr: NonNullable<WorkRow["pr"]>): string {
   return parts.join(" · ");
 }
 
+/**
+ * A draft whose group is a more urgent one (`failing`, `changes`, `conflicting`) still says it
+ * is a draft: the group's heading and pill do not. Null for any other pull request.
+ */
+export const draftText = (pr: NonNullable<WorkRow["pr"]>): string | null =>
+  pr.state === "draft" && pr.group !== "draft" ? "Draft" : null;
+
 /** `#12 · acme/repo · Workspace name`: how a pull request row says which it is. */
 export function prName(pr: NonNullable<WorkRow["pr"]>): string {
   return [pr.number === undefined ? null : `#${pr.number}`, pr.repo ?? null, pr.workspaceName]
@@ -236,7 +244,7 @@ export function prName(pr: NonNullable<WorkRow["pr"]>): string {
 export function reviewText(pr: NonNullable<WorkRow["pr"]>): string | null {
   if (pr.review === "approved") return "Approved";
   if (pr.review === "changes_requested") return "Changes requested";
-  if (pr.draft || pr.review !== "pending") return null;
+  if (pr.draft || pr.state === "merged" || pr.review !== "pending") return null;
   return "Waiting on review";
 }
 

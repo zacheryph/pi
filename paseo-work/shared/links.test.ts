@@ -158,7 +158,12 @@ describe("buildLinks: which ticket an agent has", () => {
 });
 
 describe("buildLinks: pull requests", () => {
-  const pr = (title = "Change", number = 7) => ({ number, url: `https://x/pull/${number}`, title });
+  const pr = (title = "Change", number = 7, state: "draft" | "open" | "merged" = "open") => ({
+    number,
+    state,
+    url: `https://x/pull/${number}`,
+    title,
+  });
 
   it("links a pull request to the tickets of its agents", () => {
     const links = buildLinks({
@@ -167,7 +172,15 @@ describe("buildLinks: pull requests", () => {
       known,
     });
     expect(links.prs).toEqual([
-      { workspaceId: "w1", number: 7, url: "https://x/pull/7", title: "Change", keys: ["WRK-3"] },
+      {
+        workspaceId: "w1",
+        workspaceIds: ["w1"],
+        state: "open",
+        number: 7,
+        url: "https://x/pull/7",
+        title: "Change",
+        keys: ["WRK-3"],
+      },
     ]);
     const lookups = linkLookups(links);
     expect(lookups.prsOf("WRK-3").map((each) => each.number)).toEqual([7]);
@@ -199,6 +212,49 @@ describe("buildLinks: pull requests", () => {
       known,
     });
     expect(links.prs[0]?.keys).toEqual(["WRK-3", "PROJ-1"]);
+  });
+
+  it("links every pull request of a ticket: draft, open and merged, merged last", () => {
+    const links = buildLinks({
+      agents: [],
+      workspaces: [
+        workspace("w1", { pr: pr("WRK-3 first", 1, "merged") }),
+        workspace("w2", { pr: pr("WRK-3 second", 2, "open") }),
+        workspace("w3", { pr: pr("WRK-3 third", 3, "draft") }),
+      ],
+      known,
+    });
+    const found = linkLookups(links).prsOf("WRK-3");
+    expect(found.map((each) => `${each.number}:${each.state}`)).toEqual([
+      "2:open",
+      "3:draft",
+      "1:merged",
+    ]);
+  });
+
+  it("lists a pull request seen from two workspaces once, under the most recently active", () => {
+    const links = buildLinks({
+      agents: [
+        agent("a", { workspaceId: "w1", metadata: { "work.ticket": "WRK-3" } }),
+        agent("b", { workspaceId: "w2", metadata: { "work.ticket": "WRK-4" } }),
+      ],
+      workspaces: [
+        workspace("w1", { activityAt: 100, pr: pr("Change", 7) }),
+        workspace("w2", { activityAt: 200, pr: { ...pr("Change", 7), url: "https://X/pull/7/" } }),
+      ],
+      known,
+    });
+    expect(links.prs).toHaveLength(1);
+    expect(links.prs[0]).toMatchObject({
+      workspaceId: "w2",
+      workspaceIds: ["w2", "w1"],
+      keys: ["WRK-4", "WRK-3"],
+    });
+    const lookups = linkLookups(links);
+    expect(lookups.prsOf("WRK-3")).toHaveLength(1);
+    expect(lookups.prsOf("WRK-4")).toHaveLength(1);
+    expect(lookups.keysOfPr("w1")).toEqual(["WRK-4", "WRK-3"]);
+    expect(lookups.keysOfPr("w2")).toEqual(["WRK-4", "WRK-3"]);
   });
 
   it("leaves out a pull request no ticket names", () => {

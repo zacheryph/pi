@@ -10,7 +10,14 @@ import type { PaseoWorkspace } from "@getpaseo/client";
 /** One workspace as Work reads it: a subset of the SDK's workspace descriptor. */
 export type WorkWorkspace = Pick<
   PaseoWorkspace,
-  "id" | "name" | "projectDisplayName" | "branch" | "githubRuntime" | "createdAt" | "archivingAt"
+  | "id"
+  | "name"
+  | "projectDisplayName"
+  | "branch"
+  | "githubRuntime"
+  | "createdAt"
+  | "activityAt"
+  | "archivingAt"
 >;
 
 /** What a workspace-list subscription delivers, as far as the feed reads it. */

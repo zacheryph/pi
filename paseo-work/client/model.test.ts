@@ -294,6 +294,8 @@ describe("pull request rows", () => {
       capabilities: [],
       pr: {
         group,
+        state: group === "draft" ? "draft" : group === "merged" ? "merged" : "open",
+        workspaceIds: ["w"],
         number: 7,
         repo: "acme/repo",
         workspaceName: "feature",

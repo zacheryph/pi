@@ -1,0 +1,61 @@
+/**
+ * The Pull requests section's state filter, as plain functions with no React. Draft, Open and
+ * Merged are toggles that can be on together (a pull request has exactly one state, so they
+ * never overlap); `work.watch` sends every listed pull request and the client keeps the ones
+ * whose state is on, so a toggle never asks the server for anything.
+ *
+ * The status groups (failing, changes requested, conflicting, ready, waiting, draft) are made
+ * from what the filter keeps: a draft with failing checks is a draft for the filter and in the
+ * Failing group of the list.
+ */
+import { DEFAULT_PR_STATES } from "../shared/pr-view.ts";
+import { PR_STATES, type PrState, type WorkRow } from "../shared/rows.ts";
+
+export interface PrStateFilter {
+  id: PrState;
+  label: string;
+}
+
+/** The chips, in the order they are shown. */
+export const PR_STATE_FILTERS: readonly PrStateFilter[] = [
+  { id: "draft", label: "Draft" },
+  { id: "open", label: "Open" },
+  { id: "merged", label: "Merged" },
+];
+
+/** A value read from storage as the states on, in chip order; the default for anything else. */
+export function asPrStates(value: unknown): readonly PrState[] {
+  if (!Array.isArray(value)) return DEFAULT_PR_STATES;
+  return PR_STATES.filter((state) => value.includes(state));
+}
+
+/** The states after one is switched: on becomes off, off becomes on. */
+export function togglePrState(states: readonly PrState[], state: PrState): readonly PrState[] {
+  return PR_STATES.filter((each) =>
+    each === state ? !states.includes(each) : states.includes(each),
+  );
+}
+
+/** The states with this one on (unchanged when it already is). */
+export const withPrState = (states: readonly PrState[], state: PrState): readonly PrState[] =>
+  states.includes(state)
+    ? states
+    : PR_STATES.filter((each) => each === state || states.includes(each));
+
+/** How many pull requests each state has, whatever is switched on. */
+export function prStateCounts(rows: Iterable<WorkRow>): Record<PrState, number> {
+  const counts: Record<PrState, number> = { draft: 0, open: 0, merged: 0 };
+  for (const row of rows) if (row.pr) counts[row.pr.state] += 1;
+  return counts;
+}
+
+/** The rows with every pull request whose state is off taken out; other rows stay. */
+export function filterPrRows(rows: readonly WorkRow[], states: readonly PrState[]): WorkRow[] {
+  return rows.filter((row) => !row.pr || states.includes(row.pr.state));
+}
+
+/** Shown under the chips when there are pull requests but none in the states that are on. */
+export const prFilterEmpty = (states: readonly PrState[]): string =>
+  states.length
+    ? "No pull requests in the chosen states."
+    : "Choose a state to list pull requests.";

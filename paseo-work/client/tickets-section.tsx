@@ -15,7 +15,13 @@ import type { JiraState, JiraTicket, SprintScope } from "../shared/jira.ts";
 import type { LinkAgent, LinkPr } from "../shared/links.ts";
 import { DEFAULT_FILTER, ticketView } from "../shared/ticket-view.ts";
 import type { LinkStore } from "./links.ts";
-import { agentStatusLabel, entryFor, filterForTicket, prLabel } from "./links-model.ts";
+import {
+  agentStatusLabel,
+  entryFor,
+  filterForTicket,
+  prLabel,
+  prStateLabel,
+} from "./links-model.ts";
 import { Button, Message, type Look } from "./pane.tsx";
 import type { SignIn } from "./sign-in.ts";
 import type { StartSheet } from "./start.ts";
@@ -511,7 +517,7 @@ function Links(props: {
         <Pressable
           key={pr.workspaceId}
           accessibilityRole="link"
-          accessibilityLabel={`Open ${prLabel(pr.number)}: ${pr.title}`}
+          accessibilityLabel={`Open ${prLabel(pr.number)}, ${prStateLabel(pr.state)}: ${pr.title}`}
           testID={`work-ticket-pr-${pr.workspaceId}`}
           onPress={() => props.onOpenPr(pr.url)}
           style={({ pressed }) => ({
@@ -525,6 +531,12 @@ function Links(props: {
           <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{prLabel(pr.number)}</Text>
           <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 13 }}>
             {pr.title}
+          </Text>
+          <Text
+            style={{ color: colors.foregroundMuted, fontSize: 11 }}
+            testID={`work-ticket-pr-state-${pr.workspaceId}`}
+          >
+            {prStateLabel(pr.state)}
           </Text>
         </Pressable>
       ))}

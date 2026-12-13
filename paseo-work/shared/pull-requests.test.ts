@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { checkCounts, isOpen, prGroup, type PullRequestFacts } from "./pull-requests.ts";
+import {
+  checkCounts,
+  isOpen,
+  prGroup,
+  prState,
+  sameUrl,
+  type PullRequestFacts,
+} from "./pull-requests.ts";
 
 const pr = (extra: Partial<PullRequestFacts> = {}): PullRequestFacts => ({
   url: "https://github.com/acme/repo/pull/1",
@@ -64,11 +71,28 @@ describe("a pull request's group", () => {
     );
   });
 
-  it("gives a merged or closed pull request no group", () => {
-    expect(prGroup(pr({ isMerged: true, state: "merged" }))).toBeNull();
-    expect(prGroup(pr({ isMerged: true }))).toBeNull();
+  it("puts a merged pull request in the merged group, whatever its checks said", () => {
+    expect(prGroup(pr({ isMerged: true, state: "merged" }))).toBe("merged");
+    expect(prGroup(pr({ isMerged: true }))).toBe("merged");
+    expect(prGroup(pr({ state: "MERGED", checksStatus: "failure" }))).toBe("merged");
+  });
+
+  it("gives a pull request closed without merging no group and no state", () => {
     expect(prGroup(pr({ state: "CLOSED" }))).toBeNull();
+    expect(prState(pr({ state: "CLOSED" }))).toBeNull();
     expect(isOpen(pr({ state: "OPEN" }))).toBe(true);
+    expect(isOpen(pr({ isMerged: true, state: "merged" }))).toBe(false);
+  });
+
+  it("names the state: draft, open or merged", () => {
+    expect(prState(pr())).toBe("open");
+    expect(prState(pr({ isDraft: true }))).toBe("draft");
+    expect(prState(pr({ isDraft: true, checksStatus: "failure" }))).toBe("draft");
+    expect(prState(pr({ isMerged: true, state: "merged", isDraft: true }))).toBe("merged");
+  });
+
+  it("compares URLs without case or a trailing slash", () => {
+    expect(sameUrl(" https://GitHub.com/a/b/pull/1/ ")).toBe("https://github.com/a/b/pull/1");
   });
 
   it("counts the checks that ran, leaving out skipped and cancelled ones", () => {

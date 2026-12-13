@@ -5,7 +5,7 @@
  */
 import type { JiraEntry, SprintScope } from "../shared/jira.ts";
 import { SPRINT_SCOPES } from "../shared/jira.ts";
-import type { WorkRow } from "../shared/rows.ts";
+import type { PrState, WorkRow } from "../shared/rows.ts";
 
 /** The Work screen's param that selects a ticket: `openScreen({ screenId, params: { ticket } })`. */
 export const TICKET_PARAM = "ticket";
@@ -41,11 +41,20 @@ export function agentStatusLabel(status: string): string {
 export const prLabel = (number: number | undefined): string =>
   number === undefined ? "PR" : `PR #${number}`;
 
-/** The open pull request row of a workspace, if there is one. */
+/**
+ * The pull request row of a workspace (any state), if there is one. Two workspaces on the same
+ * pull request share one row, so either finds it.
+ */
 export function prRowIn(rows: Iterable<WorkRow>, workspaceId: string): WorkRow | undefined {
-  for (const row of rows) if (row.pr && row.workspaceId === workspaceId) return row;
+  for (const row of rows)
+    if (row.pr && (row.workspaceId === workspaceId || row.pr.workspaceIds.includes(workspaceId)))
+      return row;
   return undefined;
 }
+
+/** A linked pull request's state as the ticket row marks it: `Draft`, `Open` or `Merged`. */
+export const prStateLabel = (state: PrState): string =>
+  state === "merged" ? "Merged" : state === "draft" ? "Draft" : "Open";
 
 /** The composer pill for an agent's pull request: its label and the params that open its row. */
 export function prPill(

@@ -23,14 +23,25 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   Personal Pi agents, running or stopped. **Open in agent** opens Personal Pi's
   Attention panel on the item in its workspace, where you reply or dismiss.
 - Every row has **Open agent**.
-- **Pull requests**: every workspace on the daemon with an open pull request
-  shows once, under the rows that need you, grouped by how it stands: failing
+- **Pull requests**: the pull request of every workspace on the daemon shows
+  once, under the rows that need you, grouped by how it stands: failing
   checks, changes requested, conflicting, ready to merge, waiting on review or checks,
-  draft. A row shows the title, number, repository and workspace, its state and
-  a checks summary. Its pane has **Open PR**, **Open workspace** and the
-  workspace's agents, each opening its agent. A merged or closed pull request
-  leaves the list as soon as Paseo says so. They never count in the sidebar,
-  never show on an agent's pill and never push: nothing waits on them.
+  draft, and **Merged** last. A row shows the title, number, repository and
+  workspace, its state and a checks summary. Its pane has **Open PR**, **Open
+  workspace** and the agents, each opening its agent. Two workspaces on the
+  same branch share one pull request: it is one row, **Open workspace** opens
+  the more recently active one, and the pane lists the agents of both. One
+  closed without merging leaves the list as soon as Paseo says so. Pull
+  requests never count in the sidebar, never show in an agent's Needs you pill
+  and never push: nothing waits on them, merged ones included.
+- **Pull request filter**: **Draft**, **Open** and **Merged** chips, each with
+  its count, switch on and off one at a time (more than one can be on). Draft
+  and Open are on at first, so merged pull requests do not push open work down;
+  one tap on **Merged** lists them. The groups above are made from the states
+  that are on: a draft with failing checks is a draft for the filter and sits
+  under Failing checks. The choice is kept on this client; switching it only
+  filters what the screen already has. Work opened at a merged pull request
+  (from an agent's PR pill) turns Merged on.
 - **Tickets**: your Jira tickets under the pull requests, with **Current
   sprint**, **Next sprint** and **All mine** filters (each with its count).
   A row shows the key, summary, status and priority, and opens the ticket in
@@ -60,15 +71,18 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   another model) starts the agent there.
 - **Links between a ticket, its agents and its pull requests**, in every
   direction:
-  - A ticket row lists its agents (with their status; a tap opens one) and its
-    pull requests (a tap opens it on GitHub). A pull request's pane has a
+  - A ticket row lists its agents (with their status; a tap opens one) and
+    all its pull requests, as many as it has: draft, open and merged, each
+    marked with its state and merged ones last (a tap opens it on GitHub). The
+    filter above does not apply there: the ticket row is the whole picture.
+    Pull requests come from the daemon's workspaces, one per workspace. A pull request's pane has a
     **Ticket** button that opens Work at the ticket, beside its agents; its
     row also names the ticket.
   - Each agent with a ticket gets a **ticket pill** (`PROJ-123`) in its
     composer, which opens Work at the ticket: the Tickets section switches to a
     filter that holds it, marks it and scrolls to it. An agent whose workspace
-    has an open pull request gets a **PR pill** (`PR #7`) that opens Work on
-    that pull request.
+    has a pull request, in any state, gets a **PR pill** (`PR #7`) that opens Work
+    on that pull request.
   - A workspace row in the sidebar gets a badge with its ticket key.
   - An agent belongs to a ticket by its `work.ticket` metadata (set by **Start
     agent**), else a key in its workspace's branch, else a key in its title;
@@ -117,10 +131,12 @@ answer is the chosen labels and then your words, joined with `", "`), plus
 `notes` per header and one `note`, which Paseo passes to the provider
 untouched. Personal Pi turns them back into pi-ask's answers, notes included.
 
-A pull request is in the first group that fits: failing (`checksStatus:
-"failure"`), changes requested, conflicting (`mergeable: "CONFLICTING"`), then
-ready (approved, or no review required, with checks green or none, not a
-draft), waiting on review or checks, or draft. `shared/pull-requests.ts` holds the rule.
+A pull request is in the first group that fits: merged, else failing
+(`checksStatus: "failure"`), changes requested, conflicting (`mergeable:
+"CONFLICTING"`), then ready (approved, or no review required, with checks green
+or none, not a draft), waiting on review or checks, or draft. Its state, which
+the filter uses, is separate: draft, open or merged (one closed without merging
+has none and is not listed). `shared/pull-requests.ts` holds the rule.
 
 ```mermaid
 flowchart LR

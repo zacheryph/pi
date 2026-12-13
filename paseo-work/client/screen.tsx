@@ -4,15 +4,25 @@
  * On a phone the list comes first and the pane takes its place, with Back. `model.ts` decides
  * the order and how a row reads; `pane.tsx` draws the rows and the pane.
  */
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { useSettings, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Text, View, type ScrollView as NativeScrollView } from "react-native";
+import { Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
 
 import type { LinkLookups } from "../shared/links.ts";
-import type { WorkRow } from "../shared/rows.ts";
+import { DEFAULT_PR_STATES, prView } from "../shared/pr-view.ts";
+import type { PrState, WorkRow } from "../shared/rows.ts";
 import { requestedTicket } from "./links-model.ts";
 import { foldedInto, nextSelection, prSections, summaryText } from "./model.ts";
+import {
+  asPrStates,
+  filterPrRows,
+  PR_STATE_FILTERS,
+  prFilterEmpty,
+  prStateCounts,
+  togglePrState,
+  withPrState,
+} from "./prs-model.ts";
 import { InboxRow, Message, WorkPane, type Look, type WorkActions } from "./pane.tsx";
 import type { WorkStore } from "./store.ts";
 import { TicketsSection, type TicketActions } from "./tickets-section.tsx";
@@ -23,13 +33,35 @@ export const WORK_SCREEN = "work";
 /** The list's width beside the pane. */
 const LIST_WIDTH = 360;
 
+/**
+ * The pull request states this client lists: chosen here at once, saved as a device setting for
+ * next time (as the Tickets filter is).
+ */
+function usePrStates() {
+  const settings = useSettings(prView);
+  const saved = settings.status === "ready" ? asPrStates(settings.values.states) : undefined;
+  const [chosen, setChosen] = useState<readonly PrState[] | undefined>();
+  const states = chosen ?? saved ?? DEFAULT_PR_STATES;
+  const set = (next: readonly PrState[]) => {
+    setChosen(next);
+    if (settings.status === "ready") void settings.save({ states: [...next] }, settings.revision);
+  };
+  return {
+    states,
+    toggle: (state: PrState) => set(togglePrState(states, state)),
+    show: (state: PrState) => set(withPrState(states, state)),
+  };
+}
+
 export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets: TicketActions) {
   return function WorkScreen(props: PluginScreenProps) {
     const snapshot = useSyncExternalStore(store.listen, store.get);
     const linked = useSyncExternalStore(tickets.links.listen, tickets.links.get).lookups;
     const compact = props.layout.compact;
     const look: Look = { colors: props.theme.colors, inset: compact ? 16 : 24 };
-    const rows = snapshot.list.rows;
+    const prStates = usePrStates();
+    const allPrs = snapshot.list.prs;
+    const rows = filterPrRows(snapshot.list.rows, prStates.states);
     const [selected, setSelected] = useState<string | null>(props.params.item ?? null);
     const requested = useRef<string | null>(props.params.item ?? null);
     // A review request folded into a pull request's row opens on that row.
@@ -42,6 +74,12 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
         setSelected(props.params.item);
       }
     }, [props.params.item]);
+    // Work opened at a pull request the filter hides (a merged one, from its pill): list its state.
+    const wantedPr = asked ? snapshot.rows.get(asked)?.pr : undefined;
+    const { show } = prStates;
+    useEffect(() => {
+      if (wantedPr && !prStates.states.includes(wantedPr.state)) show(wantedPr.state);
+    }, [wantedPr?.state, prStates.states]);
     const before = useRef<readonly WorkRow[]>(rows);
     const current = nextSelection(before.current, rows, selected, !compact, asked);
     useEffect(() => {
@@ -103,7 +141,9 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
       <Inbox
         look={look}
         needs={snapshot.list.needs}
-        prs={snapshot.list.prs}
+        prs={filterPrRows(allPrs, prStates.states)}
+        allPrs={allPrs}
+        prStates={prStates}
         selected={compact ? null : (current ?? null)}
         status={snapshot.status}
         error={snapshot.error}
@@ -164,7 +204,11 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
 function Inbox(props: {
   look: Look;
   needs: readonly WorkRow[];
+  /** The pull requests the filter keeps. */
   prs: readonly WorkRow[];
+  /** Every listed pull request: the section and its counts come from these. */
+  allPrs: readonly WorkRow[];
+  prStates: { states: readonly PrState[]; toggle: (state: PrState) => void };
   selected: string | null;
   status: string;
   error: Error | undefined;
@@ -177,8 +221,9 @@ function Inbox(props: {
   onReveal: (y: number) => void;
   now: number;
 }) {
-  const { look, needs, prs } = props;
+  const { look, needs, prs, allPrs } = props;
   const rows = [...needs, ...prs];
+  const counts = prStateCounts(allPrs);
   const { colors } = look;
   let empty: string | null = null;
   if (!needs.length)
@@ -223,13 +268,60 @@ function Inbox(props: {
           ))}
         </View>
       )}
-      {prs.length ? (
+      {allPrs.length ? (
         <View testID="work-prs">
           <View style={{ paddingHorizontal: look.inset, paddingBottom: 4 }}>
             <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>
               Pull requests
             </Text>
           </View>
+          <View
+            style={{
+              paddingHorizontal: look.inset,
+              paddingBottom: 6,
+              flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 6,
+            }}
+            accessibilityRole="toolbar"
+          >
+            {PR_STATE_FILTERS.map((each) => {
+              const active = props.prStates.states.includes(each.id);
+              return (
+                <Pressable
+                  key={each.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={`${each.label} pull requests, ${counts[each.id]}`}
+                  testID={`work-prs-filter-${each.id}`}
+                  onPress={() => props.prStates.toggle(each.id)}
+                  style={({ pressed }) => ({
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: active ? colors.accent : colors.border,
+                    backgroundColor: active || pressed ? colors.surface2 : "transparent",
+                  })}
+                >
+                  <Text
+                    style={{
+                      color: active ? colors.foreground : colors.foregroundMuted,
+                      fontSize: 12,
+                      fontWeight: active ? "600" : "400",
+                    }}
+                  >
+                    {`${each.label} ${counts[each.id]}`}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {prs.length ? null : (
+            <View style={{ paddingHorizontal: look.inset }}>
+              <Message look={look} text={prFilterEmpty(props.prStates.states)} />
+            </View>
+          )}
           {prSections(prs).map((section) => (
             <View key={section.group} testID={`work-prs-${section.group}`}>
               <View

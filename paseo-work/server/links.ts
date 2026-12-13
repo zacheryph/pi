@@ -17,7 +17,8 @@ import {
   type LinkState,
 } from "../shared/links.ts";
 import type { AgentFeed } from "./agents.ts";
-import { openPullRequest } from "./sources/workspace-prs.ts";
+import { prState } from "../shared/pull-requests.ts";
+import { activityOf, listedPullRequest } from "./sources/workspace-prs.ts";
 import type { WorkspaceFeed } from "./workspaces.ts";
 
 export interface LinkFeed {
@@ -61,13 +62,22 @@ export function createLinkFeed(options: {
         metadata: agent.metadata,
       })),
       workspaces: [...workspaces.workspaces().values()].map((workspace) => {
-        const pr = openPullRequest(workspace);
+        const pr = listedPullRequest(workspace);
+        const state = pr && prState(pr);
         return {
           id: workspace.id,
           branch: workspace.branch,
-          pr: pr
-            ? { number: pr.number, url: pr.url, title: pr.title, headBranch: pr.headRefName }
-            : null,
+          activityAt: activityOf(workspace),
+          pr:
+            pr && state
+              ? {
+                  number: pr.number,
+                  state,
+                  url: pr.url,
+                  title: pr.title,
+                  headBranch: pr.headRefName,
+                }
+              : null,
         };
       }),
       known,

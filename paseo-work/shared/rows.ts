@@ -9,7 +9,7 @@
  * - `error`: an agent stopped on an error (`requiresAttention`, `attentionReason: "error"`).
  * - `owed`: something an agent owes you that does not block it, such as a pull request to
  *   review, from Personal Pi's `pi.attention` agent metadata.
- * - `pr`: a workspace's open pull request and its status, from Paseo's workspace list. It is
+ * - `pr`: a pull request (draft, open or merged) and its status, from Paseo's workspace list. It is
  *   not something that needs you: it never blocks, the screen lists it in its own "Pull
  *   requests" section, and it is left out of the sidebar's count, the agents' pills and pushes.
  *   It has no agent (`agentId` is empty) and `pr` holds what the section shows.
@@ -63,25 +63,39 @@ export const PR_GROUPS = [
   "ready",
   "waiting",
   "draft",
+  "merged",
 ] as const;
 export type PrGroup = (typeof PR_GROUPS)[number];
+
+/**
+ * A listed pull request's state, which the Pull requests filter chooses by. A closed pull
+ * request that was not merged has none and is not listed.
+ */
+export const PR_STATES = ["draft", "open", "merged"] as const;
+export type PrState = (typeof PR_STATES)[number];
 
 /** What a `pr` row shows about its pull request. */
 export const workPrSchema = z.object({
   group: z.enum(PR_GROUPS),
+  state: z.enum(PR_STATES),
   number: z.number().optional(),
   /** `owner/name`, when Paseo knows the repository. */
   repo: z.string().optional(),
   branch: z.string().optional(),
-  /** The workspace's name. */
+  /** The workspace's name: the most recently active of the workspaces on this pull request. */
   workspaceName: z.string(),
+  /**
+   * Every workspace on this pull request (two on one branch share it), the row's own first.
+   * The pull request is one row, and each of them finds it.
+   */
+  workspaceIds: z.array(z.string()),
   draft: z.boolean(),
   conflicting: z.boolean(),
   review: z.enum(["approved", "changes_requested", "pending"]).optional(),
   checksStatus: z.enum(["success", "pending", "failure", "none"]).optional(),
   /** Counts of the checks that ran (skipped and cancelled ones left out). */
   checks: z.object({ passed: z.number(), failed: z.number(), pending: z.number() }).optional(),
-  /** The agents in the workspace, each of which the pane can open. */
+  /** The agents in those workspaces, each of which the pane can open. */
   agentIds: z.array(z.string()),
   /**
    * Personal Pi review requests for this same pull request (`pi.attention` owed items of

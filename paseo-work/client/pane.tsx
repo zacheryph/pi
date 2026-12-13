@@ -32,6 +32,7 @@ import {
   detailText,
   emptyDrafts,
   checksText,
+  draftText,
   kindLabel,
   outcomeText,
   permissionButtons,
@@ -96,6 +97,7 @@ function groupColor(look: Look, group: PrGroup): string {
     case "conflicting":
       return colors.statusWarning;
     case "ready":
+    case "merged":
       return colors.statusSuccess;
     default:
       return colors.foregroundMuted;
@@ -109,6 +111,7 @@ function PrListRow(props: InboxRowProps) {
   const pr = row.pr!;
   const status = [
     props.tickets?.length ? props.tickets.join(", ") : null,
+    draftText(pr),
     checksText(pr),
     reviewText(pr),
     pr.reviews.length ? "Review requested" : null,
@@ -250,6 +253,7 @@ function PrPane(props: WorkPaneProps) {
   const { colors } = look;
   const pr = row.pr!;
   const facts = [
+    draftText(pr),
     reviewText(pr),
     checksText(pr),
     pr.conflicting ? "Has merge conflicts" : null,

@@ -28,13 +28,19 @@
  * With none of these (no setting, Jira never read, no agent started from a ticket), branches
  * and titles link nothing: set `projectKeys` to link them before Jira has been read.
  *
- * **Pull requests.** A workspace's open pull request is linked to the keys of the agents in the
- * workspace, then of its head branch (the workspace's branch) and its title. A ticket's pull
- * requests are the ones that list its key.
+ * **Pull requests.** A workspace's pull request (draft, open or merged; one closed without
+ * merging is not linked) is linked to the keys of the agents in the workspace, then of its head
+ * branch (the workspace's branch) and its title. A ticket's pull requests are the ones that
+ * list its key, however many: a ticket is never limited to one. Two workspaces on the same
+ * pull request (same URL) are one entry: it names the most recently active workspace and lists
+ * all of them, and its keys are theirs together. A ticket lists them open and draft first,
+ * merged last.
  */
 import { defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
+import { sameUrl } from "./pull-requests.ts";
+import { PR_STATES, type PrState } from "./rows.ts";
 import { TICKET_METADATA_KEY } from "./start.ts";
 
 export const LINK_VIA = ["metadata", "branch", "title"] as const;
@@ -53,9 +59,13 @@ export const linkAgentSchema = z.object({
 });
 export type LinkAgent = z.infer<typeof linkAgentSchema>;
 
-/** An open pull request that belongs to at least one ticket. */
+/** A pull request (draft, open or merged) that belongs to at least one ticket. */
 export const linkPrSchema = z.object({
+  /** The workspace to open for it: the most recently active of those on the pull request. */
   workspaceId: z.string(),
+  /** Every workspace on it, `workspaceId` first. */
+  workspaceIds: z.array(z.string()),
+  state: z.enum(PR_STATES),
   number: z.number().optional(),
   url: z.string(),
   title: z.string(),
@@ -133,10 +143,13 @@ export interface LinkInputWorkspace {
   id: string;
   /** The workspace's current branch: a pull request's head branch. */
   branch?: string | null | undefined;
-  /** Its open pull request, if any. */
+  /** When it was last active, epoch milliseconds: which workspace speaks for a shared pull request. */
+  activityAt?: number | undefined;
+  /** Its pull request (draft, open or merged), if any. */
   pr?:
     | {
         number?: number | undefined;
+        state: PrState;
         url: string;
         title: string;
         /** The pull request's own head branch, when GitHub says; else the workspace's. */
@@ -200,8 +213,9 @@ export function buildLinks(input: LinkInput): LinkState {
   }
   agents.sort((a, b) => a.key.localeCompare(b.key) || a.id.localeCompare(b.id));
 
-  const prs: LinkPr[] = [];
   const linkedWorkspaces: LinkWorkspace[] = [];
+  // One entry per pull request: workspaces on the same URL share it.
+  const shared = new Map<string, Array<{ workspace: LinkInputWorkspace; keys: string[] }>>();
   for (const workspace of workspaces.values()) {
     const branchKey = keyIn(workspace.branch ?? undefined, input.known);
     const own = agentKeys.get(workspace.id) ?? [];
@@ -209,18 +223,40 @@ export function buildLinks(input: LinkInput): LinkState {
     const prKeys = pr
       ? dedupe([...own, keyIn(pr.headBranch, input.known), branchKey, keyIn(pr.title, input.known)])
       : [];
-    if (pr && prKeys.length)
-      prs.push({
-        workspaceId: workspace.id,
-        ...(pr.number === undefined ? {} : { number: pr.number }),
-        url: pr.url,
-        title: pr.title,
-        keys: prKeys,
-      });
+    if (pr) {
+      const url = sameUrl(pr.url);
+      shared.set(url, [...(shared.get(url) ?? []), { workspace, keys: prKeys }]);
+    }
     const keys = pr ? prKeys : dedupe([...own, branchKey]);
     if (keys.length) linkedWorkspaces.push({ id: workspace.id, keys });
   }
-  prs.sort((a, b) => a.workspaceId.localeCompare(b.workspaceId));
+  const prs: LinkPr[] = [];
+  for (const entries of shared.values()) {
+    entries.sort(
+      (a, b) =>
+        (b.workspace.activityAt ?? 0) - (a.workspace.activityAt ?? 0) ||
+        a.workspace.id.localeCompare(b.workspace.id),
+    );
+    const keys = dedupe(entries.flatMap((entry) => entry.keys));
+    const { workspace } = entries[0]!;
+    const pr = workspace.pr!;
+    if (!keys.length) continue;
+    prs.push({
+      workspaceId: workspace.id,
+      workspaceIds: entries.map((entry) => entry.workspace.id),
+      state: pr.state,
+      ...(pr.number === undefined ? {} : { number: pr.number }),
+      url: pr.url,
+      title: pr.title,
+      keys,
+    });
+  }
+  // Merged pull requests last, so a ticket lists what is still moving first.
+  prs.sort(
+    (a, b) =>
+      Number(a.state === "merged") - Number(b.state === "merged") ||
+      a.workspaceId.localeCompare(b.workspaceId),
+  );
   linkedWorkspaces.sort((a, b) => a.id.localeCompare(b.id));
   return { agents, prs, workspaces: linkedWorkspaces };
 }
@@ -232,11 +268,11 @@ export function buildLinks(input: LinkInput): LinkState {
 export interface LinkLookups {
   /** A ticket's agents. */
   agentsOf(key: string): readonly LinkAgent[];
-  /** A ticket's open pull requests. */
+  /** A ticket's pull requests: draft and open first, merged last. */
   prsOf(key: string): readonly LinkPr[];
   /** An agent's ticket (with how it was found). */
   ticketOfAgent(agentId: string): LinkAgent | undefined;
-  /** A pull request's tickets, by its workspace. */
+  /** A pull request's tickets, by any workspace on it. */
   keysOfPr(workspaceId: string): readonly string[];
   /** A workspace's tickets. */
   keysOfWorkspace(workspaceId: string): readonly string[];
@@ -254,7 +290,7 @@ export function linkLookups(state: LinkState): LinkLookups {
   const prsByKey = new Map<string, LinkPr[]>();
   const prKeys = new Map<string, readonly string[]>();
   for (const pr of state.prs) {
-    prKeys.set(pr.workspaceId, pr.keys);
+    for (const workspaceId of pr.workspaceIds) prKeys.set(workspaceId, pr.keys);
     for (const key of pr.keys) prsByKey.set(key, [...(prsByKey.get(key) ?? []), pr]);
   }
   const workspaceKeys = new Map(
