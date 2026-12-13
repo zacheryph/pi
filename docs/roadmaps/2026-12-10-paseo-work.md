@@ -1049,6 +1049,16 @@ several agents), and a harness walk through all six directions.
   - page past the first 200 workspaces, and decide on `includeBackground`
     (`server/workspaces.ts:46,97`);
   - retake `docs/images/paseo/work-prs.png` and show it in Work's README.
+- **Harden step 12's pull request follow-up** (its review found these):
+  - Toggling two filter chips fast can save against a stale revision, so
+    the second save can be lost.
+  - A shared pull request row's position (`since`, the representative
+    workspace's `createdAt`) can jump when two workspaces on one PR swap which
+    was active last.
+  - When two workspaces hold copies of one PR polled at different times, the
+    most recently active workspace wins even if its copy is older.
+  - Wrap the long README line ("Pull requests come from the daemon's
+    workspaces, one per workspace. …").
 - **Harden step 9's Jira reader** (its reviews found these):
   - "Next" is picked from sprints that hold my tickets, and future sprints
     without a `startDate` fall back to sprint-id order. With project keys

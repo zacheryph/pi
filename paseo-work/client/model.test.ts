@@ -353,6 +353,12 @@ describe("pull request rows", () => {
     expect(prName(failing.pr!)).toBe("#7 · acme/repo · feature");
     expect(checksText(failing.pr!)).toBe("3 of 5 checks passed · 1 failed · 1 running");
     expect(checksText(pr("n", "waiting").pr!)).toBe("No checks");
+    // A merged pull request says so, not how its checks ended.
+    const merged = pr("m", "merged", {
+      checksStatus: "failure",
+      checks: { passed: 1, failed: 2, pending: 0 },
+    });
+    expect(checksText(merged.pr!)).toBe("Merged");
     expect(checksText(pr("s", "ready", { checksStatus: "success" }).pr!)).toBe("Checks passed");
     expect(reviewText(failing.pr!)).toBe("Changes requested");
     expect(reviewText(pr("w", "waiting", { review: "pending" }).pr!)).toBe("Waiting on review");

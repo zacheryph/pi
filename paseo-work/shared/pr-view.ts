@@ -15,7 +15,14 @@ export const prView = defineSettings({
   id: "pr-view",
   scope: "device",
   version: 1,
-  schema: z.object({
-    states: z.array(z.enum(PR_STATES)).default([...DEFAULT_PR_STATES]),
-  }),
+  // A bad stored value falls back to the default, and the next save repairs it: the host would
+  // report the setting as invalid for good otherwise.
+  schema: z
+    .object({
+      states: z
+        .array(z.enum(PR_STATES))
+        .default([...DEFAULT_PR_STATES])
+        .catch([...DEFAULT_PR_STATES]),
+    })
+    .catch({ states: [...DEFAULT_PR_STATES] }),
 });

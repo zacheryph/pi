@@ -21,7 +21,7 @@ import {
   prFilterEmpty,
   prStateCounts,
   togglePrState,
-  withPrState,
+  statesForRow,
 } from "./prs-model.ts";
 import { InboxRow, Message, WorkPane, type Look, type WorkActions } from "./pane.tsx";
 import type { WorkStore } from "./store.ts";
@@ -42,14 +42,15 @@ function usePrStates() {
   const saved = settings.status === "ready" ? asPrStates(settings.values.states) : undefined;
   const [chosen, setChosen] = useState<readonly PrState[] | undefined>();
   const states = chosen ?? saved ?? DEFAULT_PR_STATES;
-  const set = (next: readonly PrState[]) => {
-    setChosen(next);
-    if (settings.status === "ready") void settings.save({ states: [...next] }, settings.revision);
-  };
   return {
     states,
-    toggle: (state: PrState) => set(togglePrState(states, state)),
-    show: (state: PrState) => set(withPrState(states, state)),
+    toggle: (state: PrState) => {
+      const next = togglePrState(states, state);
+      setChosen(next);
+      if (settings.status === "ready") void settings.save({ states: [...next] }, settings.revision);
+    },
+    /** List these states in this view only: nothing is saved. */
+    showHere: (next: readonly PrState[]) => setChosen(next),
   };
 }
 
@@ -75,11 +76,12 @@ export function createWorkScreen(store: WorkStore, actions: WorkActions, tickets
       }
     }, [props.params.item]);
     // Work opened at a pull request the filter hides (a merged one, from its pill): list its state.
-    const wantedPr = asked ? snapshot.rows.get(asked)?.pr : undefined;
-    const { show } = prStates;
+    // For this view only: it is not saved, so one merged pull request does not leave Merged on.
+    const widened = statesForRow(snapshot.rows, asked, prStates.states);
+    const { showHere } = prStates;
     useEffect(() => {
-      if (wantedPr && !prStates.states.includes(wantedPr.state)) show(wantedPr.state);
-    }, [wantedPr?.state, prStates.states]);
+      if (widened) showHere(widened);
+    }, [widened?.join()]);
     const before = useRef<readonly WorkRow[]>(rows);
     const current = nextSelection(before.current, rows, selected, !compact, asked);
     useEffect(() => {

@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_PR_STATES } from "../shared/pr-view.ts";
 import { sortRows, type PrState, type WorkRow } from "../shared/rows.ts";
-import { prSections } from "./model.ts";
+import { foldedKeys, prSections, workList } from "./model.ts";
 import {
   asPrStates,
   filterPrRows,
+  hiddenByFilter,
   prFilterEmpty,
   prStateCounts,
+  statesForRow,
   togglePrState,
   withPrState,
 } from "./prs-model.ts";
@@ -96,6 +98,33 @@ describe("the pull request state filter", () => {
   it("says why the list is empty", () => {
     expect(prFilterEmpty(["merged"])).toBe("No pull requests in the chosen states.");
     expect(prFilterEmpty([])).toBe("Choose a state to list pull requests.");
+  });
+
+  it("keeps a pull request that carries a review request, so the count has something to open", () => {
+    const review = { key: "pi/a/review/1", agentId: "a", workspaceId: "w", title: "Review" };
+    const merged = pr("merged2", "merged");
+    merged.pr!.reviews = [review];
+    const request = { ...owed(review.key), category: "review" };
+    const map = new Map([merged, request, pr("open2", "open")].map((row) => [row.key, row]));
+    const list = workList(map);
+    // Merged is off, yet the merged row stays: the folded request still counts in the sidebar.
+    const shown = filterPrRows(list.prs, ["open"]);
+    expect(shown.map((row) => row.key).sort()).toEqual(["merged2", "open2"]);
+    expect(list.other).toBe(1);
+    expect(list.needs).toEqual([]);
+    const folded = foldedKeys(map.values());
+    expect(shown.some((row) => row.key === folded.get(review.key))).toBe(true);
+    expect(hiddenByFilter(merged, [])).toBe(false);
+    expect(hiddenByFilter(pr("plain", "merged"), [])).toBe(true);
+  });
+
+  it("widens the states for a hidden pull request asked for, and for nothing else", () => {
+    const map = new Map([pr("m", "merged"), pr("o", "open"), owed("x")].map((r) => [r.key, r]));
+    expect(statesForRow(map, "m", DEFAULT_PR_STATES)).toEqual(["draft", "open", "merged"]);
+    expect(statesForRow(map, "o", DEFAULT_PR_STATES)).toBeNull();
+    expect(statesForRow(map, "x", DEFAULT_PR_STATES)).toBeNull();
+    expect(statesForRow(map, "missing", DEFAULT_PR_STATES)).toBeNull();
+    expect(statesForRow(map, null, DEFAULT_PR_STATES)).toBeNull();
   });
 
   it("keeps the status groups inside the states, with Merged last", () => {

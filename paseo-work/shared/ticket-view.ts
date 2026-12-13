@@ -14,5 +14,9 @@ export const ticketView = defineSettings({
   id: "ticket-view",
   scope: "device",
   version: 1,
-  schema: z.object({ filter: z.enum(SPRINT_SCOPES).default(DEFAULT_FILTER) }),
+  // A bad stored value falls back to the default, and the next save repairs it: the host would
+  // report the setting as invalid for good otherwise.
+  schema: z
+    .object({ filter: z.enum(SPRINT_SCOPES).default(DEFAULT_FILTER).catch(DEFAULT_FILTER) })
+    .catch({ filter: DEFAULT_FILTER }),
 });

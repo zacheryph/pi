@@ -209,6 +209,7 @@ export function prSections(
 
 /** `3 of 5 checks passed · 1 failed`, `Checks running`, `No checks`: what a PR's checks come to. */
 export function checksText(pr: NonNullable<WorkRow["pr"]>): string {
+  if (pr.state === "merged") return "Merged";
   const { checks } = pr;
   if (!checks) {
     if (pr.checksStatus === "success") return "Checks passed";

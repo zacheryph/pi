@@ -49,9 +49,32 @@ export function prStateCounts(rows: Iterable<WorkRow>): Record<PrState, number> 
   return counts;
 }
 
-/** The rows with every pull request whose state is off taken out; other rows stay. */
+/**
+ * Whether the filter hides this row. Never a pull request that carries a review request: the
+ * request is folded into the row (`foldedKeys`) and hidden from the needs list, yet it counts in
+ * the sidebar. Hiding the row too would leave a count with nothing to open, so the row stays
+ * listed whatever its state, and the count, the needs rows and the visible rows agree.
+ */
+export const hiddenByFilter = (row: WorkRow, states: readonly PrState[]): boolean =>
+  !!row.pr && !row.pr.reviews.length && !states.includes(row.pr.state);
+
+/** The rows with every pull request the filter hides taken out; other rows stay. */
 export function filterPrRows(rows: readonly WorkRow[], states: readonly PrState[]): WorkRow[] {
-  return rows.filter((row) => !row.pr || states.includes(row.pr.state));
+  return rows.filter((row) => !hiddenByFilter(row, states));
+}
+
+/**
+ * The states to list when Work is opened at `key`: the ones on, plus the pull request's own
+ * when the filter would hide it; null when nothing needs to change. Applied to this view only,
+ * never saved, so opening one merged pull request does not leave Merged on for good.
+ */
+export function statesForRow(
+  rows: ReadonlyMap<string, WorkRow>,
+  key: string | null,
+  states: readonly PrState[],
+): readonly PrState[] | null {
+  const row = key === null ? undefined : rows.get(key);
+  return row?.pr && hiddenByFilter(row, states) ? withPrState(states, row.pr.state) : null;
 }
 
 /** Shown under the chips when there are pull requests but none in the states that are on. */

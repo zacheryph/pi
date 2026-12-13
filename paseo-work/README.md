@@ -41,7 +41,9 @@ owns the inbox, the composer pill and the pushes, and needs no Pi.
   that are on: a draft with failing checks is a draft for the filter and sits
   under Failing checks. The choice is kept on this client; switching it only
   filters what the screen already has. Work opened at a merged pull request
-  (from an agent's PR pill) turns Merged on.
+  (from an agent's PR pill) turns Merged on for that view only, without saving
+  it. A pull request with a review request folded into it stays listed whatever
+  the filter says, so the sidebar count always has a row to open.
 - **Tickets**: your Jira tickets under the pull requests, with **Current
   sprint**, **Next sprint** and **All mine** filters (each with its count).
   A row shows the key, summary, status and priority, and opens the ticket in
