@@ -197,6 +197,15 @@ the bb integration (`docs/images/bb/`). The
 Paseo's actual native web UI (`docs/images/paseo/`), including Ideas desktop and
 phone screens. The TUI image generator does not generate those host screenshots.
 
+Work's images (`docs/images/paseo/work*.png`) need a harness on Paseo 0.20.3 with
+`paseo-pi` and `paseo-work` installed (`paseo-harness.mjs up --paseo-version
+0.20.3 --plugin paseo-pi --plugin paseo-work`), `twg` signed in (the Jira test
+project is WRK), and workspaces on branches with real pull requests. Put
+`GH_TOKEN` in the environment of that `up` command only (for example from
+`devbox-octo-sts token <owner>/<repo>`), never in a file, so the daemon reads
+real pull request status. Keep the start sheet's prompt preview closed: it
+holds Jira comment authors.
+
 Repeatable Ideas server regressions use new, private work directories and stop
 their own daemons even when an assertion fails:
 
