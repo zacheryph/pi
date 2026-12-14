@@ -257,13 +257,14 @@ export function createStartSheet(deps: StartDeps): StartSheet {
     const load = loads;
     set({ loading: true, loadError: null });
     try {
-      const workspaces = await deps.workspaces();
+      const read = await deps.workspaces();
       if (mine !== generation || load !== loads) return;
       // The workspace picked stays picked, even when it is not among those just read (a worktree
       // made by a start that failed is new and may not be among the most recently active yet).
       const previous = state.workspaces.find((each) => each.id === state.workspaceId);
-      const kept = workspaces.find((each) => each.id === state.workspaceId) ?? previous;
-      if (kept && !workspaces.includes(kept)) workspaces.unshift(kept);
+      const kept = read.find((each) => each.id === state.workspaceId) ?? previous;
+      // A copy: the array the dependency returned is not ours to change.
+      const workspaces = kept && !read.includes(kept) ? [kept, ...read] : read;
       const workspace = kept ?? workspaces[0];
       if (!workspace) {
         set({ loading: false, workspaces, workspaceId: null, loadError: NO_WORKSPACES });

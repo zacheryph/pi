@@ -31,12 +31,16 @@ export function createReveal(scrollTo: (y: number) => void): Reveal {
   const rows = new Map<string, number>();
   let focus: Focus | null = null;
   let done: string | null = null;
+  /** After a filter switch: offsets may change, so a row that reports a new one scrolls again. */
+  let settling = false;
+  let scrolledTo: number | undefined;
   const attempt = () => {
     if (!focus || section === undefined || done === focus.id) return;
     const row = rows.get(focus.key);
     if (row === undefined) return;
     done = focus.id;
-    scrollTo(section + row);
+    scrolledTo = section + row;
+    scrollTo(scrolledTo);
   };
   return {
     section(y) {
@@ -45,16 +49,22 @@ export function createReveal(scrollTo: (y: number) => void): Reveal {
     },
     row(key, y) {
       rows.set(key, y);
+      if (settling && focus?.key === key && section !== undefined && scrolledTo !== section + y)
+        done = null;
       attempt();
     },
     focus(next) {
       focus = next;
       done = null;
+      settling = false;
       attempt();
     },
     moved() {
-      rows.clear();
+      // The known offsets may be stale, but a row that does not move reports nothing new: scroll
+      // now with what is known, and again if the row then reports a different offset.
+      settling = true;
       done = null;
+      attempt();
     },
   };
 }

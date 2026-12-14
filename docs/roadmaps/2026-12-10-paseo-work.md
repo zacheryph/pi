@@ -1042,7 +1042,8 @@ several agents), and a harness walk through all six directions.
   11, 12 and the step 12 pull request follow-up was checked. Fixed:
   - step 4's publisher (84ffafb, `paseo-pi`): a failed `pi.attention` write is
     retried (4 times, 5 s doubling, dropped for a newer value); the `written`
-    entry goes on `agent.archive.after`; `live` items are cleared when the
+    entry goes on `agent.archive.after`; a failed write is never retried over
+    a newer value or for a forgotten agent (a per-agent generation); `live` items are cleared when the
     plugin is disposed before its sessions close; `boundedValue` skips one
     oversized item and keeps the rest;
   - step 7's `attention.ts` pruning (documented: only while a panel is open)
@@ -1053,10 +1054,14 @@ several agents), and a harness walk through all six directions.
     `workspaces.list` start is retried (30 s, doubling to 5 min);
   - step 6's **Open in agent** with no `workspaceId` was already hidden
     (`rowControls`), so no change;
-  - step 7's push tie and `keepOpen` (17c9801): the request that
-    `agent.permission.before` reports is the one left to Paseo's alert, and
-    `keepOpen` is `server/keep-open.ts` with tests for hooks firing together,
-    a failed start and a close during `ready`;
+  - step 7's push tie and `keepOpen` (17c9801, corrected in 9bbd385): Paseo
+    alerts only for an agent's first request while none other is pending, yet
+    `agent.permission.before` fires for every request. The push records the
+    order the hook reported each agent's requests, breaks `since` ties by it
+    and pushes the later one; a request never reported (Work started while it
+    was pending) counts as the oldest. `keepOpen` is `server/keep-open.ts`
+    with tests for hooks firing together, a failed start and a close during
+    `ready`;
   - step 9 (a0b44cd): a template's line breaks show as `\n` in the one-line
     settings box (the SDK input has no multi-line mode) and come back on save;
     edits made while another client saved are marked, with **Replace what was
@@ -1067,11 +1072,15 @@ several agents), and a harness walk through all six directions.
     twg's `--new-profile` advice so it names the one command the button runs
     (`twg login --help` shows plain `twg login` is the default interactive
     login; the real login was not run);
-  - step 11 (3c26d40): a start refused with `*_request_key_conflict` or with an
-    unknown outcome takes a new key (`freshKey`) and says an agent may
-    already exist; a start slower than 8 s lets the sheet be closed (its
+  - step 11 (3c26d40, corrected in the follow-up commit): the SDK throws
+    `new Error(message)` only, so a start whose message holds
+    `*_request_key_conflict` or `*_request_outcome_unknown` takes a new key (`freshKey`) and says an agent may
+    already exist (a provider failure stored under the provider's own message
+    cannot be detected and keeps its key); a start slower than 8 s lets the sheet be closed (its
     result is handled as a late one); a reload keeps the picked worktree; the
     server tests' fake daemon models the idempotency fingerprint;
+    "Discard my edits" in settings remounts the inputs (a counter in their
+    keys); the "Needs you" pill carries the press nonce too;
   - step 12 and its pull request follow-up (fca1f99, and the README line in
     a0b44cd): each press of a ticket or PR link has its own id so re-opening
     refocuses; the scroll looks up the focused row by key and also runs on a

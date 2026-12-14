@@ -23,6 +23,8 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
   const base = useRef<string | null>(null);
   const edited = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** Bumped when edits are dropped, so the uncontrolled inputs remount with the saved values. */
+  const [resets, setResets] = useState(0);
   if (settings.status === "loading") return <Loading />;
   if (settings.status !== "ready") {
     return (
@@ -51,6 +53,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
     draft.current = null;
     edited.current = false;
     setProblem(null);
+    setResets((count) => count + 1);
   };
   const save = async () => {
     const result = settingsOf(draft.current ?? current, values.enabled);
@@ -70,7 +73,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Jira site"
           hint="Such as team.atlassian.net. Empty uses twg's profile."
-          key={`site-${revision}`}
+          key={`site-${revision}-${resets}`}
           initialValue={current.site}
           onChangeText={(site) => edit({ site })}
           disabled={settings.saving}
@@ -78,7 +81,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Project keys"
           hint="Only tickets in these projects, separated by commas. Empty means every project."
-          key={`projectKeys-${revision}`}
+          key={`projectKeys-${revision}-${resets}`}
           initialValue={current.projectKeys}
           onChangeText={(projectKeys) => edit({ projectKeys })}
           disabled={settings.saving}
@@ -86,7 +89,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Refresh every (minutes)"
           hint="While Work's Tickets are open: 1 to 120."
-          key={`refreshMinutes-${revision}`}
+          key={`refreshMinutes-${revision}-${resets}`}
           initialValue={current.refreshMinutes}
           onChangeText={(refreshMinutes) => edit({ refreshMinutes })}
           disabled={settings.saving}
@@ -94,7 +97,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Sprint field"
           hint="Such as customfield_10020. Empty finds it by itself."
-          key={`sprintField-${revision}`}
+          key={`sprintField-${revision}-${resets}`}
           initialValue={current.sprintField}
           onChangeText={(sprintField) => edit({ sprintField })}
           disabled={settings.saving}
@@ -102,7 +105,7 @@ export function WorkSettings({ theme }: PluginSurfaceProps) {
         <SettingsInput
           label="Agent prompt"
           hint="Used when starting an agent from a ticket: {{key}}, {{summary}}, {{url}}, {{description}}, {{comments}}. Write a line break as \n."
-          key={`promptTemplate-${revision}`}
+          key={`promptTemplate-${revision}-${resets}`}
           initialValue={current.promptTemplate}
           onChangeText={(promptTemplate) => edit({ promptTemplate })}
           disabled={settings.saving}

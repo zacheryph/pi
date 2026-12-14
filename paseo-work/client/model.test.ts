@@ -225,7 +225,8 @@ describe("an agent's composer pill", () => {
   });
 
   it("opens the Work screen at the agent's first row", () => {
-    expect(pillParams(agentRows(rows, "a"))).toEqual({ item: "q1" });
+    expect(pillParams(agentRows(rows, "a"), "p1")).toEqual({ item: "q1", press: "p1" });
+    expect(pillParams(agentRows(rows, "a")).press).not.toBe(pillParams(agentRows(rows, "a")).press);
     expect(pillParams([])).toEqual({});
   });
 

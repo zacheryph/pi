@@ -4,6 +4,7 @@
  * Personal Pi's Attention screen (`paseo-pi/client/attention-model.ts`), copied where it fits:
  * plugins cannot import each other.
  */
+import { newPress } from "./links-model.ts";
 import {
   PR_GROUPS,
   sortRows,
@@ -393,8 +394,10 @@ export function agentPillText(rows: readonly WorkRow[]): string | null {
  * The Work screen's params for a tap on the agent's pill: its first row (the list's order puts
  * what blocks the agent first), or none when it has no row.
  */
-export const pillParams = (rows: readonly WorkRow[]): { item?: string } =>
-  rows[0] ? { item: rows[0].key } : {};
+export const pillParams = (
+  rows: readonly WorkRow[],
+  press: string = newPress(),
+): { item?: string; press?: string } => (rows[0] ? { item: rows[0].key, press } : {});
 
 /** What a push opens: the row it names, else its agent, else nothing this plugin knows. */
 export function notificationTarget(

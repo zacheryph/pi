@@ -127,23 +127,13 @@ export type PromptResult = z.infer<typeof workTicketPrompt.output>;
 
 /**
  * Whether a failure of the daemon's create calls means the same idempotency key must not be
- * used again: the daemon fingerprints a request, so a retry that differs (the ticket changed, a
- * template was edited) is refused with `*_request_key_conflict`, and a request whose outcome
- * is unknown (`outcomeUnknown`, or a lost connection) would be replayed under the same key for
- * good.
+ * used again. The SDK turns every failure into `new Error(message)`, so only the daemon's
+ * message strings arrive: `*_request_key_conflict` (the retry differs from the first request:
+ * the ticket changed, a template was edited) and `*_request_outcome_unknown` (the daemon cannot
+ * say what became of it, and would replay it under the same key for good). A provider failure
+ * stored under the provider's own message cannot be told apart and keeps its key.
  */
 export function needsFreshKey(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const fields = error as {
-    code?: unknown;
-    message?: unknown;
-    outcome?: unknown;
-    outcomeUnknown?: unknown;
-  };
-  return (
-    (typeof fields.code === "string" && fields.code.endsWith("_request_key_conflict")) ||
-    (typeof fields.message === "string" && /_request_key_conflict/.test(fields.message)) ||
-    fields.outcome === "unknown" ||
-    fields.outcomeUnknown === true
-  );
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return /_request_(key_conflict|outcome_unknown)\b/.test(message);
 }

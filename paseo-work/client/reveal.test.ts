@@ -43,17 +43,17 @@ describe("revealing a ticket", () => {
     expect(scrolled).toEqual([15, 15, 15]);
   });
 
-  it("waits for the new offsets after the rows moved", () => {
+  it("scrolls after the rows moved even if the row reports nothing, and again if it moves", () => {
     const { reveal, scrolled } = setup();
     reveal.section(100);
     reveal.row("WRK-3", 400);
     reveal.focus({ id: "1", key: "WRK-3" });
     reveal.moved();
-    reveal.focus({ id: "1", key: "WRK-3" });
-    expect(scrolled).toEqual([500]);
-    reveal.moved();
+    expect(scrolled).toEqual([500, 500]);
     reveal.row("WRK-3", 20);
-    expect(scrolled).toEqual([500, 120]);
+    expect(scrolled).toEqual([500, 500, 120]);
+    reveal.row("WRK-3", 20);
+    expect(scrolled).toHaveLength(3);
   });
 
   it("does nothing without a focus", () => {

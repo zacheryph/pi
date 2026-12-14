@@ -53,10 +53,7 @@ function fake(
     const key = String(request.idempotencyKey);
     const now = JSON.stringify(request);
     const before = seen.get(`${kind}:${key}`);
-    if (before !== undefined && before !== now)
-      throw Object.assign(new Error("The request differs from the one first made with this key"), {
-        code: `${kind}_request_key_conflict`,
-      });
+    if (before !== undefined && before !== now) throw new Error(`${kind}_request_key_conflict`);
     seen.set(`${kind}:${key}`, now);
   };
   const handle = (id: string, found: boolean, branch: string | null) => ({
@@ -341,7 +338,7 @@ describe("startTicketAgent", () => {
     ).toMatchObject({ ok: true });
 
     const lost = fake({
-      agent: Object.assign(new Error("Connection lost"), { outcome: "unknown" }),
+      agent: new Error("agent_request_outcome_unknown"),
     });
     const unknown = await run(lost, input({ placement: worktree }));
     expect(unknown).toMatchObject({ ok: false, freshKey: true, workspaceId: "wt-1" });
@@ -351,8 +348,15 @@ describe("startTicketAgent", () => {
     expect(plain).toMatchObject({ ok: false });
     expect(plain.ok === false && plain.freshKey).toBeUndefined();
 
+    const worktreeUnknown = fake({ worktree: new Error("workspace_request_outcome_unknown") });
+    expect(await run(worktreeUnknown, input({ placement: worktree }))).toMatchObject({
+      ok: false,
+      reason: "worktree",
+      freshKey: true,
+    });
+
     const worktreeConflict = fake({
-      worktree: Object.assign(new Error("conflict"), { code: "workspace_request_key_conflict" }),
+      worktree: new Error("workspace_request_key_conflict"),
     });
     expect(await run(worktreeConflict, input({ placement: worktree }))).toMatchObject({
       ok: false,
