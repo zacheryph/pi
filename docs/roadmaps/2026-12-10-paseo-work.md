@@ -1040,21 +1040,21 @@ several agents), and a harness walk through all six directions.
   **Depends on:** 7, 12 · **Size:** S
   **Landed (13a), the hardening lists:** every item of steps 4, 6, 7, 8, 9, 10,
   11, 12 and the step 12 pull request follow-up was checked. Fixed:
-  - step 4's publisher (84ffafb, `paseo-pi`): a failed `pi.attention` write is
-    retried (4 times, 5 s doubling, dropped for a newer value); the `written`
+  - step 4's publisher (1533cfb, corrected in 1613da9, `paseo-pi`): a failed
+    `pi.attention` write is retried (4 times, 5 s doubling); the `written`
     entry goes on `agent.archive.after`; a failed write is never retried over
-    a newer value or for a forgotten agent (a per-agent generation); `live` items are cleared when the
-    plugin is disposed before its sessions close; `boundedValue` skips one
+    a newer value or for a forgotten agent (a per-agent generation); `live`
+    items are cleared when the plugin is disposed before its sessions close; `boundedValue` skips one
     oversized item and keeps the rest;
   - step 7's `attention.ts` pruning (documented: only while a panel is open)
-    and `docs/paseo/verification.md` (marked historical), also 84ffafb;
-  - step 6's paging and step 8's (5f0f523): both feeds read every page, also
+    and `docs/paseo/verification.md` (marked historical), also 1533cfb;
+  - step 6's paging and step 8's (af819cd): both feeds read every page, also
     after a reconnect snapshot; `includeBackground` stays off (helper
     workspaces carry no pull request anyone opened); a failed
     `workspaces.list` start is retried (30 s, doubling to 5 min);
   - step 6's **Open in agent** with no `workspaceId` was already hidden
     (`rowControls`), so no change;
-  - step 7's push tie and `keepOpen` (17c9801, corrected in 9bbd385): Paseo
+  - step 7's push tie and `keepOpen` (4dcd4a5, corrected in 79a445b): Paseo
     alerts only for an agent's first request while none other is pending, yet
     `agent.permission.before` fires for every request. The push records the
     order the hook reported each agent's requests, breaks `since` ties by it
@@ -1062,27 +1062,30 @@ several agents), and a harness walk through all six directions.
     was pending) counts as the oldest. `keepOpen` is `server/keep-open.ts`
     with tests for hooks firing together, a failed start and a close during
     `ready`;
-  - step 9 (a0b44cd): a template's line breaks show as `\n` in the one-line
+  - step 9 (a747d68): a template's line breaks show as `\n` in the one-line
     settings box (the SDK input has no multi-line mode) and come back on save;
     edits made while another client saved are marked, with **Replace what was
     saved** and **Discard my edits**; a twg that ignores SIGTERM is sent
     SIGKILL after 3 s; "At a glance" names Settings > Plugins > Work;
-  - step 10 (4c04faf): `refresh` skips the 3 s gap after a signed-out read;
+  - step 10 (a1a27ae): `refresh` skips the 3 s gap after a signed-out read;
     All mine marks a closed sprint "(closed)"; the signed-out message drops
     twg's `--new-profile` advice so it names the one command the button runs
     (`twg login --help` shows plain `twg login` is the default interactive
     login; the real login was not run);
-  - step 11 (3c26d40, corrected in the follow-up commit): the SDK throws
+  - step 11 (cfbeabc, corrected in 6f98ef0): the SDK throws
     `new Error(message)` only, so a start whose message holds
-    `*_request_key_conflict` or `*_request_outcome_unknown` takes a new key (`freshKey`) and says an agent may
-    already exist (a provider failure stored under the provider's own message
-    cannot be detected and keeps its key); a start slower than 8 s lets the sheet be closed (its
-    result is handled as a late one); a reload keeps the picked worktree; the
+    `*_request_key_conflict` or `*_request_outcome_unknown` takes a new key
+    (`freshKey`) and says an agent may already exist (a provider failure
+    stored under the provider's own message cannot be detected and keeps its
+    key); a start slower than 8 s lets the sheet be closed (its result is
+    handled as a late one); a reload keeps the picked worktree; the
     server tests' fake daemon models the idempotency fingerprint;
     "Discard my edits" in settings remounts the inputs (a counter in their
     keys); the "Needs you" pill carries the press nonce too;
-  - step 12 and its pull request follow-up (fca1f99, and the README line in
-    a0b44cd): each press of a ticket or PR link has its own id so re-opening
+  - step 12 and its pull request follow-up (d7ea10b, corrected in 6f98ef0 and
+    the next commit, and the README line in a747d68). After a filter switch
+    the list follows a moved row once, for at most a second, so a later
+    refresh or the user's own scrolling is left alone: each press of a ticket or PR link has its own id so re-opening
     refocuses; the scroll looks up the focused row by key and also runs on a
     focus change (`client/reveal.ts`); the filter switch and the widening
     wait for the saved choice; `feature_wrk-3` links (an underscore may join a
@@ -1198,6 +1201,13 @@ What step 13a's hardening left, each with why:
 - **Component tests of the focus and reveal UI** (step 12): the logic is in
   tested plain functions (`reveal.ts`, `decideSwitch`, the save queue), but
   `paseo-work` has no React Native test renderer to mount the screen.
+- **A push-order race** (step 13a): the daemon sends an agent's state
+  change before the `agent.permission.before` hook. If one rows update
+  shows A and B together while only A was reported, B counts as oldest and
+  A is pushed. It needs the updates batched, so it is rare.
+- **Unpruned per-agent maps** (step 13a): Work's report order is capped (50
+  requests, 1000 agents), and Personal Pi's publisher keeps one generation
+  per agent, like its `written` map. Both are small.
 - **Filter saves for Tickets** (step 12): the Tickets filter has the same
   one-save-at-a-time risk as the pull request chips had; it saves a single
   choice per tap, so it was not changed.
