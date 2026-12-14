@@ -1,7 +1,7 @@
 import { attentionRows } from "pi-surface/attention-rows";
 import { describe, expect, it } from "vitest";
 
-import { owedIn, owesAnything } from "./attention.js";
+import { owedIn } from "./attention.js";
 import type { ChannelView } from "./channel-protocol.js";
 
 const item = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -70,12 +70,12 @@ describe("what a session owes", () => {
     expect(owedIn(views)).toEqual(rows(views));
   });
 
-  it("owes something for a blocking row or an owed item", () => {
-    expect(owesAnything([])).toBe(false);
-    expect(owesAnything([session("idle"), widget])).toBe(false);
-    expect(owesAnything([attention("todo.attention", [item("t")])])).toBe(true);
-    expect(owesAnything([session("waiting")])).toBe(true);
-    expect(owesAnything([form(["q"])])).toBe(true);
+  it("counts a blocking row or an owed item, and nothing for idle views", () => {
+    expect(owedIn([])).toEqual({ blocking: 0, owed: 0 });
+    expect(owedIn([session("idle"), widget])).toEqual({ blocking: 0, owed: 0 });
+    expect(owedIn([attention("todo.attention", [item("t")])])).toEqual({ blocking: 0, owed: 1 });
+    expect(owedIn([session("waiting")])).toEqual({ blocking: 1, owed: 0 });
+    expect(owedIn([form(["q"])])).toEqual({ blocking: 1, owed: 0 });
   });
 
   it("counts nothing for a view that failed or holds nothing", () => {

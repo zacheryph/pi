@@ -51,9 +51,3 @@ export function owedIn(views: readonly ChannelView[]): Owed {
   }
   return { blocking: questionnaires > 0 ? questionnaires : waiting ? 1 : 0, owed };
 }
-
-/** Whether the views owe anything: a blocking row or an owed item. */
-export const owesAnything = (views: readonly ChannelView[]): boolean => {
-  const { blocking, owed } = owedIn(views);
-  return blocking > 0 || owed > 0;
-};
