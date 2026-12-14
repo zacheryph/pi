@@ -26,13 +26,20 @@ export interface Reveal {
   moved(): void;
 }
 
-export function createReveal(scrollTo: (y: number) => void): Reveal {
+/** How long after a filter switch a moved row still pulls the list back to it. */
+export const SETTLE_MS = 1000;
+
+export function createReveal(scrollTo: (y: number) => void, now: () => number = Date.now): Reveal {
   let section: number | undefined;
   const rows = new Map<string, number>();
   let focus: Focus | null = null;
   let done: string | null = null;
-  /** After a filter switch: offsets may change, so a row that reports a new one scrolls again. */
-  let settling = false;
+  /**
+   * Until when, after a filter switch, a focused row that reports a new offset scrolls again.
+   * One correction at most, and only briefly: a later move (a refresh adding a row above, or
+   * the user scrolling away) must not pull the list back.
+   */
+  let settleUntil = 0;
   let scrolledTo: number | undefined;
   const attempt = () => {
     if (!focus || section === undefined || done === focus.id) return;
@@ -49,20 +56,27 @@ export function createReveal(scrollTo: (y: number) => void): Reveal {
     },
     row(key, y) {
       rows.set(key, y);
-      if (settling && focus?.key === key && section !== undefined && scrolledTo !== section + y)
+      if (
+        now() < settleUntil &&
+        focus?.key === key &&
+        section !== undefined &&
+        scrolledTo !== section + y
+      ) {
         done = null;
+        settleUntil = 0;
+      }
       attempt();
     },
     focus(next) {
       focus = next;
       done = null;
-      settling = false;
+      settleUntil = 0;
       attempt();
     },
     moved() {
       // The known offsets may be stale, but a row that does not move reports nothing new: scroll
       // now with what is known, and again if the row then reports a different offset.
-      settling = true;
+      settleUntil = now() + SETTLE_MS;
       done = null;
       attempt();
     },

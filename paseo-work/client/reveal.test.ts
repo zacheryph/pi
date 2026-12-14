@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { createReveal } from "./reveal.ts";
+import { createReveal, SETTLE_MS } from "./reveal.ts";
 
 function setup() {
   const scrolled: number[] = [];
-  return { reveal: createReveal((y) => scrolled.push(y)), scrolled };
+  let clock = 0;
+  return {
+    reveal: createReveal(
+      (y) => scrolled.push(y),
+      () => clock,
+    ),
+    scrolled,
+    advance: (ms: number) => void (clock += ms),
+  };
 }
 
 describe("revealing a ticket", () => {
@@ -54,6 +62,31 @@ describe("revealing a ticket", () => {
     expect(scrolled).toEqual([500, 500, 120]);
     reveal.row("WRK-3", 20);
     expect(scrolled).toHaveLength(3);
+  });
+
+  it("corrects once after a filter switch, then leaves the list where the user put it", () => {
+    const { reveal, scrolled } = setup();
+    reveal.section(100);
+    reveal.row("WRK-3", 400);
+    reveal.focus({ id: "1", key: "WRK-3" });
+    reveal.moved();
+    reveal.row("WRK-3", 20);
+    expect(scrolled).toEqual([500, 500, 120]);
+    // A refresh adds a row above it: no pull back.
+    reveal.row("WRK-3", 90);
+    expect(scrolled).toHaveLength(3);
+  });
+
+  it("stops following a row that never moved once the switch has settled", () => {
+    const { reveal, scrolled, advance } = setup();
+    reveal.section(100);
+    reveal.row("WRK-3", 400);
+    reveal.focus({ id: "1", key: "WRK-3" });
+    reveal.moved();
+    expect(scrolled).toEqual([500, 500]);
+    advance(SETTLE_MS + 1);
+    reveal.row("WRK-3", 450);
+    expect(scrolled).toHaveLength(2);
   });
 
   it("does nothing without a focus", () => {
