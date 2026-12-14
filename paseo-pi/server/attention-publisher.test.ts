@@ -380,6 +380,43 @@ describe("the metadata publisher", () => {
     expect(writes).toHaveLength(1);
   });
 
+  it("does not let a slow failed write retry over a newer value, or over a forgotten agent", async () => {
+    const writes: string[] = [];
+    let slowFail = true;
+    const paseo: MetadataPaseo = {
+      agents: {
+        ref: () => ({
+          setMetadata: async (patch) => {
+            const total = (patch[PI_ATTENTION_KEY] as PiAttention | null)?.total;
+            if (total === 1 && slowFail) {
+              await new Promise((resolve) => setTimeout(resolve, 600));
+              throw new Error("slow failure");
+            }
+            writes.push(`v${total}`);
+          },
+        }),
+      },
+    };
+    const publisher = createMetadataPublisher({
+      getPaseo: () => paseo,
+      logger: silentLogger,
+      debounceMs: 100,
+      retryMs: 1000,
+    });
+    publisher.publish("a1", value(1));
+    await vi.advanceTimersByTimeAsync(100);
+    publisher.publish("a1", value(2));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(writes).toEqual(["v2"]);
+
+    publisher.publish("a2", value(1));
+    await vi.advanceTimersByTimeAsync(100);
+    publisher.forget("a2");
+    slowFail = false;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(writes).toEqual(["v2"]);
+  });
+
   it("forgets an archived agent's written value and what waits for it", async () => {
     const { paseo, writes } = fakePaseo();
     const publisher = createMetadataPublisher({

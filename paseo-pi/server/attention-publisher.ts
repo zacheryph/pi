@@ -204,6 +204,9 @@ export function createMetadataPublisher(options: {
   const writes = new Map<string, Promise<void>>();
   /** How many times in a row each agent's write has failed. */
   const failures = new Map<string, number>();
+  /** Bumped by each new value and by `forget`: a failed write retries only if it is still current. */
+  const generations = new Map<string, number>();
+  const bump = (agentId: string) => generations.set(agentId, (generations.get(agentId) ?? 0) + 1);
   /** The agents whose timer is a retry's, which a newer value does not wait for. */
   const retrying = new Set<string>();
   let stopped = false;
@@ -220,6 +223,7 @@ export function createMetadataPublisher(options: {
   const write = async (agentId: string, value: PiAttention | null) => {
     const json = JSON.stringify(value);
     if (written.get(agentId) === json) return;
+    const generation = generations.get(agentId) ?? 0;
     const paseo = getPaseo();
     if (!paseo) {
       // Nothing to write through yet: keep it, unless something newer came meanwhile.
@@ -236,7 +240,12 @@ export function createMetadataPublisher(options: {
       // Try again unless something newer is waiting, the publisher stopped or retries ran out.
       const failed = (failures.get(agentId) ?? 0) + 1;
       failures.set(agentId, failed);
-      if (!stopped && !pending.has(agentId) && failed <= PUBLISH_RETRIES) {
+      if (
+        !stopped &&
+        !pending.has(agentId) &&
+        (generations.get(agentId) ?? 0) === generation &&
+        failed <= PUBLISH_RETRIES
+      ) {
         pending.set(agentId, value);
         arm(agentId, retryMs * 2 ** (failed - 1), true);
       }
@@ -266,6 +275,7 @@ export function createMetadataPublisher(options: {
     try {
       if (stopped) return;
       pending.set(agentId, value);
+      bump(agentId);
       // A new value starts the count of failures again, and replaces a retry's longer wait.
       failures.delete(agentId);
       const waiting = timers.get(agentId);
@@ -287,6 +297,7 @@ export function createMetadataPublisher(options: {
       try {
         clearTimeout(timers.get(agentId));
         for (const map of [timers, pending, written, writes, failures]) map.delete(agentId);
+        bump(agentId);
         retrying.delete(agentId);
       } catch (error) {
         logger.warn({ agentId, err: error }, "Personal Pi could not forget an archived agent");
