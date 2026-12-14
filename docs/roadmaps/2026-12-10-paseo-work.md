@@ -414,8 +414,9 @@ anyone resuming the run:
   (24). A step 9 test passed locally and overflowed the stack in CI (fixed in
   820bc58).
 - Steps 7 to 10 landed after the compaction that followed step 6.
-  Step 12 landed (d153603). Step 13 is split: 13a (the hardening lists) landed,
-  **Next: step 13b: delete dead attention code, docs and screenshots.**
+  Step 12 landed (d153603). Step 13 was split: 13a (the hardening lists) and
+  13b (dead code, docs, screenshots) landed. **All steps landed; next: push and
+  update PR #323.**
 - **GitHub:** for a harness daemon that needs PR status, set `GH_TOKEN` from
   `devbox-octo-sts token zacheryph/pi` in the daemon's own command. Never
   print the token or save it. See step 8's Landed note.
@@ -1098,6 +1099,53 @@ several agents), and a harness walk through all six directions.
     review request"; the long README line is wrapped.
     What was left is in **Follow-ups**.
 
+  **Landed (13b), dead code, docs and screenshots:** a7bf5f4, fc080dd, 357dcf9
+  and 19604eb · 2026-12-13.
+  - **Deleted:** only `owesAnything` (`paseo-pi/shared/attention.ts`) was left:
+    no code outside its own test called it (`git grep`), and `owedIn`, which it
+    wrapped, now has those cases in its test. Step 7 had already removed the
+    rest; `tsc --noUnusedLocals` is clean in `paseo-pi` and `paseo-work`, and a
+    script that lists every exported name with no importer outside its file
+    found nothing else in the attention files, the panel, the store or the
+    publisher (names only used in their own file are exported types and
+    constants, not dead). `bb-personal-pi/`, `extensions/pi-attention`,
+    `test/scenarios` and `scripts/` have no reference to a removed Paseo piece:
+    `test/scenarios/paseo-attention.test.ts` still tests the live files and
+    `owedIn`.
+  - **Kept:** `server/attention.ts` and `server/attention-files.ts`.
+    `pi.attention` cannot replace them for a stopped agent: it is bounded to
+    4 KB, holds no item `detail` and no action arguments, and the panel's
+    reply, dismiss and loaded details, and the stop gate's count between two
+    connections of Pi, need the saved views. `paseo-pi/README.md` says so.
+  - **Docs:** `paseo-work/README.md` reshaped (opening, screenshot, At a glance,
+    one section per part, then the reference and a section on the seam for a
+    socket transport); `paseo-pi/README.md` (At a glance, What is owed);
+    root README (Work's row, "Who imports what" paragraph and diagram);
+    `CONTRIBUTING.md` (it already listed Work in the tree, lint, install and
+    test lines; it now says how to capture Work's images).
+  - **Images** (private Paseo 0.20.3, `GH_TOKEN` in the daemon's command only,
+    real pull requests #320 to #323 through worktrees on their branches, twg's
+    real WRK tickets; agents started from Work): `work.png`,
+    `work-open-in-agent.png` (retaken), and new `work-prs.png`,
+    `work-tickets.png`, `work-start-agent.png`, `work-agent-pills.png`,
+    `work-sign-in.png`, `work-signed-in.png`. They cover step 8's
+    `work-prs.png` and step 10's sign-in capture. The sign-in pair came from a
+    second daemon whose `twg` was a shim: signed out (an empty `HOME`) until
+    `twg login` ran, then the real twg; the real login was not run. Pressing
+    **Sign in to Jira**, the terminal ending and the tickets appearing with no
+    reload all happened. The start sheet's prompt preview stays closed in the
+    capture (it holds a Jira comment author). The harness's scenario
+    `work-ask.ts` is new.
+  - **Step 7's scenario, run again at the end:** the "1 question" pill opened
+    Work on the question's row; the questionnaire was answered in Work (an
+    option and words) and the agent continued with "Using what you picked.";
+    a waiting task showed as an owed row and **Open in agent** opened the
+    Attention panel on it; after `paseo plugin reload personal-pi` (every agent
+    closed) the owed row was still listed and the panel still showed the saved
+    task. The PR review request was not exercised (it needs pi-git to hand a
+    pull request off).
+  - Check results are in the commit message of the roadmap commit that follows.
+
 **Start with:** steps 1 and 2 (spikes, safe today and runnable in parallel),
 and step 5, which needs neither. Step 6 is the first that shows Work.
 
@@ -1182,7 +1230,7 @@ is no `twg api`, and no command lists fields. The fixtures are redacted, in
 
 ## Follow-ups
 
-What step 13a's hardening left, each with why:
+What steps 13a and 13b left, each with why:
 
 - **Board-based next sprint** (step 9): with project keys set, read each
   board's real next sprint. Needs the boards' API through twg and a Jira
@@ -1208,6 +1256,12 @@ What step 13a's hardening left, each with why:
 - **Unpruned per-agent maps** (step 13a): Work's report order is capped (50
   requests, 1000 agents), and Personal Pi's publisher keeps one generation
   per agent, like its `written` map. Both are small.
+- **A review request in the harness** (step 7, again in 13b): no pass has
+  handed a pull request off with `git_pr_request_review` and watched the
+  folded **Review requested** row; only unit and scenario tests cover it.
+- **Image names:** the images show the repository owner's GitHub login in
+  the pull request rows (`owner/repo`), which real pull requests need; retake
+  them against a fork under a neutral name if that matters.
 - **Filter saves for Tickets** (step 12): the Tickets filter has the same
   one-save-at-a-time risk as the pull request chips had; it saves a single
   choice per tap, so it was not changed.
@@ -1222,8 +1276,9 @@ What step 13a's hardening left, each with why:
 - **#6:** which bb Jira plugin used OAuth? Not found on the marketplace page.
   It only matters if twg falls short and direct OAuth is needed: the
   `JiraClient` seam in step 9 allows it.
-- Unverified, settled by step 1: does Paseo render a multi-question
+- **Settled by step 1 (see Spike results), and built on in steps 3 and 4:** does Paseo render a multi-question
   `question` request, and does it return notes? What are metadata's limits?
   How does a plugin server write metadata outside a handler?
-- Does Paseo already push a notification for every question request from
-  any provider? That decides whether Work sends its own pushes (step 7).
+- **Settled by step 1 and step 7:** does Paseo already push a notification for every
+  question request from any provider? It alerts once per agent, so Work pushes
+  the rows after the first.
