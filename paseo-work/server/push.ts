@@ -88,8 +88,9 @@ export interface BlockingPush {
   /** Wait for what is remembered to reach the disk. */
   flush(): Promise<void>;
   /**
-   * Paseo is alerting for this request (`agent.permission.before` reports it), so it is the one
-   * of the agent's first rows that needs no push of ours, whatever else appears beside it.
+   * `agent.permission.before` reported this request. Paseo alerts only for an agent's first
+   * request while none other is pending, yet the hook fires for every one, so the reports give
+   * the order in which requests arrived: it breaks ties on `since`.
    */
   alerted(agentId: string, requestId: string): void;
 }
@@ -164,8 +165,8 @@ export function createBlockingPush(options: {
 
   /** The row if it still waits. */
   const stillOpen = (row: WorkRow) => options.rows.rows().some(({ key }) => key === row.key);
-  /** The request Paseo last alerted for, by agent. */
-  const alertedFor = new Map<string, string>();
+  /** The order in which `agent.permission.before` reported each agent's requests. */
+  const reported = new Map<string, string[]>();
   /** Each agent's blocking rows when last heard, by key. */
   const waiting = new Map<string, Set<string>>();
 
@@ -227,15 +228,14 @@ export function createBlockingPush(options: {
       const before = waiting.get(agentId) ?? new Set<string>();
       /** How many of the agent's blocking rows wait beside the next new one. */
       let others = items.filter(({ key }) => before.has(key)).length;
-      // The request Paseo alerted for first; then oldest first, so an agent's first request is
-      // the one Paseo alerts for. Two that tie on `since` (first seen in the same list) are told
-      // apart by the request the hook reported.
-      const alertedKey = alertedFor.has(agentId)
-        ? permissionKey(agentId, alertedFor.get(agentId)!)
-        : null;
-      const first = (row: WorkRow) => (row.key === alertedKey ? 0 : 1);
+      // Oldest first, so an agent's first request is the one Paseo alerts for. Two that tie on
+      // `since` (first seen in the same list) go in the order the hook reported them; one it
+      // never reported (Work started while it was pending) counts as the oldest.
+      const order = reported.get(agentId) ?? [];
+      const rank = (row: WorkRow) =>
+        order.findIndex((id) => permissionKey(agentId, id) === row.key);
       for (const row of [...items].sort(
-        (a, b) => first(a) - first(b) || a.since - b.since || a.key.localeCompare(b.key),
+        (a, b) => a.since - b.since || rank(a) - rank(b) || a.key.localeCompare(b.key),
       )) {
         if (before.has(row.key)) continue;
         // The agent's first waiting request: Paseo's own alert for it covers it.
@@ -256,9 +256,11 @@ export function createBlockingPush(options: {
     flush: () => writing,
     alerted(agentId, requestId) {
       if (stopped) return;
-      alertedFor.delete(agentId);
-      alertedFor.set(agentId, requestId);
-      while (alertedFor.size > MAX_REMEMBERED) alertedFor.delete(alertedFor.keys().next().value!);
+      const order = (reported.get(agentId) ?? []).filter((id) => id !== requestId);
+      order.push(requestId);
+      reported.delete(agentId);
+      reported.set(agentId, order.slice(-50));
+      while (reported.size > MAX_REMEMBERED) reported.delete(reported.keys().next().value!);
     },
   };
 }

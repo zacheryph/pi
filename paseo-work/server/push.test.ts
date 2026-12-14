@@ -112,18 +112,30 @@ describe("what pushes", () => {
 });
 
 describe("the push for blocking rows", () => {
-  it("leaves the request Paseo alerted for, not the first of two that tie on since", async () => {
+  it("breaks a tie on since by the order the hook reported, pushing the later request", async () => {
     const source = fakeRows();
     const { sent, send } = sender();
     const push = createBlockingPush({ send, rows: source, file: null });
-    // Both first appear in one list, so they carry the same `since`; the key sorts "old" first.
-    const old = row("a1", "old", { since: 100 });
-    const fresh = row("a1", "z-new", { since: 100 });
-    push.alerted("a1", "z-new");
-    source.set([old, fresh]);
+    // A was pending, B arrived: the hook reported both in that order, and the rows tie.
+    push.alerted("a1", "z-a");
+    push.alerted("a1", "a-b");
+    source.set([row("a1", "a-b", { since: 100 }), row("a1", "z-a", { since: 100 })]);
     await flush();
-    expect(keys(sent)).toEqual(["a1/permission/old"]);
-    // With no hint the oldest is left to Paseo, as before.
+    // Paseo alerted for A, so B is the one to push, though its key sorts first.
+    expect(keys(sent)).toEqual(["a1/permission/a-b"]);
+    push.stop();
+  });
+
+  it("counts a request the hook never reported as the oldest (Work started with A pending)", async () => {
+    const source = fakeRows();
+    const { sent, send } = sender();
+    const push = createBlockingPush({ send, rows: source, file: null });
+    // Only B was reported after Work started; A, pending before, is the first.
+    push.alerted("a1", "a-b");
+    source.set([row("a1", "a-b", { since: 100 }), row("a1", "z-a", { since: 100 })]);
+    await flush();
+    expect(keys(sent)).toEqual(["a1/permission/a-b"]);
+    // With no reports the key decides, as before.
     const second = fakeRows();
     const other = sender();
     const quiet = createBlockingPush({ send: other.send, rows: second, file: null });
@@ -132,7 +144,6 @@ describe("the push for blocking rows", () => {
     expect(keys(other.sent)).toEqual(["a2/permission/b"]);
     quiet.stop();
     push.stop();
-    // Nothing is remembered once stopped.
     push.alerted("a1", "x");
   });
 
