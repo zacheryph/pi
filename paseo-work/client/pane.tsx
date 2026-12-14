@@ -1,6 +1,6 @@
 /**
  * The Work screen's pieces: a row of the list, and the reading pane that shows one row in full
- * with what can be done about it. The look is Personal Pi's Attention screen
+ * with what can be done about it. The look is Personal Pi's Attention panel
  * (`paseo-pi/client/attention-pane.tsx`), copied: plugins cannot import each other.
  *
  * - A question is answered inline with a Questions form: options (one, or several for a

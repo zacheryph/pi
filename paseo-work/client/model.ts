@@ -1,7 +1,7 @@
 /**
  * What the Work screen shows, as plain functions with no React: the rows `work.watch` sends,
  * the selection, how a row reads, and the answers a Questions form sends. The look follows
- * Personal Pi's Attention screen (`paseo-pi/client/attention-model.ts`), copied where it fits:
+ * Personal Pi's Attention panel (`paseo-pi/client/attention-model.ts`), copied where it fits:
  * plugins cannot import each other.
  */
 import { newPress } from "./links-model.ts";

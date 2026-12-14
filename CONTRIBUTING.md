@@ -203,8 +203,10 @@ Work's images (`docs/images/paseo/work*.png`) need a harness on Paseo 0.20.3 wit
 project is WRK), and workspaces on branches with real pull requests. Put
 `GH_TOKEN` in the environment of that `up` command only (for example from
 `devbox-octo-sts token <owner>/<repo>`), never in a file, so the daemon reads
-real pull request status. Keep the start sheet's prompt preview closed: it
-holds Jira comment authors.
+real pull request status. The repository is public, so keep Jira out of the
+images: leave the start sheet's prompt preview closed (it holds Jira comment
+authors), and crop an agent capture to its composer pills (the agent's prompt
+shows the Jira site's URL).
 
 Repeatable Ideas server regressions use new, private work directories and stop
 their own daemons even when an assertion fails:
