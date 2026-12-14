@@ -89,6 +89,8 @@ the first agent's workspace. `--provider personal-pi` (also on `run`) creates th
 agent on this repository's Personal Pi plugin instead; install it first with
 `up --plugin paseo-pi`. `scenarios/waiting.ts` leaves a task waiting on
 you, for idle-veto work.
+`scenarios/work-ask.ts` raises a two-question pi-ask questionnaire, a question for
+the Work screen (use it with `--provider personal-pi`).
 
 The harness's Pi wrapper is `<work>/pi-scripted` (also `piWrapper` in
 `<work>/state.json`). Paseo's built-in Pi runs it through
