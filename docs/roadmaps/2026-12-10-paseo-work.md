@@ -1099,8 +1099,8 @@ several agents), and a harness walk through all six directions.
     review request"; the long README line is wrapped.
     What was left is in **Follow-ups**.
 
-  **Landed (13b), dead code, docs and screenshots:** a7bf5f4, fc080dd, 357dcf9
-  and 19604eb · 2026-12-13.
+  **Landed (13b), dead code, docs and screenshots:** a7bf5f4, b5bc9c0, d5e1d3e
+  and 1339aed · 2026-12-13.
   - **Deleted:** only `owesAnything` (`paseo-pi/shared/attention.ts`) was left:
     no code outside its own test called it (`git grep`), and `owedIn`, which it
     wrapped, now has those cases in its test. Step 7 had already removed the
@@ -1128,13 +1128,16 @@ several agents), and a harness walk through all six directions.
     real WRK tickets; agents started from Work): `work.png`,
     `work-open-in-agent.png` (retaken), and new `work-prs.png`,
     `work-tickets.png`, `work-start-agent.png`, `work-agent-pills.png`,
-    `work-sign-in.png`, `work-signed-in.png`. They cover step 8's
+    `work-workspace-badges.png`, `work-sign-in.png`, `work-signed-in.png`. They cover step 8's
     `work-prs.png` and step 10's sign-in capture. The sign-in pair came from a
     second daemon whose `twg` was a shim: signed out (an empty `HOME`) until
     `twg login` ran, then the real twg; the real login was not run. Pressing
     **Sign in to Jira**, the terminal ending and the tickets appearing with no
     reload all happened. The start sheet's prompt preview stays closed in the
-    capture (it holds a Jira comment author). The harness's scenario
+    capture (it holds a Jira comment author), and the agent captures are
+    cropped to the composer pills and the sidebar rows, because the prompt
+    bubble carries the Jira site's URL. No image shows a Jira hostname, a name
+    or an email. The harness's scenario
     `work-ask.ts` is new.
   - **Step 7's scenario, run again at the end:** the "1 question" pill opened
     Work on the question's row; the questionnaire was answered in Work (an

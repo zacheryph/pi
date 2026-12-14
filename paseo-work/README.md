@@ -167,7 +167,9 @@ Between a ticket, its agents and its pull requests, in every direction:
   on that pull request.
 - A workspace row in the sidebar gets a badge with its ticket key.
 
-![An agent started from a ticket: the WRK-4 and PR #322 pills above its composer, and each workspace row in the sidebar with its pull request, checks and ticket badge](../docs/images/paseo/work-agent-pills.png)
+![An agent started from a ticket: the WRK-4 and PR #322 pills above its composer, beside its tasks, subagents and Pi pills](../docs/images/paseo/work-agent-pills.png)
+
+![The sidebar's workspace rows: each shows its pull request, its checks and, in blue, its ticket key](../docs/images/paseo/work-workspace-badges.png)
 
 An agent belongs to a ticket by its `work.ticket` metadata (set by **Start
 agent**), else a key in its workspace's branch, else a key in its title;
