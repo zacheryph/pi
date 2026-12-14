@@ -71,8 +71,8 @@ Paseo agent names: Paseo does not expose rename to plugins.
   worktrees, as bb's Pi Git tab has them. The
   [Attention panel](#the-attention-panel) shows one agent's items beside its
   chat, one at a time, where you reply to or dismiss what it owes, running or
-  stopped; [Work](../paseo-work/README.md) lists what every agent needs from
-  you, with the "needs you" pill and the pushes, and opens the panel on an
+  stopped. The list of what every agent needs from you, the "needs you" pill and
+  the pushes are [Work](../paseo-work/README.md)'s; Work opens the panel on an
   item.
 - **What you type:** messages with images (sent to Pi as images when the
   model takes them, as file paths when it does not), a message while a turn
@@ -718,6 +718,14 @@ once the session closes, items marked `live` leave it. Writes go through
 `agent.open.before` hook hands over (the provider has none of its own). A
 failed write is logged, never thrown, and a value that comes before any hook
 has run waits for it. A reader ignores a `version` it does not know.
+
+**Why both the saved files and the metadata?** The metadata is a summary for
+any reader of Paseo's agent list: bounded to 4 KB, with no item `detail` and no
+action arguments, and it never holds the views' `form` and `session` rows. The
+panel needs the views themselves (the loaded details, the reply and dismiss
+actions with their arguments) and the stop gate counts from them between two
+connections of a session's Pi, so the saved files stay the source for a stopped
+agent's panel. Work reads only the metadata.
 
 **A client reads one agent's attention** through `attention.agent`, taking
 `{ agentId }` (contract in `shared/attention-rpc.ts`). An agent has an entry
