@@ -974,7 +974,11 @@ describe("usage and metrics", () => {
           durationMs: 1_000,
         } as PiAgentMessage,
       ];
-      session.stats = { tokens: { input: 10, output: 5 }, toolCalls: 1 };
+      session.stats = {
+        tokens: { input: 10, output: 5 },
+        toolCalls: 1,
+        contextUsage: { contextWindow: 200_000, tokens: 12_000 },
+      };
     });
     const { open, events } = await connect(pi);
     await open({
@@ -992,8 +996,12 @@ describe("usage and metrics", () => {
       "timeline:assistant_message",
       "session.turn",
       "session.metrics",
+      "session.usage",
       "session.ready",
     ]);
+    expect(events.find((event) => event.type === "session.usage")).toMatchObject({
+      usage: { contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 12_000 },
+    });
     const turn = events.find((event) => event.type === "session.turn");
     expect(turn).toMatchObject({ state: "completed", turnId: expect.stringMatching(/^history:/) });
     expect((turn as { metrics?: unknown[] }).metrics?.length).toBeGreaterThan(0);

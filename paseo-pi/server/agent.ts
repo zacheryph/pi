@@ -1249,14 +1249,18 @@ export class PiRpcAgentSession {
     this.usagePoller = new PiUsagePoller({
       scheduler: options.usagePollScheduler,
       readStats: () => this.runtimeSession.getSessionStats(),
-      onUsage: (usage, turnId, stats) => {
+      onUsage: (usage, turnId, stats, seeded) => {
         this.emit({
           type: "usage_updated",
           provider: this.provider,
           usage,
           ...(turnId === undefined ? {} : { turnId }),
         });
-        this.reportSessionMetrics(piSessionMetrics(stats, this.lastReply));
+        // A loaded session has no last reply yet; reporting metrics now would
+        // overwrite the persisted cache-of-last-reply figures with nothing.
+        if (!seeded) {
+          this.reportSessionMetrics(piSessionMetrics(stats, this.lastReply));
+        }
       },
       onPollError: (error) => {
         this.logger.debug({ err: error }, "Pi context usage poll failed");
@@ -1437,6 +1441,9 @@ export class PiRpcAgentSession {
 
   subscribe(callback: (event: AgentStreamEvent) => void): () => void {
     this.subscribers.add(callback);
+    // Paseo drops context usage when it reloads an agent from disk, so publish
+    // it as soon as something listens instead of waiting for the next turn.
+    void this.usagePoller.seed();
     return () => {
       this.subscribers.delete(callback);
     };
