@@ -24,10 +24,9 @@
  * so only one session may be open per process at a time (vitest runs each test
  * file in its own worker, so files may run in parallel).
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 import {
   type AgentSession,
   type AgentSessionEvent,
@@ -43,9 +42,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { ENABLE_ENV, MODEL, PROVIDER } from "#src/scenario";
-
-/** The repository root: the package a session loads as its bundle. */
-export const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+import { bundlePath } from "#test-helpers";
 
 export interface SessionOptions {
   /** The model: a scenario built with `defineScenario`. */
@@ -201,6 +198,11 @@ export async function startSession(options: SessionOptions): Promise<ScriptedSes
   const cwd = options.cwd ? realpathSync(resolve(options.cwd)) : join(work, "cwd");
   mkdirSync(agentDir);
   mkdirSync(tmp);
+  // Pi keeps the extensions it compiled under the temp directory. Share those between sessions:
+  // compiling the bundle again for each one takes seconds, and the files depend only on the source.
+  const compiled = join(tmpdir(), "jiti");
+  mkdirSync(compiled, { recursive: true });
+  symlinkSync(compiled, join(tmp, "jiti"), "junction");
   if (!options.cwd) mkdirSync(cwd);
   // Settings live on disk, as in a real install: pi-subagent builds each child's
   // resources from the agent directory, so children load the same bundle.
@@ -209,7 +211,7 @@ export async function startSession(options: SessionOptions): Promise<ScriptedSes
     // scripted session of a few short turns.
     compaction: { keepRecentTokens: 1 },
     ...options.settings,
-    packages: options.bundle === false ? [] : [REPOSITORY_ROOT],
+    packages: options.bundle === false ? [] : [bundlePath()],
     defaultProvider: PROVIDER,
     defaultModel: MODEL,
   };

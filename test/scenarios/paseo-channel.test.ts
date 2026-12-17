@@ -8,7 +8,7 @@
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { PiChannel } from "../../paseo-pi/server/channel.ts";
 import {
@@ -17,6 +17,7 @@ import {
   type SessionEndReason,
 } from "../../paseo-pi/shared/channel-protocol.ts";
 import {
+  bundlePath,
   customMessages,
   defineScenario,
   session,
@@ -24,7 +25,7 @@ import {
   untilMessages,
 } from "#test/support/session";
 
-const EXTENSION = resolve(import.meta.dirname, "../../paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
 /** Where the probe extension records each session start it sees. */
 const SEEN = Symbol.for("paseo-channel-scenario:starts");
 type Start = { mode: string; sessionId: string; token: boolean };

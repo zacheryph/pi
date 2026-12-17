@@ -78,5 +78,10 @@ loader and session overrides, and extension bindings.
 and extension files through Pi's real loader and returns its extensions result,
 to prove entry points import without a build.
 
+`bundlePath(path)` names a repository file for a Pi session to load. In
+workspaces whose tests open sessions it is in the copy compiled once for the run
+([how](../../CONTRIBUTING.md#tests)), so loading it is fast and every test gets
+the same code.
+
 For behavior across the whole bundle and real subagents, use
 [pi-scripted-model](../pi-scripted-model/README.md) instead.

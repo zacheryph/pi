@@ -119,8 +119,9 @@ The result exposes:
   does.
 
 Isolation: HOME, the agent directory (with its `settings.json`), TMPDIR and the
-default `cwd` are throwaway directories removed by `dispose`. While a session is
-open, credential-like environment variables (API keys, tokens, cloud and GitHub
+default `cwd` are throwaway directories removed by `dispose`. Only Pi's compiled
+extensions are shared between sessions, since they depend on nothing but the
+source. While a session is open, credential-like environment variables (API keys, tokens, cloud and GitHub
 credentials) are removed, and `startSession` throws if any model other than the
 scripted ones is available, so a test cannot reach a real provider. The
 environment is restored on `dispose`. Because it is process-wide, only one

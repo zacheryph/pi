@@ -14,7 +14,8 @@
   },
   "imports": {
     "#src/*": "./src/*.ts",
-    "#test/*": "./test/*.ts"
+    "#test/*": "./test/*.ts",
+    "#test-helpers": "pi-test-helpers"
   },
   "exports": {
     "./*": "./src/*.ts"

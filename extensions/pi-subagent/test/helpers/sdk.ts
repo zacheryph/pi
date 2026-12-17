@@ -3,7 +3,7 @@
  * settings and extensions from, and a `createSubagentSession` wired to real
  * session, settings and resource-loader factories on a faux model.
  */
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import type { FauxModelDefinition } from "@earendil-works/pi-ai/providers/faux";
 import {
   createAgentSession,
@@ -22,6 +22,7 @@ import {
   toolCall,
   toolResults,
   clearSlots,
+  bundlePath,
   slots,
   tempDir,
   writeFiles,
@@ -37,14 +38,14 @@ import { LIFECYCLE_LOG } from "#test/fixtures/lifecycle-recorder";
 
 /** Extension entry points children can load, by name. */
 export const EXTENSIONS = {
-  subagent: resolve(import.meta.dirname, "../../src/index.ts"),
-  ask: resolve(import.meta.dirname, "../../../pi-ask/src/index.ts"),
-  stash: resolve(import.meta.dirname, "../../../pi-stash/src/index.ts"),
-  todo: resolve(import.meta.dirname, "../../../pi-todo/src/index.ts"),
-  lifecycleRecorder: resolve(import.meta.dirname, "../fixtures/lifecycle-recorder.ts"),
-  fastJobs: resolve(import.meta.dirname, "../fixtures/fast-jobs.ts"),
-  workProbe: resolve(import.meta.dirname, "../fixtures/work-probe.ts"),
-  hangOnReopen: resolve(import.meta.dirname, "../fixtures/hang-on-reopen.ts"),
+  subagent: bundlePath("extensions/pi-subagent/src/index.ts"),
+  ask: bundlePath("extensions/pi-ask/src/index.ts"),
+  stash: bundlePath("extensions/pi-stash/src/index.ts"),
+  todo: bundlePath("extensions/pi-todo/src/index.ts"),
+  lifecycleRecorder: bundlePath("extensions/pi-subagent/test/fixtures/lifecycle-recorder.ts"),
+  fastJobs: bundlePath("extensions/pi-subagent/test/fixtures/fast-jobs.ts"),
+  workProbe: bundlePath("extensions/pi-subagent/test/fixtures/work-probe.ts"),
+  hangOnReopen: bundlePath("extensions/pi-subagent/test/fixtures/hang-on-reopen.ts"),
 };
 
 /** The built-in tools a parent session has. */

@@ -7,7 +7,6 @@
  * what each view shows.
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import { resolve } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { PiChannel } from "../../paseo-pi/server/channel.ts";
 import { silentLogger } from "../../paseo-pi/server/logger.ts";
@@ -18,9 +17,9 @@ import type {
   ViewsMessage,
 } from "../../paseo-pi/shared/channel-protocol.ts";
 import { VIEW_DELAY_MS } from "../../paseo-pi/pi/views.ts";
-import { defineScenario, session, tool } from "#test/support/session";
+import { bundlePath, defineScenario, session, tool } from "#test/support/session";
 
-const EXTENSION = resolve(import.meta.dirname, "../../paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
 /** Long enough for every pending view to have been read and sent. */
 const SETTLE_MS = 3 * VIEW_DELAY_MS;
 

@@ -6,7 +6,6 @@
  * plugin reads it (`paseo-attention/client/items.ts`). The session's end keeps it; the reply that
  * answers it removes it.
  */
-import { resolve } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { readAttention } from "../../paseo-attention/client/items.ts";
 import { createActionRouter } from "../../paseo-pi/server/actions.ts";
@@ -15,9 +14,9 @@ import { PiChannel } from "../../paseo-pi/server/channel.ts";
 import { silentLogger } from "../../paseo-pi/server/logger.ts";
 import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
 import { owedIn } from "../../paseo-pi/shared/attention.ts";
-import { defineScenario, session, tool, untilMessages } from "#test/support/session";
+import { bundlePath, defineScenario, session, tool, untilMessages } from "#test/support/session";
 
-const EXTENSION = resolve(import.meta.dirname, "../../paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
 const AGENT = "agent-1";
 
 const cleanups: Array<() => void> = [];
