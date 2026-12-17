@@ -593,7 +593,7 @@ describe("the session's channel", () => {
     await vi.waitFor(() => expect(pi.recordedLaunches[0]?.env).toBeDefined());
     const bus = testBus();
     runExtension(pi.recordedLaunches[0]!.env!, bus, [spawned, record("idle", "completed", file)]);
-    await until("session.ready");
+    await vi.waitFor(() => until("session.ready"));
     const ready = events.findIndex((event) => event.type === "session.ready");
     expect(ofChild(events).map((event) => event.type)).toEqual([
       "session.opened",
