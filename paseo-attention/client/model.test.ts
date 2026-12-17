@@ -3,25 +3,40 @@ import { describe, expect, it } from "vitest";
 import {
   ago,
   attentionList,
-  categoryIcon,
-  categoryLabel,
   countText,
+  DONE,
   entryOf,
   nextSelection,
   pillText,
+  sessionOf,
+  summaryOf,
   type AgentFacts,
-  type AttentionRow,
 } from "./model.ts";
 
-const todo = (...items: object[]) => ({ "attention.todo": { version: 1, items } });
+const list = (...items: object[]) => ({ version: 1, items });
+const todo = (...items: object[]) => ({ "attention.todo": list(...items) });
 const agent = (id: string, extra: Partial<AgentFacts> = {}): AgentFacts => ({
   id,
   title: `Agent ${id}`,
   status: "idle",
   ...extra,
 });
+const question = (id: string, ...questions: object[]) => ({
+  id,
+  kind: "question",
+  name: "Pi ask",
+  title: "Backoff",
+  input: { questions },
+});
+const BACKOFF = {
+  header: "Backoff",
+  question: "How should jobs back off?",
+  options: [{ label: "Exponential", description: "Spreads retries out." }, { label: "Fixed" }],
+  allowOther: true,
+};
 const listOf = (...agents: AgentFacts[]) =>
   attentionList(agents.flatMap((each) => entryOf(each) ?? []));
+const session = (extra: Partial<AgentFacts>) => sessionOf(entryOf(agent("a1", extra))!);
 
 describe("entryOf", () => {
   it("is nothing for an agent that needs nothing, or is archived", () => {
@@ -29,144 +44,145 @@ describe("entryOf", () => {
     expect(
       entryOf(agent("a1", { metadata: { other: 1 }, pendingPermissions: [] })),
     ).toBeUndefined();
-    expect(
-      entryOf(
-        agent("a1", {
-          metadata: todo({ id: "t", title: "T" }),
-          archivedAt: "2026-12-01T00:00:00Z",
-        }),
-      ),
-    ).toBeUndefined();
+    const metadata = todo({ id: "t", title: "T" });
+    expect(entryOf(agent("a1", { metadata, archivedAt: "2026-12-01T00:00:00Z" }))).toBeUndefined();
   });
 
   it("keeps a stopped agent's items, and names an agent with no title by its id", () => {
     const metadata = todo({ id: "t", title: "T" });
     expect(entryOf(agent("0123456789", { title: null, status: "closed", metadata }))).toMatchObject(
-      {
-        agent: "Agent 01234567",
-        stopped: true,
-      },
+      { agent: "Agent 01234567", stopped: true },
     );
+  });
+});
+
+describe("sessionOf", () => {
+  it("reads a request's questions by the rules of Paseo's own card", () => {
+    const { requests } = session({
+      pendingPermissions: [
+        question("q1", BACKOFF, { header: "Pick", question: "One of", options: [{ label: "a" }] }),
+      ],
+    });
+    expect(requests).toMatchObject([
+      {
+        key: "a1/request/q1",
+        id: "q1",
+        kind: "question",
+        questions: [
+          { key: "a1/request/q1/0", options: BACKOFF.options, multiSelect: false, ownWords: true },
+          // Nothing but the options offered.
+          { key: "a1/request/q1/1", ownWords: false },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves a plan, a permission and a question it cannot read to the agent", () => {
+    const { requests } = session({
+      pendingPermissions: [
+        { id: "p", kind: "plan", name: "Plan", description: "Do it" },
+        { id: "t", kind: "tool", name: "Bash", title: "Run rm", input: { questions: [BACKOFF] } },
+        question("q", BACKOFF, { question: "No header", options: [] }),
+      ],
+    });
+    expect(requests.map(({ kind, questions }) => [kind, questions.length])).toEqual([
+      ["plan", 0],
+      ["permission", 0],
+      ["question", 0],
+    ]);
+  });
+
+  it("makes an item that asks a question to answer, and any other one to tell the agent about", () => {
+    const ask = { ref: "todo:limit@3", options: BACKOFF.options };
+    const { asks, owed } = session({
+      metadata: {
+        ...todo(
+          { id: "key", title: "Add the key", detail: "In .env", ask: { ref: "todo:key@9" } },
+          { id: "limit", title: "Limit", reason: "5 or 8?", since: 5, ask },
+        ),
+        "attention.git": list(
+          { id: "old", title: "#1", category: "review", state: "stale", since: 1 },
+          { id: "new", title: "#2", category: "review", since: 2 },
+        ),
+      },
+    });
+    expect(asks).toMatchObject([
+      {
+        // A new question on the same task is a new key, so it starts with no answer.
+        key: "a1/todo/limit@todo:limit@3",
+        question: { text: "5 or 8?", options: BACKOFF.options, ownWords: true },
+      },
+      // Something to do rather than to choose.
+      { question: { text: "In .env", options: [{ label: DONE }] } },
+    ]);
+    expect(owed.map(({ title }) => title)).toEqual(["#2", "#1"]);
   });
 });
 
 describe("attentionList", () => {
-  it("puts requests first, then ready items, then stale ones, oldest first, across agents", () => {
-    const list = listOf(
-      agent("a1", {
-        metadata: {
-          ...todo({ id: "new", title: "New", since: 20 }, { id: "old", title: "Old", since: 5 }),
-          "attention.git": {
-            version: 1,
-            total: 3,
-            items: [{ id: "pr", title: "Review", state: "stale", since: 1 }],
-          },
-        },
+  it("puts agents stopped for an answer first, then the one waiting longest", () => {
+    const { sessions, blocking, owed } = listOf(
+      agent("new", { metadata: todo({ id: "t", title: "T", since: 20 }) }),
+      agent("old", {
+        metadata: { "attention.todo": { ...list({ id: "t", title: "T", since: 5 }), total: 4 } },
       }),
-      agent("a2", {
-        metadata: todo({ id: "mid", title: "Mid", since: 10 }),
-        pendingPermissions: [{ id: "p1", kind: "tool", name: "bash", title: "Run bash" }],
-      }),
+      agent("stuck", { pendingPermissions: [question("q", BACKOFF)] }),
     );
-    expect(list.rows.map((row) => row.key)).toEqual([
-      "a2/request/p1",
-      "a1/todo/old",
-      "a2/todo/mid",
-      "a1/todo/new",
-      "a1/git/pr",
-    ]);
-    expect(list).toMatchObject({ blocking: 1, owed: 6, more: 2 });
-    expect(countText(list)).toBe("7");
-  });
-
-  it("shows a question card's questions, whichever provider asks", () => {
-    const ask = (title: string | undefined, ...questions: string[]) =>
-      listOf(
-        agent("a1", {
-          pendingPermissions: [
-            {
-              id: "q",
-              kind: "question",
-              name: "AskUserQuestion",
-              title,
-              input: { questions: questions.map((question) => ({ question })) },
-            },
-          ],
-        }),
-      ).rows[0]!;
-    expect(ask(undefined, "Which limit?")).toMatchObject({
-      category: "question",
-      title: "Which limit?",
-    });
-    expect(ask(undefined, "Which limit?").reason).toBeUndefined();
-    expect(ask("Retries", "Which limit?").reason).toBe("Which limit?");
-    expect(ask("Retries", "Which limit?", "Alert whom?")).toMatchObject({
-      title: "Retries",
-      reason: "2 questions",
-      detail: "• Which limit?\n• Alert whom?",
-    });
-  });
-
-  it("names plans and permissions, with whatever the request says", () => {
-    const row = (kind: string, extra: object = {}) =>
-      listOf(agent("a1", { pendingPermissions: [{ id: "p", kind, name: "bash", ...extra }] }))
-        .rows[0]!;
-    expect(row("plan", { title: "Plan" }).category).toBe("plan");
-    expect(row("tool")).toMatchObject({ category: "permission", title: "bash" });
-    expect(row("tool", { title: "Run", description: "rm x" }).reason).toBe("rm x");
+    expect(sessions.map(({ key }) => key)).toEqual(["stuck", "old", "new"]);
+    expect({ blocking, owed }).toEqual({ blocking: 1, owed: 5 });
+    expect(sessions[1]).toMatchObject({ more: 3, count: 4 });
   });
 });
 
 describe("counts", () => {
-  const question = { id: "q", kind: "question", name: "ask" };
-  it("labels a pill by what the agent needs", () => {
-    expect(pillText(listOf())).toBeNull();
-    expect(pillText(listOf(agent("a", { pendingPermissions: [question] })))).toBe("1 question");
-    expect(pillText(listOf(agent("a", { metadata: todo({ id: "t", title: "T" }) })))).toBe(
-      "1 needs you",
-    );
-    expect(
-      pillText(
-        listOf(
-          agent("a", { pendingPermissions: [question], metadata: todo({ id: "t", title: "T" }) }),
-        ),
-      ),
-    ).toBe("2 need you");
+  it("count everything that needs the user", () => {
+    expect(countText({ blocking: 0, owed: 0 })).toBeNull();
+    expect(countText({ blocking: 1, owed: 2 })).toBe("3");
+    expect(countText({ blocking: 60, owed: 60 })).toBe("99+");
   });
 
-  it("caps the sidebar's count", () => {
-    expect(countText({ blocking: 0, owed: 0 })).toBeNull();
-    expect(countText({ blocking: 1, owed: 99 })).toBe("99+");
+  it("say what one agent needs", () => {
+    const pendingPermissions = [question("q", BACKOFF)];
+    expect(pillText(undefined)).toBeNull();
+    expect(pillText(session({ pendingPermissions }))).toBe("1 question");
+    const both = session({ pendingPermissions, metadata: todo({ id: "t", title: "T" }) });
+    expect(pillText(both)).toBe("2 need you");
+    const mixed = session({
+      pendingPermissions: [...pendingPermissions, { id: "p", kind: "plan", name: "Plan" }],
+      metadata: {
+        ...todo({ id: "t", title: "T", ask: { ref: "todo:t@1" } }, { id: "u", title: "U" }),
+        "attention.git": { ...list({ id: "r", title: "R", category: "review" }), total: 3 },
+      },
+    });
+    expect(summaryOf(mixed)).toBe(
+      "1 question · 1 approval · 1 task · 1 review · 1 other · 2 not listed",
+    );
   });
 });
 
 describe("nextSelection", () => {
-  const rows = (...keys: string[]) => keys.map((key) => ({ key })) as AttentionRow[];
-  it("keeps a row while it is there, then takes the one in its place", () => {
-    expect(nextSelection(rows("a", "b", "c"), rows("a", "b", "c"), "b", true)).toBe("b");
+  const rows = (...keys: string[]) => keys.map((key) => ({ key }));
+
+  it("stays on a session, then takes the one that took its place", () => {
+    expect(nextSelection(rows("a", "b"), rows("b", "a"), "a", true)).toBe("a");
     expect(nextSelection(rows("a", "b", "c"), rows("a", "c"), "b", true)).toBe("c");
     expect(nextSelection(rows("a", "b"), rows("a"), "b", true)).toBe("a");
-    expect(nextSelection(rows("a"), rows(), "a", true)).toBeNull();
+    expect(nextSelection(rows("a"), [], "a", true)).toBeNull();
   });
-  it("starts on the first row only where the pane shows beside the list", () => {
+
+  it("picks the first only beside the list, and waits for the one asked for", () => {
     expect(nextSelection([], rows("a"), null, true)).toBe("a");
     expect(nextSelection([], rows("a"), null, false)).toBeNull();
-  });
-  it("waits for a requested row", () => {
-    expect(nextSelection([], rows("a"), null, true, "z")).toBe("z");
+    expect(nextSelection([], rows("a"), "z", true, "z")).toBe("z");
   });
 });
 
-describe("wording", () => {
-  it("gives an unknown category a generic icon and its own name", () => {
-    expect(categoryIcon("review")).toBe("GitPullRequest");
-    expect(categoryIcon("invoice")).toBe("CircleAlert");
-    expect(categoryLabel("invoice")).toBe("Invoice");
-  });
-  it("says how long ago", () => {
-    expect(ago(0, 30_000)).toBe("just now");
-    expect(ago(0, 5 * 60_000)).toBe("5m ago");
-    expect(ago(0, 3 * 3_600_000)).toBe("3h ago");
-    expect(ago(0, 50 * 3_600_000)).toBe("2d ago");
+describe("ago", () => {
+  it("rounds down to the largest unit", () => {
+    const now = 10 * 86_400_000;
+    expect(ago(now - 59_000, now)).toBe("just now");
+    expect(ago(now - 61_000, now)).toBe("1m ago");
+    expect(ago(now - 3 * 3_600_000, now)).toBe("3h ago");
+    expect(ago(now - 49 * 3_600_000, now)).toBe("2d ago");
   });
 });

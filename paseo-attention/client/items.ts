@@ -23,6 +23,31 @@ export const MAX_ITEMS = 100;
 
 const KEY = /^attention\.[a-z][a-z0-9-]*$/;
 
+/** The most choices read from one question. */
+export const MAX_OPTIONS = 8;
+
+/** One answer to choose. */
+export interface Choice {
+  label: string;
+  /** What it means or costs, always shown in full. */
+  description?: string;
+}
+
+/**
+ * Makes an item a question answered from the Attention screen, by picking from `options` or in
+ * the user's own words; the item's `detail`, else its `reason`, is the question. The answer goes
+ * to the agent in an ordinary message, as a list item that names `ref` (`compose.ts`):
+ *
+ *     - Pick the limit [todo:limit@12]: 8
+ */
+export interface AttentionAsk {
+  /** Names this question to whoever reads the answer, and changes when the question does. */
+  ref: string;
+  options?: readonly Choice[];
+  /** Several options may be chosen. */
+  multiSelect?: boolean;
+}
+
 /** One thing the agent's user is asked to do. Text is plain, never Markdown. */
 export interface AttentionItem {
   /** Stable while the item lasts, and unique in its list. */
@@ -40,6 +65,10 @@ export interface AttentionItem {
   since?: number;
   /** A page about it; only `https:` opens. */
   link?: { url: string; label: string };
+  /** The item is a question to answer here. */
+  ask?: AttentionAsk;
+  /** The writer left out `detail` or what the choices mean, to keep the list small. */
+  shortened?: boolean;
 }
 
 /** What sits under one `attention.<name>` key. */
@@ -80,6 +109,25 @@ function readLink(value: unknown): AttentionItem["link"] {
   return { url, label: text(value.label) ?? url };
 }
 
+function readAsk(value: unknown): AttentionAsk | undefined {
+  if (!isRecord(value)) return undefined;
+  const ref = text(value.ref);
+  if (ref === undefined || /[[\]\r\n]/.test(ref)) return undefined;
+  const options = (Array.isArray(value.options) ? value.options.slice(0, MAX_OPTIONS) : []).flatMap(
+    (option): Choice[] => {
+      const label = isRecord(option) ? text(option.label) : undefined;
+      if (label === undefined) return [];
+      const description = text((option as Record<string, unknown>).description);
+      return [{ label, ...(description === undefined ? {} : { description }) }];
+    },
+  );
+  return {
+    ref,
+    ...(options.length ? { options } : {}),
+    ...(value.multiSelect === true ? { multiSelect: true } : {}),
+  };
+}
+
 function readItem(value: unknown): AttentionItem | undefined {
   if (!isRecord(value)) return undefined;
   const id = text(value.id);
@@ -90,6 +138,7 @@ function readItem(value: unknown): AttentionItem | undefined {
   const detail = text(value.detail);
   const since = finite(value.since);
   const link = readLink(value.link);
+  const ask = readAsk(value.ask);
   return {
     id,
     title,
@@ -99,6 +148,8 @@ function readItem(value: unknown): AttentionItem | undefined {
     ...(detail === undefined ? {} : { detail }),
     ...(since === undefined ? {} : { since }),
     ...(link === undefined ? {} : { link }),
+    ...(ask === undefined ? {} : { ask }),
+    ...(value.shortened === true ? { shortened: true } : {}),
   };
 }
 
