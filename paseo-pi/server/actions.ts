@@ -10,10 +10,10 @@
  * as `lost` when the connection it went to ends, or a successor replaces it, before it is
  * answered; nothing is ever sent twice.
  *
- * The router also keeps who answers forms: each `forms.watch` subscriber is a Paseo client that
- * shows a session's questionnaires and answers them. While at least one watches a session, the
- * router tells its extension `forms { answer: true }`, so pi-ask hands questionnaires to Paseo;
- * when the last one leaves, `forms { answer: false }`, and pi-ask asks through Pi's dialogs,
+ * The router also keeps who answers forms: the provider, for each session it follows
+ * (`questionnaires.ts`), and each `forms.watch` subscriber. While at least one does, the router
+ * tells the session's extension `forms { answer: true }`, so pi-ask hands questionnaires to
+ * Paseo; when the last one leaves, `forms { answer: false }`, and pi-ask asks through Pi's dialogs,
  * which Paseo shows as permission requests. A new connection hears where things stand at once.
  */
 import { randomUUID } from "node:crypto";

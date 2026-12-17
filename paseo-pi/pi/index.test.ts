@@ -302,17 +302,13 @@ describe("the internal extension", () => {
     expect(listFormConsumers(bus)).toEqual([]);
 
     channel.send({ type: "forms", answer: true });
-    await vi.waitFor(() =>
-      expect(listFormConsumers(bus)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
-    );
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
     // Told twice, it still advertises once.
     channel.send({ type: "forms", answer: true });
     channel.send({ type: "forms", answer: false });
     await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));
     channel.send({ type: "forms", answer: true });
-    await vi.waitFor(() =>
-      expect(listFormConsumers(bus)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
-    );
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
 
     root.shutdown("quit");
     expect(listFormConsumers(bus)).toEqual([]);
@@ -326,9 +322,7 @@ describe("the internal extension", () => {
     root.start("rpc", "root");
     await vi.waitFor(() => expect(root.answered()).toBe(true));
     channel.send({ type: "forms", answer: true });
-    await vi.waitFor(() =>
-      expect(listFormConsumers(bus)).toEqual([{ name: "paseo", singleQuestionDialogs: true }]),
-    );
+    await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([{ name: "paseo" }]));
     channel.close();
     await vi.waitFor(() => expect(listFormConsumers(bus)).toEqual([]));
   });

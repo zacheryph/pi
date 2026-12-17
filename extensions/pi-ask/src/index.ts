@@ -17,7 +17,6 @@ import {
   hasFormConsumer,
   isFormAnswer,
   isJsonObject,
-  listFormConsumers,
   onFormCapabilityChanged,
   viewRegistry,
   type FormAnswer,
@@ -99,7 +98,10 @@ function toolText(route: AskRoute) {
     description:
       "Ask the user 1-4 questions, each with optional choices, and wait for the answers. The questions open in a window under the transcript; each question also takes a free-text answer. Returns the answers, or says the user dismissed the questions.",
     promptSnippet: "Ask the user questions with choices and wait for the answers",
-    promptGuidelines: SHARED_GUIDELINES,
+    promptGuidelines: [
+      ...SHARED_GUIDELINES,
+      "ask stops you until the user answers. When other work can go on without the answer, set a task waiting with todo_upsert instead, with the question as its message and the choices as its options: the user answers when they get to it.",
+    ],
   };
 }
 
@@ -225,15 +227,11 @@ export default function piAsk(pi: ExtensionAPI): void {
         "No one can answer questions in this session: it has no interactive terminal and no delegating agent. Continue with your best judgment and say what you assumed.",
       );
     if (signal?.aborted) throw new Error("ask was cancelled before the questions were shown.");
-    const nativeSingle =
-      questions.length === 1 &&
-      !questions[0]!.multiSelect &&
-      listFormConsumers(pi.events).some((consumer) => consumer.singleQuestionDialogs);
     const outcome = await (current.mode === "tui"
       ? askInline(toolCallId, questions, signal, ctx)
-      : hasFormConsumer(pi.events) && !nativeSingle
+      : hasFormConsumer(pi.events)
         ? askForm(toolCallId, questions, signal, ctx)
-        : // No form consumer, or this host prefers a native single question: use Pi dialogs.
+        : // Nobody can answer a form: use Pi dialogs.
           askWithDialogs(ctx.ui, questions, signal ? { signal } : {}));
     return {
       content: [{ type: "text", text: formatOutcome(outcome) }],

@@ -213,8 +213,8 @@ export default function personalPiChannel(
           requests?.handle(message);
           return;
         }
-        // Forms go to Paseo only while a client that answers them watches this session:
-        // otherwise pi-ask asks through Pi's dialogs, which Paseo shows as permission requests.
+        // Forms go to Paseo once the provider says it answers them: until then pi-ask asks
+        // through Pi's dialogs, which Paseo shows as permission requests.
         if (!message.answer) {
           revokeForms?.();
           revokeForms = undefined;
@@ -222,7 +222,6 @@ export default function personalPiChannel(
           try {
             revokeForms = advertiseFormConsumer(bus, {
               name: FORM_CONSUMER,
-              singleQuestionDialogs: true,
             });
           } catch (error) {
             warn(`Personal Pi: could not offer to answer the session's forms: ${String(error)}`);

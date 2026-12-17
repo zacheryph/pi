@@ -1,13 +1,14 @@
 /**
  * pi-ask's questionnaires as Paseo's own question card, in the agent that asks them.
  *
- * A single question already reaches Paseo as one of Pi's dialogs, which the core maps to a
- * permission request of kind `question`. A questionnaire (several questions, or a multi-select)
- * reaches the provider as a pi-ask form view instead (`ask.questions`). This raises each open
- * questionnaire of a session as a `session.permission` with every question in it, so the agent
- * shows the card, its status says it waits on you, and Paseo alerts as it does for a dialog. An
- * answer from the card goes to Pi as `form.answer`, and a questionnaire that leaves the form
- * (answered by another client, cancelled, or its Pi gone) resolves the card.
+ * A questionnaire (one `ask`, of one question or several) reaches the provider as a pi-ask form
+ * view (`ask.questions`); the core maps Pi's own dialogs to questions itself, but they carry no
+ * descriptions and no free text. This has pi-ask send every question of the session here, whether
+ * or not a Paseo client is open, and raises each open questionnaire as a `session.permission`
+ * with every question in it, so the agent shows the card, its status says it waits on you, and
+ * Paseo alerts as it does for a dialog. An answer from the card goes to Pi as `form.answer`, and
+ * a questionnaire that leaves the form (answered by another client, cancelled, or its Pi gone)
+ * resolves the card.
  *
  * The card keys each answer by its question's header and joins a multi-select's checked labels,
  * then any typed text, with ", " (as Paseo's own ACP elicitation reads it), so headers are made
@@ -276,6 +277,9 @@ export function watchQuestionnaires(input: {
     if (event.type === "views" || event.view?.kind === "form" || isForm(event.id)) sync();
   });
 
+  // Paseo keeps the card until a client answers it, so none has to be open when Pi asks.
+  const stopAnswering = actions.answerForms({ sessionId });
+
   return {
     respond(permissionId, response) {
       if (!permissionId.startsWith(QUESTIONNAIRE_PERMISSION_PREFIX)) return false;
@@ -317,6 +321,7 @@ export function watchQuestionnaires(input: {
     stop() {
       stopped = true;
       stopWatching();
+      stopAnswering();
     },
   };
 }

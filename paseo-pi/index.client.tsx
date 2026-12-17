@@ -4,9 +4,8 @@ import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import { PERSONAL_PI, trackPersonalPiAgents } from "./client/agents.js";
 import { createGitPillStore, GIT_SUMMARY, type GitSummaryEvent } from "./client/git.js";
 import { createGitPanel } from "./client/git-panel.js";
-import { keepWatching } from "./client/live.js";
 import { createPiPanel, type RunAction } from "./client/panel.js";
-import { actionsRun, formsWatch } from "./shared/actions-rpc.js";
+import { actionsRun } from "./shared/actions-rpc.js";
 import { viewsWatch } from "./shared/views-rpc.js";
 
 /** The Pi panel's id: `openPanel("pi", …)`. */
@@ -15,18 +14,6 @@ const PANEL = "pi";
 const GIT_PANEL = "git";
 
 export default function contribute(client: PluginClientContext) {
-  // While any client holds `forms.watch`, pi-ask's questionnaires come to Paseo, as a question
-  // card in the agent; once none does, pi-ask asks through Pi's dialogs, which Paseo shows as
-  // permission requests there. Either way the agent shows them, so every client holds it for
-  // every agent for as long as it runs.
-  const stopAnswering = keepWatching(
-    (_onEvent, onClosed) =>
-      client.subscribe(formsWatch, {}, () => undefined, {
-        onClosed: ({ error }) => onClosed(error),
-      }),
-    { reset: () => undefined, event: () => undefined, status: () => undefined },
-  );
-
   // An agent panel opens only through `openPanel`: Paseo lists agent panels in no menu.
   const runAction: RunAction = ({ agentId, action, args }) =>
     client.rpc(actionsRun, { agentId, action, args: args as JsonValue });
@@ -165,6 +152,5 @@ export default function contribute(client: PluginClientContext) {
     git.stop();
     removeGitPanel();
     removePanel();
-    stopAnswering();
   };
 }
