@@ -74,13 +74,18 @@ export function customMessages(pi: ScriptedSession, customType: string): string[
     );
 }
 
-/** Wait until `count` custom messages of `customType` arrived and the turns they started ended. */
+/**
+ * Wait until `count` custom messages of `customType` arrived and the turns they started ended.
+ * The model's answer need not be the last message: an extension can add a note right after it.
+ */
 export async function untilMessages(pi: ScriptedSession, customType: string, count = 1) {
   await vi.waitFor(
     () => {
       expect(customMessages(pi, customType)).toHaveLength(count);
       // The turn the message starts has begun once the model answered it.
-      expect(pi.session.messages.at(-1)?.role).toBe("assistant");
+      const messages = pi.session.messages as Message[];
+      const arrived = messages.findLastIndex((m) => m.customType === customType);
+      expect(messages.slice(arrived + 1).some((m) => m.role === "assistant")).toBe(true);
     },
     { timeout: 15_000 },
   );
