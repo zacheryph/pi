@@ -20,6 +20,7 @@ import type { PiRuntime, PiStartSessionInput } from "./runtime.js";
 import { createPersonalPiProvider } from "./provider.js";
 import { FakePi } from "./test-utils/fake-pi.js";
 import { createViewStore, type ViewStore } from "./views.js";
+import type { WorkspaceTitles } from "./workspace-title.js";
 import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
 import { eventually } from "./test-utils/wait.js";
 
@@ -50,6 +51,7 @@ async function sendOpen(
   more: {
     attention?: AttentionPublisher;
     stopGate?: StopGate;
+    titles?: WorkspaceTitles;
     subagentListWaitMs?: number;
     /** Reopen Pi's saved session, replaying its history. */
     reopen?: boolean;
@@ -920,4 +922,18 @@ describe("stopping a session", () => {
     await until("session.ready");
     expect(await probe(connection, events)).toBe(true);
   });
+});
+
+test("passes the name Pi gives its session on to the agent's workspace", async () => {
+  const pi = new FakePi();
+  const named = vi.fn(async () => undefined);
+  const { until } = await sendOpen(pi, null, undefined, undefined, {
+    titles: { opening: async () => undefined, named },
+  });
+  await until("session.ready");
+
+  pi.latestSession().emit({ type: "session_info_changed" });
+  pi.latestSession().emit({ type: "session_info_changed", name: "retry-queue-worker" });
+
+  expect(named.mock.calls).toEqual([["agent-1", "retry-queue-worker"]]);
 });

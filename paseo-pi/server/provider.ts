@@ -41,6 +41,7 @@ import type { PiRuntime } from "./runtime.js";
 import { channelViews, createViewStore, type ViewStore } from "./views.js";
 import { createActionRouter, type ActionRouter } from "./actions.js";
 import { createAttentionPublisher, type AttentionPublisher } from "./attention.js";
+import { createWorkspaceTitles, type WorkspaceTitles } from "./workspace-title.js";
 import { owedIn } from "../shared/attention.js";
 import { readProfileOptions, watchProfiles } from "./profiles.js";
 import { watchQuestionnaires, type SessionQuestionnaires } from "./questionnaires.js";
@@ -108,6 +109,11 @@ export interface PersonalPiProviderOptions {
    * outlasts them. Default: one that is never connected, and so writes nothing.
    */
   attention?: AttentionPublisher;
+  /**
+   * Titles each agent's workspace with its session's name. Default: one that never hears of an
+   * agent opening, and so titles nothing.
+   */
+  titles?: WorkspaceTitles;
   /** What may stop a session's runtime beside Pi itself (`stop-gate.ts`); tests pass their own. */
   stopGate?: StopGate;
   /**
@@ -123,6 +129,7 @@ export function createPersonalPiProvider(
   const views = options.views ?? createViewStore();
   const actions = options.actions ?? createActionRouter();
   const attention = options.attention ?? createAttentionPublisher({ logger: options.logger });
+  const titles = options.titles ?? createWorkspaceTitles({ logger: options.logger });
   return {
     id: PROVIDER_ID,
     label: PROVIDER_LABEL,
@@ -142,6 +149,7 @@ export function createPersonalPiProvider(
         views,
         actions,
         attention,
+        titles,
         stopGate: options.stopGate ?? createStopGate({ logger }),
         sessionDir: options.sessionDir,
         extensionPath:
@@ -154,6 +162,8 @@ export function createPersonalPiProvider(
 
 interface OpenSession {
   session: PiRpcAgentSession;
+  /** Paseo's id for the agent, when it gave one. */
+  agentId: string | null;
   mapper: SessionEventMapper;
   unsubscribe: () => void;
   persistence: ProviderPersistence | null;
@@ -177,13 +187,23 @@ function createConnection(input: {
   views: ViewStore;
   actions: ActionRouter;
   attention: AttentionPublisher;
+  titles: WorkspaceTitles;
   stopGate: StopGate;
   extensionPath: string | null;
   sessionDir: string | undefined;
   subagentListWaitMs: number;
 }): ProviderConnection {
-  const { capabilities, logger, extensionPath, sessionDir, views, actions, attention, stopGate } =
-    input;
+  const {
+    capabilities,
+    logger,
+    extensionPath,
+    sessionDir,
+    views,
+    actions,
+    attention,
+    titles,
+    stopGate,
+  } = input;
   // Paseo's agent id for each session, when it gave one.
   const agentOf = new Map<string, string>();
   const launchArgv = (launch: ProviderLaunch): [string, ...string[]] => {
@@ -291,8 +311,9 @@ function createConnection(input: {
     const { sessionId, config } = request;
     const data = request.persistence ? readPersistence(request.persistence) : null;
     const initialProfile = readProfileOptions({ ...config.settings, ...config.providerOptions });
+    const agentId = config.env.PASEO_AGENT_ID || null;
     const channelEnv = {
-      ...openChannel(sessionId, config.env.PASEO_AGENT_ID || null),
+      ...openChannel(sessionId, agentId),
       ...(initialProfile ? { PI_MAIN_AGENT: initialProfile } : {}),
     };
     const session = data
@@ -329,6 +350,7 @@ function createConnection(input: {
       const persistence = describe(session);
       const open: OpenSession = {
         session,
+        agentId,
         mapper,
         unsubscribe,
         persistence,
@@ -402,6 +424,8 @@ function createConnection(input: {
     const open = sessions.get(sessionId);
     if (!open) return;
     for (const mapped of open.mapper.map(event)) emit(mapped);
+    if (event.type === "session_renamed" && open.agentId)
+      void titles.named(open.agentId, event.name);
     // Extensions can change the model at final idle (agent-model startup handoff), and
     // Pi can move to another session file. Read Pi, not the original launch selection.
     if (event.type === "turn_completed" || event.type === "turn_failed") {
