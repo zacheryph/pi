@@ -4,10 +4,12 @@
  * internal extension, counts as owed (`paseo-pi/shared/attention.ts`, pi-surface's rule), and is
  * published in the agent's Paseo metadata (`paseo-pi/server/attention.ts`), where the Attention
  * plugin reads it (`paseo-attention/client/items.ts`). The session's end keeps it; the reply that
- * answers it removes it.
+ * answers it removes it, and so does the message the plugin sends with the user's answer.
  */
 import { afterEach, expect, it, vi } from "vitest";
+import { messageOf } from "../../paseo-attention/client/compose.ts";
 import { readAttention } from "../../paseo-attention/client/items.ts";
+import { entryOf, sessionOf } from "../../paseo-attention/client/model.ts";
 import { createActionRouter } from "../../paseo-pi/server/actions.ts";
 import { createAttentionPublisher } from "../../paseo-pi/server/attention.ts";
 import { PiChannel } from "../../paseo-pi/server/channel.ts";
@@ -64,7 +66,7 @@ function provider() {
   const owed = () => owedIn(store.list({ sessionId: "session-1" })[0]?.views ?? []);
   /** What the Attention plugin reads from the agent. */
   const shown = () => readAttention(metadata);
-  return { channel, router, store, owed, shown };
+  return { channel, router, store, owed, shown, metadata };
 }
 
 function withChannel(channel: PiChannel, scenario: ReturnType<typeof defineScenario>) {
@@ -108,6 +110,7 @@ it("owes a waiting task, publishes it, keeps it past the session's end, and drop
     detail: "5 or 8?",
     state: "ready",
     since: expect.any(Number),
+    ask: { ref: "todo:limit@1" },
   };
   await vi.waitFor(() =>
     expect(first.shown()).toEqual([{ name: "todo", items: [item], total: 1 }]),
@@ -144,6 +147,65 @@ it("stops owing a waiting task once the reply answers it, and shows it no more",
   await untilMessages(pi, "todo:reply");
   await vi.waitFor(() => expect(owed()).toEqual({ blocking: 0, owed: 0 }));
   await vi.waitFor(() => expect(shown()).toEqual([]));
+  await pi.dispose();
+  expect(pi.extensionErrors).toEqual([]);
+});
+
+it("takes the Attention screen's message as the answer to each question in it", async () => {
+  const { channel, shown, metadata } = provider();
+  const pi = await session({
+    mode: "rpc",
+    settings: { extensions: [EXTENSION] },
+    scenario: withChannel(
+      channel,
+      defineScenario({
+        replies: [
+          [
+            [
+              tool("todo_upsert", {
+                tasks: [
+                  {
+                    key: "limit",
+                    subject: "Pick the [attempt] limit",
+                    status: "waiting",
+                    message: "How many attempts?",
+                    options: [{ label: "8", description: "What payments uses." }, { label: "5" }],
+                  },
+                  { key: "days", subject: "Retention", status: "waiting", message: "How long?" },
+                ],
+              }),
+            ],
+            "Two are yours.",
+          ],
+          ["Using 8 attempts and 30 days."],
+        ],
+      }),
+    ),
+  });
+  await pi.prompt("Plan the dead-letter queue");
+  await vi.waitFor(() => expect(shown()).toMatchObject([{ total: 2 }]));
+  const screen = sessionOf(entryOf({ id: AGENT, title: "Queue", status: "idle", metadata })!);
+  const [limit, days] = screen.asks.map(({ question }) => question);
+  expect(limit!.options[0]).toEqual({ label: "8", description: "What payments uses." });
+  const requests = pi.requests().length;
+  await pi.prompt(
+    messageOf(screen, {
+      answers: new Map([
+        [limit!.key, { picked: [0], text: "" }],
+        [days!.key, { picked: [], text: "30 days\n\nbut payments for good" }],
+      ]),
+      ticked: new Set(),
+      note: "Then open the PR.",
+    }),
+  );
+  await vi.waitFor(() => expect(shown()).toEqual([]));
+  const run = pi.toolRuns().length;
+  expect(run).toBe(1);
+  // One message and one turn: the agent is not woken again for each task.
+  expect(pi.requests().length).toBe(requests + 1);
+  const note = JSON.stringify(pi.requests().at(-1)!.messages);
+  expect(note).toContain("limit: waiting → pending, by the user");
+  expect(note).toContain("days: waiting → pending, by the user");
   await pi.dispose();
   expect(pi.extensionErrors).toEqual([]);
 });

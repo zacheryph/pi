@@ -193,6 +193,7 @@ describe("a waiting task as an attention item you answer", () => {
           detail: [{ text: WAIT }],
           state: "ready",
           since: T0 + 60_000,
+          ask: { ref: `todo:host@${rev}` },
           reply: { action: "todo.unblock", args: { key: "host", rev } },
           loadDetail: { action: "todo.inspect", args: { id: "host" } },
         },

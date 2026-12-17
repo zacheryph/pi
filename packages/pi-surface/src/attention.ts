@@ -48,11 +48,32 @@ export const MAX_ATTENTION_DETAIL = 4_000;
 /** Longest reply the user may send to an item's `reply` action, in UTF-16 units. */
 export const MAX_ATTENTION_REPLY = 2_000;
 
+/** Longest `ask.ref`. */
+export const MAX_ATTENTION_REF = 100;
+/** Most choices an `ask` offers. */
+export const MAX_ATTENTION_OPTIONS = 4;
+/** Longest label of a choice. */
+export const MAX_ATTENTION_OPTION_LABEL = 60;
+
 /** A category: lowercase words joined by hyphens, e.g. `review`, `findings`. */
 export const ATTENTION_CATEGORY = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** A web page about the item. `https:` only, and every consumer checks it again before drawing it. */
 export type AttentionLink = { url: string; label: string };
+
+/**
+ * A question the user answers when they get to it, in their own words or by picking from
+ * `options`; the item's `detail` is the question. The answer goes to the agent in a chat
+ * message, as a list item naming the question's `ref`, which its producer looks for:
+ * `- <title> [<ref>]: <answer>`, further lines of the answer indented by two spaces.
+ */
+export type AttentionAsk = {
+  /** Names this question, and changes with it. No brackets or line breaks. */
+  ref: string;
+  options?: readonly { label: string; description?: string }[];
+  /** Several options may be chosen; the answer joins them with ", ". */
+  multiSelect?: true;
+};
 
 /**
  * One thing a session owes the user: work handed off for review, findings to
@@ -83,6 +104,8 @@ export type AttentionItem = {
   /** When the producer last confirmed it, epoch milliseconds. */
   observedAt?: number;
   link?: AttentionLink;
+  /** The item is a question to answer in the chat. */
+  ask?: AttentionAsk;
   /** Opens the item in the session. Dispatched with the reference's arguments as given. */
   open?: ActionRef;
   /** Tells the producer the user has dealt with the item. Dispatched with its arguments as given. */
@@ -151,6 +174,18 @@ const isDetail = (value: unknown) =>
 const isLink = (value: unknown) =>
   isRecord(value) && isAttentionUrl(value.url) && isText(MAX_ATTENTION_LABEL)(value.label);
 
+const isAskOption = (value: unknown) =>
+  isRecord(value) &&
+  isText(MAX_ATTENTION_OPTION_LABEL)(value.label) &&
+  optional(value.description, isString);
+
+const isAsk = (value: unknown) =>
+  isRecord(value) &&
+  isText(MAX_ATTENTION_REF)(value.ref) &&
+  !/[[\]\r\n]/.test(value.ref as string) &&
+  optional(value.options, isArrayOf(isAskOption, MAX_ATTENTION_OPTIONS)) &&
+  optional(value.multiSelect, isTrue);
+
 const isTitle = (value: unknown) =>
   isLine(value) && lineLength(value) > 0 && lineLength(value) <= MAX_ATTENTION_TITLE;
 
@@ -169,6 +204,7 @@ export function isAttentionItem(value: unknown): value is AttentionItem {
     isFiniteNumber(value.since) &&
     optional(value.observedAt, isFiniteNumber) &&
     optional(value.link, isLink) &&
+    optional(value.ask, isAsk) &&
     optional(value.open, (ref) => isActionReference(ref)) &&
     optional(value.dismiss, (ref) => isActionReference(ref)) &&
     optional(value.reply, (ref) => isActionReference(ref)) &&

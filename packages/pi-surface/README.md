@@ -378,6 +378,22 @@ on them, also carries `reply`: a consumer that can collect text shows a reply
 box and dispatches the action with its arguments plus `{ text }`, the reply
 trimmed to 1–`MAX_ATTENTION_REPLY` characters. One that cannot leaves it out.
 
+An item that is a question carries `ask`, so a consumer can show it as one and
+send the answers to several in a single chat message. `detail`, or else `reason`,
+is the question; `options` are its likely answers, beside the user's own words:
+
+```ts
+ask: {
+  ref: "todo:limit@12", // names the question, and changes when it does
+  options: [{ label: "5", description: "Fails fast" }, { label: "8" }],
+  multiSelect: true, // several may be chosen
+}
+```
+
+Each answer is a list item of that message, `- <title> [<ref>]: <answer>`, with
+further lines indented by two spaces. The producer looks for its `ref` in Pi's
+`input` event. Settling keeps `ask`: a message reaches a stopped session too.
+
 `reason` is one line; what the item asks of the user in full goes in its
 optional `detail`, a `DetailContent` like an explorer item's: untrusted plain
 text whose styling the renderer owns, at most `MAX_ATTENTION_DETAIL`
@@ -403,17 +419,20 @@ inline `detail`. A consumer that shows neither shows `reason`, as before.
 `isAttentionModel` enforces the exported bounds, refuses a malformed `detail`
 or `loadDetail` as it does any bad field, and refuses two items with one id:
 
-| Constant                 | Bound                                 |
-| ------------------------ | ------------------------------------- |
-| `MAX_ATTENTION_ITEMS`    | 50                                    |
-| `MAX_ATTENTION_ID`       | 200, for `id` and `rev`               |
-| `MAX_ATTENTION_CATEGORY` | 40, lowercase words joined by hyphens |
-| `MAX_ATTENTION_TITLE`    | 200, every span's text together       |
-| `MAX_ATTENTION_REASON`   | 500                                   |
-| `MAX_ATTENTION_DETAIL`   | 4,000, every block's text together    |
-| `MAX_ATTENTION_URL`      | 2,000                                 |
-| `MAX_ATTENTION_LABEL`    | 100, for the link's label             |
-| `MAX_ATTENTION_REPLY`    | 2,000, for the text sent to `reply`   |
+| Constant                     | Bound                                                |
+| ---------------------------- | ---------------------------------------------------- |
+| `MAX_ATTENTION_ITEMS`        | 50                                                   |
+| `MAX_ATTENTION_ID`           | 200, for `id` and `rev`                              |
+| `MAX_ATTENTION_CATEGORY`     | 40, lowercase words joined by hyphens                |
+| `MAX_ATTENTION_TITLE`        | 200, every span's text together                      |
+| `MAX_ATTENTION_REASON`       | 500                                                  |
+| `MAX_ATTENTION_DETAIL`       | 4,000, every block's text together                   |
+| `MAX_ATTENTION_URL`          | 2,000                                                |
+| `MAX_ATTENTION_LABEL`        | 100, for the link's label                            |
+| `MAX_ATTENTION_REPLY`        | 2,000, for the text sent to `reply`                  |
+| `MAX_ATTENTION_REF`          | 100, without brackets or line breaks                 |
+| `MAX_ATTENTION_OPTIONS`      | 4 choices in an `ask`                                |
+| `MAX_ATTENTION_OPTION_LABEL` | 60; a choice's `description` has no limit of its own |
 
 A link is `https:` only. `isAttentionUrl` is the check, and every consumer runs
 it again before drawing a link, since a saved snapshot may come from anywhere.
@@ -489,9 +508,5 @@ revoke that announces its withdrawal. `listFormConsumers` and
 `hasFormConsumer` answer for the bus now. `onFormCapabilityChanged` reports
 only real changes: `true` when the first consumer arrives, `false` when the
 last withdraws; a second consumer, or one of two leaving, is not reported.
-A host that renders Pi's own dialogs can advertise `singleQuestionDialogs: true`.
-pi-ask then uses those dialogs for one single-select or text question in RPC mode,
-while questionnaires and multi-select questions still use forms. Other consumers
-and the terminal keep their existing routes.
 
 Fixtures never advertise: nobody can answer them.

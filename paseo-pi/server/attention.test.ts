@@ -103,10 +103,32 @@ describe("publicList", () => {
     ).toMatchObject({ items: [{ id: "b" }], total: 4 });
   });
 
+  it("passes a question and its choices on", () => {
+    const ask = { ref: "todo:a@3", options: [{ label: "5", description: "Why" }] };
+    expect(publicList(view("todo.attention", [item("a", { ask })]))!.items).toMatchObject([
+      { id: "a", ask },
+    ]);
+  });
+
+  it("shortens only as many items as it must, from the end, and says which", () => {
+    const ask: JsonValue = {
+      ref: "todo:a@3",
+      options: [{ label: "5", description: "é".repeat(300) }, { label: "8" }],
+    };
+    const items = Array.from({ length: 4 }, (_, i) => item(`t${i}`, { ask }));
+    const list = publicList(view("todo.attention", items), 2_000)!.items as Array<{
+      shortened?: boolean;
+      ask: { ref: string; options: object[] };
+    }>;
+    expect(list.map(({ shortened }) => shortened ?? false)).toEqual([false, false, true, true]);
+    expect(list[0]!.ask).toEqual(ask);
+    expect(list[3]!.ask).toEqual({ ref: "todo:a@3", options: [{ label: "5" }, { label: "8" }] });
+  });
+
   it("fits a large list by dropping details, then items, and still counts them all", () => {
     const items = Array.from({ length: 20 }, (_, i) => item(`t${i}`, { detail: "é".repeat(500) }));
     const full = view("todo.attention", items);
-    const slim = publicList(full, 4_000)!;
+    const slim = publicList(full, 2_000)!;
     expect(slim.items).toHaveLength(20);
     expect(JSON.stringify(slim)).not.toContain("é");
     const cut = publicList(full, 500)!;
