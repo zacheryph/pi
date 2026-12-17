@@ -233,7 +233,8 @@ try {
   });
   const lostId = started.launch.agentId;
   await a.api.agents.ref(lostId).waitForFinish(30000);
-  assert.ok(discard.count > 0);
+  // The agent can finish before the reply to its launch arrives.
+  await until("the lossy client discarded a reply", async () => discard.count > 0);
   discard.enabled = false;
   await lossy.client.close();
   clients.delete(lossy.client);
