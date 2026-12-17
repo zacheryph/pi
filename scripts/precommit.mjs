@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -146,6 +147,29 @@ export function localChanges(base, cwd = repositoryRoot) {
   return [...new Set([...tracked, ...untracked])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
+/**
+ * The content of every file Git does not ignore, by path. The steps take minutes and each reads
+ * the files itself, so this tells whether they all checked the same code.
+ */
+export function snapshot(cwd = repositoryRoot) {
+  const args = ["ls-files", "--cached", "--others", "--exclude-standard", "-z"];
+  const files = new Map();
+  for (const path of new Set(git(args, cwd).split("\0").filter(Boolean))) {
+    const file = join(cwd, path);
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    if (stat?.isFile())
+      files.set(path, createHash("sha1").update(readFileSync(file)).digest("hex"));
+  }
+  return files;
+}
+
+/** Paths added, removed or edited between two snapshots, sorted. */
+export function changedSince(before, after) {
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .filter((path) => before.get(path) !== after.get(path))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 function spawnArgs(command) {
   if ("node" in command) return [process.execPath, command.node];
   // Run the npm that started this script when there is one, so no shell is needed.
@@ -199,6 +223,7 @@ function main() {
   for (const step of steps) console.log(`  • ${step.label}`);
   if (options.dryRun) return;
 
+  const before = snapshot();
   const results = [];
   for (const step of steps) {
     console.log(`\n▶ ${step.label}`);
@@ -224,7 +249,16 @@ function main() {
   const failed = results.filter((result) => !result.ok);
   if (failed.some(({ step }) => step.label === "npm run check"))
     console.log("\nFormatting or lint failed? `npm run fix` repairs what it safely can.");
-  if (failed.length || results.length < steps.length) process.exitCode ||= 1;
+  const edited = changedSince(before, snapshot());
+  if (edited.length) {
+    console.error(
+      "\nFiles changed while the checks ran, so the steps did not all check the same code:",
+    );
+    for (const path of edited.slice(0, 10)) console.error(`  ${path}`);
+    if (edited.length > 10) console.error(`  … and ${edited.length - 10} more`);
+    console.error("Run them again without editing files meanwhile.");
+  }
+  if (failed.length || edited.length || results.length < steps.length) process.exitCode ||= 1;
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) main();
