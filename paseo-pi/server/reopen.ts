@@ -1,6 +1,5 @@
 /**
- * Reopening a stopped Personal Pi agent from the plugin's RPC, so an action on one of its saved
- * attention items can run.
+ * Reopening a stopped Personal Pi agent from the plugin's RPC, so an action on it can run.
  *
  * The provider cannot open a session itself: Paseo opens one when someone needs the agent. A
  * plugin's RPC handler has the daemon's API (`context.paseo`), and reading an agent's timeline

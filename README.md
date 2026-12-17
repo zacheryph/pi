@@ -80,6 +80,7 @@ place.
 | [**bb Ideas**](bb-ideas/README.md)                                | Capture an idea anywhere in bb with ⌘I, keep it on an Ideas page, and start a thread from it in bb's composer, edited first. Needs no Pi.    | [`bb-ideas/`](bb-ideas/README.md)                   |
 | [**Personal Pi**](bb-personal-pi/README.md)                       | bb's Pi provider as our own, beside bb's built-in Pi in the model picker, so how bb runs Pi can change here.                                 | [`bb-personal-pi/`](bb-personal-pi/README.md)       |
 | [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                          | [`paseo-pi/`](paseo-pi/README.md)                   |
+| [**Attention for Paseo**](paseo-attention/README.md)              | Everything your Paseo agents need from you in one list: questions, waiting tasks, PRs to review. Any plugin can add items. Needs no Pi.      | Attention sidebar, composer pill, Command Center    |
 | [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.    | Ideas sidebar, Command Center, New idea             |
 | [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.         | Sidebar footer **Now Playing**                      |
 
@@ -151,6 +152,7 @@ flowchart LR
   surface --> dashboard["pi-dashboard<br/>browser"]
   surface --> bb["pi-bb → bb-plugin<br/>bb"]
   surface --> paseo["paseo-pi<br/>Paseo (Personal Pi)"]
+  paseo -- "agent metadata" --> inbox["paseo-attention<br/>Paseo's Attention list"]
 ```
 
 Subagents are full Pi sessions in the same process, so the extensions also
@@ -186,6 +188,11 @@ flowchart LR
 ```
 
 ### Who imports what
+
+[Attention for Paseo](paseo-attention/README.md) imports nothing from this
+repository. It reads Paseo's own agents: their open questions, and the
+`attention.<name>` lists that Personal Pi, or any other plugin, writes to their
+metadata.
 
 [Paseo Ideas](paseo-ideas/README.md) is a standalone Paseo app alongside the
 Personal Pi provider. Its native screens use its own server operations and

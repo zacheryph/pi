@@ -1,235 +1,235 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { attentionEventSchema, attentionList } from "../shared/attention-rpc.js";
-import type { ChannelView } from "../shared/channel-protocol.js";
+import type { ChannelView, JsonValue } from "../shared/channel-protocol.js";
 import {
-  createAttentionPruner,
-  listAttention,
-  lookupAgents,
-  serveAttention,
-  type AgentPresence,
-  type AttentionRpcServer,
+  createAttentionPublisher,
+  keyOf,
+  MAX_DETAIL,
+  metadataPatch,
+  plainDetail,
+  publicList,
+  type AgentMetadata,
 } from "./attention.js";
-import { createAttentionFiles } from "./attention-files.js";
-import { createViewStore, whenConnected } from "./views.js";
 
-const made: Array<{ directory: string; files: ReturnType<typeof createAttentionFiles> }> = [];
-afterEach(async () => {
-  for (const { directory, files } of made.splice(0)) {
-    await files.flush();
-    await rm(directory, { recursive: true, force: true });
-  }
+const item = (id: string, extra: Record<string, JsonValue> = {}) => ({
+  id,
+  category: "task",
+  title: `Task ${id}`,
+  state: "ready",
+  since: 1,
+  ...extra,
 });
-async function files() {
-  const directory = await mkdtemp(path.join(tmpdir(), "personal-pi-attention-"));
-  const files = createAttentionFiles({ directory, now: () => 7 });
-  made.push({ directory, files });
-  return files;
-}
-
-const task: ChannelView = {
-  id: "todo.attention",
+const view = (
+  id: string,
+  items: JsonValue[],
+  extra: { total?: number; error?: string } = {},
+): ChannelView => ({
+  id,
   kind: "attention",
-  title: "Tasks",
-  model: {
-    items: [{ id: "task:limit", category: "waiting", title: "Limit?", state: "ready", since: 1 }],
-    total: 1,
-  },
+  title: id,
+  model: extra.error === undefined ? { items, total: extra.total ?? items.length } : null,
+  ...(extra.error === undefined ? {} : { error: extra.error }),
+});
+const settle = async () => {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
 };
-const waiting: ChannelView = {
-  id: "system.session",
-  kind: "session",
-  title: "Session",
-  model: { status: { kind: "waiting", since: 1 } },
-};
-const widget: ChannelView = { id: "todo.widget", kind: "widget", title: "T", model: null };
 
-/** A plugin server that serves the attention RPC, and a subscriber to it. */
-function served(
-  store: ReturnType<typeof createViewStore>,
-  saved: Awaited<ReturnType<typeof files>>,
-  options: Parameters<typeof serveAttention>[3] = {},
-  context: Record<string, unknown> = {},
-) {
-  const handlers = new Map<string, (input: unknown, context: unknown) => unknown>();
-  serveAttention(
-    {
-      handle(contract: { name: string }, handler: never) {
-        handlers.set(contract.name, handler);
-      },
-    } as unknown as AttentionRpcServer,
-    store,
-    saved,
-    options,
-  );
-  return {
-    list: (input: unknown) => handlers.get("attention.list")!(input, context),
-    watch(input: unknown) {
-      const events: unknown[] = [];
-      const abort = new AbortController();
-      handlers.get("attention.watch")!(input, {
-        push: async (event: unknown) => {
-          if (!abort.signal.aborted) events.push(attentionEventSchema.parse(event));
-        },
-        signal: abort.signal,
-        ...context,
-      });
-      return { events, release: () => abort.abort() };
+/** Paseo's side: each agent's metadata, and the patches it was sent. */
+function fakePaseo(initial: Record<string, Record<string, unknown>> = { a1: {} }) {
+  const agents = new Map(Object.entries(initial));
+  const patches: Record<string, JsonValue>[] = [];
+  const api: AgentMetadata = {
+    read: async (agentId) => agents.get(agentId),
+    async write(agentId, patch) {
+      patches.push(patch);
+      const next = { ...agents.get(agentId) };
+      for (const [key, value] of Object.entries(patch))
+        if (value === null) delete next[key];
+        else next[key] = value;
+      agents.set(agentId, next);
     },
   };
+  return { agents, patches, api };
 }
 
-const flush = () => new Promise((resolve) => setImmediate(resolve));
+describe("keyOf", () => {
+  it("names each extension's list after the extension", () => {
+    expect(keyOf("todo.attention")).toBe("attention.todo");
+    expect(keyOf("git.attention")).toBe("attention.git");
+    expect(keyOf("git.reviews")).toBe("attention.git-reviews");
+    expect(keyOf("Bad id")).toBeUndefined();
+  });
+});
 
-describe("every agent's attention", () => {
-  it("is live from a connected session, saved before it connects and once it stopped", async () => {
-    const store = createViewStore();
-    const saved = await files();
-    const rpc = served(store, saved);
-    const watch = rpc.watch({});
-
-    // A session opens: running, nothing saved yet.
-    store.open("s1", "agent-1");
-    // Its Pi connects and sends its views: live, attention kinds only.
-    store.replace("s1", [widget, task, waiting]);
-    saved.save("agent-1", "s1", [widget, task, waiting]);
-    // A view of another kind changes: nothing to hear.
-    store.set("s1", "todo.widget", { ...widget, model: { rows: [] } });
-    // Its Pi reloads: what was saved shows until its successor connects.
-    store.ended("s1");
-    store.replace("s1", [task]);
-    // It stops: saved, not running.
-    store.close("s1");
-    await flush();
-    const base = { type: "agent", agentId: "agent-1" };
-    expect(watch.events).toEqual([
-      { ...base, state: "saved", running: true, sessionId: "s1", views: [] },
-      { ...base, state: "live", running: true, sessionId: "s1", views: [waiting, task] },
-      { ...base, state: "saved", running: true, sessionId: "s1", savedAt: 7, views: [task] },
-      { ...base, state: "live", running: true, sessionId: "s1", views: [task] },
-      { ...base, state: "saved", running: false, sessionId: null, savedAt: 7, views: [task] },
-    ]);
-    expect(attentionList.output.parse(rpc.list({}))).toEqual({
-      agents: [
+describe("publicList", () => {
+  it("keeps what a reader needs, as plain text, and none of Pi's actions", () => {
+    const list = publicList(
+      view("git.attention", [
+        item("pr:1", {
+          title: ["Review ", { text: "acme/web#1", tone: "accent" }],
+          reason: "head at a13c90e",
+          state: "stale",
+          detail: [{ fields: [["Branch", "fix"]] }, { heading: "Note" }, { text: "Look here" }],
+          link: { url: "https://github.com/acme/web/pull/1", label: "acme/web#1" },
+          observedAt: 5,
+          dismiss: { action: "git.attention.dismiss", args: {} },
+        }),
+      ]),
+    );
+    expect(list).toEqual({
+      version: 1,
+      source: "personal-pi",
+      total: 1,
+      items: [
         {
-          agentId: "agent-1",
-          state: "saved",
-          running: false,
-          sessionId: null,
-          savedAt: 7,
-          views: [task],
+          id: "pr:1",
+          title: "Review acme/web#1",
+          category: "task",
+          reason: "head at a13c90e",
+          detail: "Branch: fix\n\nNote\n\nLook here",
+          state: "stale",
+          since: 1,
+          link: { url: "https://github.com/acme/web/pull/1", label: "acme/web#1" },
         },
       ],
     });
-
-    // Reopened and answered: the agent owes nothing and goes from the list once it stops.
-    store.open("s2", "agent-1");
-    store.replace("s2", []);
-    saved.save("agent-1", "s2", []);
-    store.close("s2");
-    await flush();
-    expect(watch.events.slice(5)).toEqual([
-      { ...base, state: "saved", running: true, sessionId: "s2", savedAt: 7, views: [task] },
-      { ...base, state: "live", running: true, sessionId: "s2", views: [] },
-      { type: "removed", agentId: "agent-1" },
-    ]);
-    watch.release();
   });
 
-  it("lists agents saved by an earlier plugin process, by agent, and filters by agent", async () => {
-    const saved = await files();
-    saved.save("agent-2", "old", [task]);
-    saved.save("agent-1", "old", [task]);
-    const store = createViewStore();
-    store.open("s3", "agent-3");
-    store.open("s4", null);
-    expect(listAttention(store, saved).map(({ agentId, state }) => [agentId, state])).toEqual([
-      ["agent-1", "saved"],
-      ["agent-2", "saved"],
-      ["agent-3", "saved"],
-    ]);
-    expect(listAttention(store, saved, { agentId: "agent-2" })).toHaveLength(1);
-    const watch = served(store, saved).watch({ agentId: "agent-1" });
-    saved.save("agent-2", "old", []);
-    await flush();
-    expect(watch.events).toHaveLength(1);
+  it("leaves out items that end with Pi's process, and an empty list", () => {
+    expect(publicList(view("todo.attention", []))).toBeUndefined();
+    expect(publicList(view("x.attention", [item("a", { live: true })]))).toBeUndefined();
+    expect(
+      publicList(view("x.attention", [item("a", { live: true }), item("b")], { total: 5 })),
+    ).toMatchObject({ items: [{ id: "b" }], total: 4 });
   });
 
-  it("knows when an agent's Pi has connected", async () => {
-    const store = createViewStore();
-    expect(await whenConnected(store, "agent-1", 5)).toBe(false);
-    store.open("s1", "agent-1");
-    const connected = whenConnected(store, "agent-1", 1_000);
-    store.replace("s1", []);
-    expect(await connected).toBe(true);
-    expect(await whenConnected(store, "agent-1", 5)).toBe(true);
-    store.ended("s1");
-    expect(store.isConnected("s1")).toBe(false);
+  it("fits a large list by dropping details, then items, and still counts them all", () => {
+    const items = Array.from({ length: 20 }, (_, i) => item(`t${i}`, { detail: "é".repeat(500) }));
+    const full = view("todo.attention", items);
+    const slim = publicList(full, 4_000)!;
+    expect(slim.items).toHaveLength(20);
+    expect(JSON.stringify(slim)).not.toContain("é");
+    const cut = publicList(full, 500)!;
+    expect(Buffer.byteLength(JSON.stringify(cut))).toBeLessThanOrEqual(500);
+    expect((cut.items as unknown[]).length).toBeLessThan(20);
+    expect(cut.total).toBe(20);
   });
-  it("forgets the saved attention of deleted and archived agents, and only theirs", async () => {
-    const saved = await files();
-    for (const id of ["deleted", "archived", "kept", "unsure", "running"])
-      saved.save(id, "old", [task]);
-    const store = createViewStore();
-    store.open("s1", "running");
-    const asked: string[] = [];
-    let presence: Record<string, AgentPresence> = {
-      deleted: "gone",
-      archived: "gone",
-      kept: "present",
-      unsure: "unknown",
+
+  it("cuts a long detail short", () => {
+    const list = publicList(view("todo.attention", [item("a", { detail: "x".repeat(5_000) })]))!;
+    expect((list.items as { detail: string }[])[0]!.detail).toHaveLength(MAX_DETAIL);
+  });
+
+  it("leaves out the fields that change on every poll", () => {
+    const fields = (at: string): JsonValue => [
+      {
+        fields: [
+          ["Status", "failing"],
+          ["Observed", at],
+        ],
+      },
+    ];
+    expect(plainDetail(fields("10:01 UTC via gh"))).toBe("Status: failing");
+    expect(plainDetail(fields("10:02 UTC via gh"))).toBe("Status: failing");
+  });
+});
+
+describe("metadataPatch", () => {
+  it("changes only what differs and removes only its own keys", () => {
+    const todo = publicList(view("todo.attention", [item("a")]))!;
+    const { items, ...rest } = todo;
+    const now = {
+      "linear.issue": "X-1",
+      // The same list, its keys in another order.
+      "attention.todo": { items, ...rest },
+      "attention.git": { version: 1, source: "personal-pi", items: [], total: 1 },
+      "attention.linear": { version: 1, source: "linear", items: [], total: 1 },
     };
-    const lookup = async (agentId: string) => {
-      asked.push(agentId);
-      return presence[agentId] ?? "gone";
-    };
-    let now = 0;
-    const prune = createAttentionPruner(store, saved, { now: () => now, recheckMs: 1_000 });
-    const rpc = served(store, saved, { prune, lookup: () => lookup }, { paseo: {} });
-    const watch = rpc.watch({});
-    // The first events wait for pruning: the gone agents are never heard of.
-    await flush();
-    await flush();
-    expect(watch.events.map((event) => (event as { agentId: string }).agentId)).toEqual([
-      "kept",
-      "running",
-      "unsure",
-    ]);
-    // An agent with a session is never asked about.
-    expect(asked.sort()).toEqual(["archived", "deleted", "kept", "unsure"]);
-    expect(saved.list().map(({ agentId }) => agentId)).toEqual(["kept", "running", "unsure"]);
+    expect(metadataPatch(now, new Map([["attention.todo", todo]]))).toEqual({
+      "attention.git": null,
+    });
+  });
+});
 
-    // A list prunes too; one found present is not asked about again for a while.
-    presence = { kept: "gone", unsure: "gone" };
-    asked.length = 0;
-    const listed = (await rpc.list({})) as { agents: { agentId: string }[] };
-    expect(asked).toEqual(["unsure"]);
-    expect(listed.agents.map(({ agentId }) => agentId)).toEqual(["kept", "running"]);
-    expect(watch.events.at(-1)).toEqual({ type: "removed", agentId: "unsure" });
-    now = 1_000;
-    await rpc.list({});
-    expect(saved.list().map(({ agentId }) => agentId)).toEqual(["running"]);
-    watch.release();
+describe("createAttentionPublisher", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("writes what was reported before Paseo's API was there, then each change once", async () => {
+    const paseo = fakePaseo();
+    const publisher = createAttentionPublisher();
+    publisher.report("a1", [view("todo.attention", [item("a")]), view("git.attention", [])]);
+    expect(publisher.owed("a1")).toEqual({ blocking: 0, owed: 1 });
+    publisher.connect(paseo.api);
+    await settle();
+    expect(Object.keys(paseo.agents.get("a1")!)).toEqual(["attention.todo"]);
+
+    publisher.report("a1", [view("todo.attention", [item("a")])]);
+    await settle();
+    expect(paseo.patches).toHaveLength(1);
+
+    publisher.report("a1", []);
+    await settle();
+    expect(paseo.agents.get("a1")).toEqual({});
+    expect(publisher.owed("a1")).toEqual({ blocking: 0, owed: 0 });
   });
 
-  it("asks the daemon whether an agent is deleted or archived", async () => {
-    const paseo = (agent: unknown, fail = false) =>
-      ({
-        agents: {
-          ref: () => ({
-            refresh: async () => {
-              if (fail) throw new Error("offline");
-              return agent;
-            },
-          }),
-        },
-      }) as never;
-    expect(await lookupAgents(paseo(null))("a")).toBe("gone");
-    expect(await lookupAgents(paseo({ agent: { archivedAt: "2026-12-02" } }))("a")).toBe("gone");
-    expect(await lookupAgents(paseo({ agent: { archivedAt: null } }))("a")).toBe("present");
-    expect(await lookupAgents(paseo(null, true))("a")).toBe("unknown");
+  it("writes nothing when an agent reopens owing the same, and clears what it no longer owes", async () => {
+    const list = publicList(view("todo.attention", [item("a")]))!;
+    const paseo = fakePaseo({ a1: { "attention.todo": list }, a2: { "attention.todo": list } });
+    // A new plugin process: it remembers nothing.
+    const publisher = createAttentionPublisher();
+    publisher.connect(paseo.api);
+    publisher.report("a1", [view("todo.attention", [item("a")])]);
+    publisher.report("a2", []);
+    await settle();
+    expect(paseo.patches).toEqual([{ "attention.todo": null }]);
+    expect(paseo.agents.get("a2")).toEqual({});
+  });
+
+  it("keeps a view's last list when the view fails", async () => {
+    const paseo = fakePaseo();
+    const publisher = createAttentionPublisher();
+    publisher.connect(paseo.api);
+    publisher.report("a1", [view("todo.attention", [item("a")])]);
+    publisher.report("a1", [view("todo.attention", [], { error: "boom" })]);
+    await settle();
+    expect(publisher.owed("a1").owed).toBe(1);
+    expect(paseo.agents.get("a1")).toHaveProperty(["attention.todo"]);
+  });
+
+  it("waits for an agent Paseo does not have yet, and writes the latest", async () => {
+    const paseo = fakePaseo({});
+    const publisher = createAttentionPublisher({ retryMs: [1_000, 1_000] });
+    publisher.connect(paseo.api);
+    publisher.report("a1", [view("todo.attention", [item("a")])]);
+    await settle();
+    paseo.agents.set("a1", {});
+    publisher.report("a1", [view("todo.attention", [item("b")])]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(paseo.patches).toEqual([
+      {
+        "attention.todo": expect.objectContaining({
+          items: [expect.objectContaining({ id: "b" })],
+        }),
+      },
+    ]);
+  });
+
+  it("gives up after the last retry, says so once, and tries again at the next change", async () => {
+    const warn = vi.fn();
+    const paseo = fakePaseo({});
+    const publisher = createAttentionPublisher({
+      retryMs: [10, 10],
+      logger: { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() },
+    });
+    publisher.connect(paseo.api);
+    publisher.report("a1", [view("todo.attention", [item("a")])]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(warn).toHaveBeenCalledTimes(1);
+    paseo.agents.set("a1", {});
+    publisher.report("a1", [view("todo.attention", [item("b")])]);
+    await settle();
+    expect(paseo.patches).toHaveLength(1);
   });
 });

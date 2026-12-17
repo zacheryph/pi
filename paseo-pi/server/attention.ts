@@ -1,255 +1,269 @@
 /**
- * Every agent's attention, live from the view store or saved on disk, for the plugin's RPC
- * `attention.list` and its subscription `attention.watch` (contracts in
- * `shared/attention-rpc.ts`).
+ * What each Personal Pi agent owes the user, published in the agent's Paseo metadata, where any
+ * plugin can read it (the Attention plugin does; `paseo-attention/client/items.ts` has the
+ * contract). Each extension's attention view is a key of its own: pi-todo's `todo.attention`
+ * becomes `attention.todo`, pi-git's `git.attention` becomes `attention.git`.
  *
- * An agent is listed while a Personal Pi session runs for it or it has saved attention. Its
- * entry is live once its latest connected session has sent its views; before that (starting,
- * reloading) and after the agent stopped, it is what was saved.
+ * Paseo keeps metadata with the agent: it outlasts the session and this process, and goes with the
+ * agent. It also travels with every update of the agent, to every client, so items are flattened
+ * to plain text and held to `MAX_LIST_BYTES` a key, and a write happens only when they changed.
+ * Items marked `live` end with Pi's process, so they are never published.
  *
- * Saved attention outlives its agent unless something removes it, so the RPC asks the daemon
- * about each agent that has a file and no session (`createAttentionPruner`): before it answers
- * `attention.list`, before a `attention.watch` subscriber hears anything, and once a minute while
- * one listens. A deleted or archived agent's file is removed, and a watcher hears `removed`.
+ * **Nothing in the provider may wait for a write.** The daemon runs metadata changes in the same
+ * per-agent queue as opening and closing its session, so waiting for one there would never end.
+ *
+ * What was last reported also stands in for a session's views while its Pi is between two
+ * connections (`stop-gate.ts`).
  */
-import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 
-import { ATTENTION_KINDS } from "../shared/attention.js";
-import {
-  attentionList,
-  attentionWatch,
-  type AgentAttention,
-  type AttentionEvent,
-} from "../shared/attention-rpc.js";
-import type { AttentionFiles } from "./attention-files.js";
+import { owedIn, type Owed } from "../shared/attention.js";
+import type { ChannelView, JsonValue } from "../shared/channel-protocol.js";
 import type { Logger } from "./logger.js";
-import type { ViewStore } from "./views.js";
 
-/** One agent's attention now, or undefined when it neither runs nor has anything saved. */
-export function agentAttention(
-  store: ViewStore,
-  files: AttentionFiles,
-  agentId: string,
-): AgentAttention | undefined {
-  const sessions = store.list({ agentId });
-  const latest = sessions.at(-1);
-  const connected = sessions.filter(({ sessionId }) => store.isConnected(sessionId)).at(-1);
-  if (connected)
-    return {
-      agentId,
-      state: "live",
-      running: true,
-      sessionId: connected.sessionId,
-      views: connected.views.filter((view) => ATTENTION_KINDS.includes(view.kind)),
-    };
-  const saved = files.get(agentId);
-  if (!saved && !latest) return undefined;
+/** The contract's version. */
+export const ATTENTION_VERSION = 1;
+/** Marks the keys this plugin wrote: it changes and removes no others. */
+export const ATTENTION_SOURCE = "personal-pi";
+/** The largest list, as UTF-8 JSON. */
+export const MAX_LIST_BYTES = 32 * 1024;
+/** The longest detail, in UTF-16 units: enough to know what is asked; the agent has the rest. */
+export const MAX_DETAIL = 2_000;
+/** How long to wait before writing again after a failure; after the last, the next change tries. */
+export const RETRY_MS: readonly number[] = [1_000, 2_000, 5_000, 10_000];
+
+/**
+ * Detail fields that only say when something was last looked at. They change on every poll, and
+ * publishing them would touch the agent each time.
+ */
+const VOLATILE_FIELDS = new Set(["Observed"]);
+
+type JsonObject = { [key: string]: JsonValue };
+type Lists = ReadonlyMap<string, JsonObject>;
+type PaseoAgents = Pick<PluginHandlerContext["paseo"], "agents">;
+
+/** An agent's metadata, as the publisher reads and changes it. */
+export interface AgentMetadata {
+  /** The agent's metadata now, or undefined when Paseo does not have the agent. */
+  read(agentId: string): Promise<Readonly<Record<string, unknown>> | undefined>;
+  /** Replace these keys; `null` removes one. */
+  write(agentId: string, patch: Record<string, JsonValue>): Promise<void>;
+}
+
+export const paseoMetadata = (paseo: PaseoAgents): AgentMetadata => ({
+  async read(agentId) {
+    const found = await paseo.agents.ref(agentId).refresh();
+    return found ? (found.agent.metadata ?? {}) : undefined;
+  },
+  write: (agentId, patch) => paseo.agents.ref(agentId).setMetadata(patch),
+});
+
+export interface AttentionPublisher {
+  /** Paseo's API, once a hook or handler has it: what was reported before is written now. */
+  connect(metadata: AgentMetadata): void;
+  /** Every view the agent's session holds now. Returns at once; the write follows. */
+  report(agentId: string, views: readonly ChannelView[]): void;
+  /** What the agent owed when its session last reported. */
+  owed(agentId: string): Owed;
+  /** Stop retrying. */
+  close(): void;
+}
+
+const isObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+/** `todo.attention` → `attention.todo`; undefined for an id that makes no key. */
+export function keyOf(viewId: string): string | undefined {
+  const name = viewId.replace(/\.attention$/, "").replaceAll(".", "-");
+  return /^[a-z][a-z0-9-]*$/.test(name) ? `attention.${name}` : undefined;
+}
+
+/** A pi-surface line (text, a span or several) as plain text. */
+function plain(line: JsonValue | undefined): string {
+  if (typeof line === "string") return line;
+  if (Array.isArray(line)) return line.map(plain).join("");
+  return isObject(line) && typeof line.text === "string" ? line.text : "";
+}
+
+/** A pi-surface detail (text, or blocks) as plain text. */
+export function plainDetail(detail: JsonValue | undefined): string {
+  if (typeof detail === "string") return detail;
+  if (!Array.isArray(detail)) return "";
+  const paragraphs = detail.map((block) => {
+    if (!isObject(block)) return "";
+    if (typeof block.heading === "string") return block.heading;
+    if (typeof block.text === "string") return block.text;
+    if (Array.isArray(block.bullets)) return block.bullets.map((b) => `• ${plain(b)}`).join("\n");
+    if (Array.isArray(block.lines)) return block.lines.map(plain).join("\n");
+    if (Array.isArray(block.fields))
+      return block.fields
+        .flatMap((field) =>
+          Array.isArray(field) && !VOLATILE_FIELDS.has(plain(field[0]))
+            ? [`${plain(field[0])}: ${plain(field[1])}`]
+            : [],
+        )
+        .join("\n");
+    return "";
+  });
+  return paragraphs.filter(Boolean).join("\n\n");
+}
+
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+
+function publicItem(item: JsonObject): JsonObject | undefined {
+  const title = plain(item.title);
+  if (typeof item.id !== "string" || !title) return undefined;
+  const detail = clip(plainDetail(item.detail), MAX_DETAIL);
   return {
-    agentId,
-    state: "saved",
-    running: latest !== undefined,
-    sessionId: latest?.sessionId ?? null,
-    ...(saved ? { savedAt: saved.savedAt } : {}),
-    views: saved?.views ?? [],
+    id: item.id,
+    title,
+    ...(typeof item.category === "string" ? { category: item.category } : {}),
+    ...(typeof item.reason === "string" && item.reason ? { reason: item.reason } : {}),
+    ...(detail ? { detail } : {}),
+    ...(item.state === "stale" ? { state: "stale" } : {}),
+    ...(typeof item.since === "number" ? { since: item.since } : {}),
+    ...(isObject(item.link) ? { link: item.link } : {}),
   };
 }
 
-/** Every agent the filter selects that runs or has saved attention, by id. */
-export function listAttention(
-  store: ViewStore,
-  files: AttentionFiles,
-  filter: { agentId?: string } = {},
-): AgentAttention[] {
-  const ids = new Set<string>();
-  for (const { agentId } of store.list(filter)) if (agentId !== null) ids.add(agentId);
-  for (const { agentId } of files.list())
-    if (filter.agentId === undefined || filter.agentId === agentId) ids.add(agentId);
-  return [...ids]
-    .sort()
-    .map((agentId) => agentAttention(store, files, agentId))
-    .filter((entry): entry is AgentAttention => entry !== undefined);
+/** An attention view as its key holds it, or undefined when it owes nothing that lasts. */
+export function publicList(view: ChannelView, limit = MAX_LIST_BYTES): JsonObject | undefined {
+  const model = isObject(view.model) ? view.model : {};
+  const all = Array.isArray(model.items) ? model.items : [];
+  const lasting = all.filter((item) => !(isObject(item) && item.live === true));
+  const counted = typeof model.total === "number" ? model.total : all.length;
+  const total = Math.max(lasting.length, counted - (all.length - lasting.length));
+  if (total <= 0) return undefined;
+  let items: JsonObject[] = lasting.flatMap((item) => {
+    const found = isObject(item) ? publicItem(item) : undefined;
+    return found ? [found] : [];
+  });
+  const list = () => ({ version: ATTENTION_VERSION, source: ATTENTION_SOURCE, items, total });
+  // Too large: the details go first, then the last items; `total` still counts them.
+  if (bytes(list()) > limit) items = items.map(({ detail: _detail, ...item }) => item);
+  while (items.length && bytes(list()) > limit) items = items.slice(0, -1);
+  return list();
 }
 
 /**
- * Hear what changes in the attention of the agents the filter selects: first an `agent` event
- * for each one now, then one each time an agent's entry changes, and `removed` when it goes.
- * Returns the unsubscribe.
+ * JSON with sorted keys, so a list read back from Paseo compares equal however it was stored.
  */
-export function watchAttention(
-  store: ViewStore,
-  files: AttentionFiles,
-  filter: { agentId?: string },
-  listener: (event: AttentionEvent) => void,
-): () => void {
-  /** What the listener last heard of each agent. */
-  const heard = new Map<string, string>();
-  const report = (agentId: string) => {
-    if (filter.agentId !== undefined && filter.agentId !== agentId) return;
-    const entry = agentAttention(store, files, agentId);
-    if (!entry) {
-      if (heard.delete(agentId)) listener({ type: "removed", agentId });
-      return;
-    }
-    const key = JSON.stringify(entry);
-    if (heard.get(agentId) === key) return;
-    heard.set(agentId, key);
-    listener({ type: "agent", ...entry });
-  };
-  for (const entry of listAttention(store, files, filter)) {
-    heard.set(entry.agentId, JSON.stringify(entry));
-    listener({ type: "agent", ...entry });
-  }
-  const offViews = store.watch(filter, (event) => {
-    if (event.agentId !== null) report(event.agentId);
-  });
-  const offFiles = files.watch(report);
-  return () => {
-    offViews();
-    offFiles();
-  };
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, each: unknown) =>
+    isObject(each)
+      ? Object.fromEntries(Object.entries(each).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : each,
+  ) ?? "";
+
+/** What to change in the agent's metadata to hold exactly these lists, leaving others' keys. */
+export function metadataPatch(
+  metadata: Readonly<Record<string, unknown>>,
+  lists: Lists,
+): Record<string, JsonValue> {
+  const patch: Record<string, JsonValue> = {};
+  for (const [key, list] of lists)
+    if (canonical(metadata[key]) !== canonical(list)) patch[key] = list;
+  for (const [key, value] of Object.entries(metadata))
+    if (
+      key.startsWith("attention.") &&
+      !lists.has(key) &&
+      isObject(value) &&
+      value.source === ATTENTION_SOURCE
+    )
+      patch[key] = null;
+  return patch;
 }
 
-/** Whether an agent is still there for its saved attention: `unknown` when the daemon can't say. */
-export type AgentPresence = "present" | "gone" | "unknown";
-export type AgentLookup = (agentId: string) => Promise<AgentPresence>;
+export function createAttentionPublisher(
+  options: { logger?: Logger; retryMs?: readonly number[] } = {},
+): AttentionPublisher {
+  const { logger } = options;
+  const retryMs = options.retryMs ?? RETRY_MS;
+  const agents = new Map<
+    string,
+    {
+      lists: Lists;
+      owed: Owed;
+      /** The lists changed since the last write that went through. */
+      dirty: boolean;
+      writing: boolean;
+      failures: number;
+      timer: ReturnType<typeof setTimeout> | undefined;
+    }
+  >();
+  let metadata: AgentMetadata | undefined;
+  let closed = false;
 
-type PaseoApi = PluginHandlerContext["paseo"];
-
-/** Ask the daemon (`fetch_agent_request`, which loads nothing): gone when deleted or archived. */
-export const lookupAgents =
-  (paseo: PaseoApi): AgentLookup =>
-  async (agentId) => {
+  const sync = async (agentId: string) => {
+    const agent = agents.get(agentId);
+    if (!agent || !metadata || agent.writing || agent.timer || closed) return;
+    agent.writing = true;
     try {
-      const found = await paseo.agents.ref(agentId).refresh();
-      if (!found) return "gone";
-      return found.agent.archivedAt ? "gone" : "present";
-    } catch {
-      return "unknown";
-    }
-  };
-
-/** How long an agent found present is not asked about again. */
-export const PRUNE_RECHECK_MS = 30_000;
-/** How often a watched list is pruned while someone listens. */
-export const PRUNE_INTERVAL_MS = 60_000;
-/** How long a list or a new watch waits for pruning at most before it answers anyway. */
-export const PRUNE_WAIT_MS = 3_000;
-
-/**
- * Removes the saved attention of agents the daemon no longer has, or has archived. Only agents
- * with a saved file and no session are asked about; one found present is not asked again for
- * `PRUNE_RECHECK_MS`. Calls made while a pruning runs share it.
- */
-export function createAttentionPruner(
-  store: ViewStore,
-  files: AttentionFiles,
-  options: { now?: () => number; logger?: Logger; recheckMs?: number } = {},
-): (lookup: AgentLookup) => Promise<void> {
-  const now = options.now ?? Date.now;
-  const recheckMs = options.recheckMs ?? PRUNE_RECHECK_MS;
-  const present = new Map<string, number>();
-  let running: Promise<void> | undefined;
-  const prune = async (lookup: AgentLookup) => {
-    const candidates = files
-      .list()
-      .map(({ agentId }) => agentId)
-      .filter((agentId) => store.list({ agentId }).length === 0)
-      .filter((agentId) => (present.get(agentId) ?? -Infinity) + recheckMs <= now());
-    const answers = await Promise.all(
-      candidates.map(async (id) => [id, await lookup(id)] as const),
-    );
-    for (const [agentId, presence] of answers) {
-      if (presence === "present") present.set(agentId, now());
-      if (presence !== "gone" || store.list({ agentId }).length) continue;
-      present.delete(agentId);
-      options.logger?.info(
-        { agentId },
-        "Personal Pi forgets the saved attention of a deleted or archived agent",
-      );
-      files.remove(agentId);
-    }
-  };
-  return (lookup) => {
-    running ??= prune(lookup).finally(() => {
-      running = undefined;
-    });
-    return running;
-  };
-}
-
-/** The part of the plugin's server context that serves RPC and subscriptions. */
-export type AttentionRpcServer = Pick<PluginServerContext, "handle">;
-
-const bounded = (work: Promise<void>, ms: number) =>
-  new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    timer.unref?.();
-    work.then(
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-    );
-  });
-
-/**
- * Serve `attention.list` and `attention.watch`. With `prune`, each first removes what deleted
- * or archived agents left (through the handler's `paseo`), waiting `PRUNE_WAIT_MS` at most, and
- * a watch prunes again every `PRUNE_INTERVAL_MS` while it lasts.
- */
-export function serveAttention(
-  server: AttentionRpcServer,
-  store: ViewStore,
-  files: AttentionFiles,
-  options: {
-    prune?: (lookup: AgentLookup) => Promise<void>;
-    lookup?: (paseo: PaseoApi) => AgentLookup;
-    waitMs?: number;
-    intervalMs?: number;
-  } = {},
-): void {
-  const { prune } = options;
-  const lookup = options.lookup ?? lookupAgents;
-  const waitMs = options.waitMs ?? PRUNE_WAIT_MS;
-  const intervalMs = options.intervalMs ?? PRUNE_INTERVAL_MS;
-  const pruned = (context: Partial<PluginHandlerContext> | undefined) =>
-    prune && context?.paseo ? bounded(prune(lookup(context.paseo)), waitMs) : undefined;
-  server.handle(attentionList, (input, context) => {
-    const list = () => ({ agents: listAttention(store, files, input) });
-    const pruning = pruned(context);
-    return pruning ? pruning.then(list) : list();
-  });
-  server.handle(attentionWatch, (input, context) => {
-    const { push, signal } = context;
-    if (signal.aborted) return;
-    let off: (() => void) | undefined;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const start = () => {
-      if (signal.aborted) return;
-      off = watchAttention(store, files, input, (event) => {
-        // An event pushed after the subscriber left is dropped; nothing to report.
-        push(event).catch(() => undefined);
-      });
-      if (prune && context.paseo) {
-        const again = lookup(context.paseo);
-        timer = setInterval(() => void prune(again).catch(() => undefined), intervalMs);
-        timer.unref?.();
+      while (agent.dirty) {
+        agent.dirty = false;
+        const now = await metadata.read(agentId);
+        // A new agent's session reports before Paseo can look the agent up.
+        if (!now) throw new Error("Paseo does not have the agent");
+        const patch = metadataPatch(now, agent.lists);
+        if (Object.keys(patch).length) await metadata.write(agentId, patch);
+        agent.failures = 0;
       }
-    };
-    signal.addEventListener(
-      "abort",
-      () => {
-        off?.();
-        if (timer) clearInterval(timer);
-      },
-      { once: true },
-    );
-    const pruning = pruned(context);
-    if (pruning) void pruning.then(start);
-    else start();
-  });
+    } catch (error) {
+      agent.dirty = true;
+      const wait = retryMs[agent.failures];
+      agent.failures += 1;
+      if (wait === undefined) {
+        agent.failures = 0;
+        logger?.warn({ agentId, err: error }, "Personal Pi could not publish what an agent owes");
+      } else if (!closed) {
+        agent.timer = setTimeout(() => {
+          agent.timer = undefined;
+          void sync(agentId);
+        }, wait);
+        agent.timer.unref?.();
+      }
+    } finally {
+      agent.writing = false;
+    }
+  };
+
+  return {
+    connect(next) {
+      metadata = next;
+      for (const agentId of agents.keys()) void sync(agentId);
+    },
+    report(agentId, views) {
+      const before = agents.get(agentId);
+      const lists = new Map<string, JsonObject>();
+      for (const view of views) {
+        const key = view.kind === "attention" ? keyOf(view.id) : undefined;
+        if (key === undefined) continue;
+        // A view that failed says nothing: what it last held stands.
+        const list = view.error === undefined ? publicList(view) : before?.lists.get(key);
+        if (list) lists.set(key, list);
+      }
+      const total = [...lists.values()].reduce((sum, list) => sum + Number(list.total), 0);
+      const owed = { blocking: 0, owed: total };
+      if (before && canonical([...before.lists]) === canonical([...lists])) return;
+      if (before) Object.assign(before, { lists, owed, dirty: true });
+      else
+        agents.set(agentId, {
+          lists,
+          owed,
+          dirty: true,
+          writing: false,
+          failures: 0,
+          timer: undefined,
+        });
+      void sync(agentId);
+    },
+    owed: (agentId) => agents.get(agentId)?.owed ?? owedIn([]),
+    close() {
+      closed = true;
+      for (const { timer } of agents.values()) clearTimeout(timer);
+    },
+  };
 }

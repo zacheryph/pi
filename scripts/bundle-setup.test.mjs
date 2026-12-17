@@ -37,6 +37,7 @@ void test("setup skips repeat installs, retries bb failures and reports when Pi 
   write("bb-ideas/package.json", { name: "ideas-plugin" });
   write("bb-personal-pi/package.json", { name: "personal-pi-plugin" });
   write("paseo-pi/package.json", { name: "paseo-plugin-personal-pi" });
+  write("paseo-attention/package.json", { name: "paseo-plugin-attention" });
   write("paseo-ideas/package.json", { name: "paseo-plugin-ideas" });
   write("paseo-now-playing/package.json", { name: "paseo-plugin-now-playing" });
 
@@ -119,6 +120,7 @@ export const SettingsManager = { create: (_, agentDir) => ({
     "npm bb-ideas",
     "npm bb-personal-pi",
     "npm paseo-pi",
+    "npm paseo-attention",
     "npm paseo-ideas",
     "npm paseo-now-playing",
     "pi install",

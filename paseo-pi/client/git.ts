@@ -172,8 +172,8 @@ export interface GitPillStore {
 }
 
 /**
- * Every agent's Git pill, kept from one `views.watch` subscription for `git.summary` alone, as
- * the attention store does: started over by `keepWatching` after Paseo closes it.
+ * Every agent's Git pill, kept from one `views.watch` subscription for `git.summary` alone,
+ * started over by `keepWatching` after Paseo closes it.
  */
 export function createGitPillStore(
   subscribe: Subscribe<GitSummaryEvent>,

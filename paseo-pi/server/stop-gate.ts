@@ -9,12 +9,12 @@
  *   at most `FIRST_VIEWS_TIMEOUT_MS` from the open, and the plugin logs when it gives up.
  * - **While something is owed.** A blocking row (an open questionnaire, a dialog) or an owed
  *   item in any attention view (`shared/attention.ts`) holds the session, read from the
- *   session's views while it is connected, else from what was saved for its agent.
- * - **Saved attention holds only for a while.** Between connections (Pi reloading, a reopen
- *   whose Pi has not connected yet) what was saved stands in for the views, but only for
- *   `SAVED_HOLD_MS` after the last connection ended, or after the open when none has begun. A
- *   Pi that never connects again would otherwise keep a reopened runtime forever. Letting it
- *   stop loses nothing: the saved file stays, and an action on it reopens the agent.
+ *   session's views while it is connected, else from what its agent last reported.
+ * - **An earlier report holds only for a while.** Between connections (Pi reloading, a reopen
+ *   whose Pi has not connected yet) what the agent last reported stands in for the views, but
+ *   only for `REPORTED_HOLD_MS` after the last connection ended, or after the open when none has
+ *   begun. A Pi that never connects again would otherwise keep a reopened runtime forever.
+ *   Letting it stop loses nothing: what it owes stays in the agent's metadata.
  *
  * The gate logs each change of what holds a session once, not every probe.
  */
@@ -23,11 +23,11 @@ import type { Logger } from "./logger.js";
 
 /** How long after an open a session waits for its extension's first views at most. */
 export const FIRST_VIEWS_TIMEOUT_MS = 60_000;
-/** How long after a connection ends, or the session opens, what was saved still holds it. */
-export const SAVED_HOLD_MS = 60_000;
+/** How long after a connection ends, or the session opens, an earlier report still holds it. */
+export const REPORTED_HOLD_MS = 60_000;
 
-/** Where what a session owes was read from: its connected views, or its agent's saved file. */
-export type OwedSource = "live" | "saved";
+/** Where what a session owes was read from: its connected views, or its agent's last report. */
+export type OwedSource = "live" | "reported";
 
 /** Why a session may not stop now, or `null` when the gate lets it. */
 export type StopHold = "first-views" | "owed" | null;
@@ -37,7 +37,7 @@ export interface StopGate {
   open(sessionId: string, expectViews: boolean): void;
   /** The session's extension sent its views: the first ends the wait. */
   views(sessionId: string): void;
-  /** The session's connection ended: what was saved holds it for `SAVED_HOLD_MS` from now. */
+  /** The session's connection ended: its last report holds it for `REPORTED_HOLD_MS` from now. */
   disconnected(sessionId: string): void;
   /** Forget the session. */
   close(sessionId: string): void;
@@ -46,10 +46,15 @@ export interface StopGate {
 }
 
 export function createStopGate(
-  options: { timeoutMs?: number; savedHoldMs?: number; now?: () => number; logger?: Logger } = {},
+  options: {
+    timeoutMs?: number;
+    reportedHoldMs?: number;
+    now?: () => number;
+    logger?: Logger;
+  } = {},
 ): StopGate {
   const timeoutMs = options.timeoutMs ?? FIRST_VIEWS_TIMEOUT_MS;
-  const savedHoldMs = options.savedHoldMs ?? SAVED_HOLD_MS;
+  const reportedHoldMs = options.reportedHoldMs ?? REPORTED_HOLD_MS;
   const now = options.now ?? Date.now;
   const { logger } = options;
   const sessions = new Map<
@@ -59,10 +64,10 @@ export function createStopGate(
       waiting: boolean;
       gaveUp: boolean;
       last: StopHold | undefined;
-      /** When the saved file started standing in for the views: the open, or a connection's end. */
+      /** When the last report started standing in for the views: the open, or a connection's end. */
       unheardSince: number;
-      /** The saved file's hold ran out, and the log said so. */
-      savedExpired: boolean;
+      /** The last report's hold ran out, and the log said so. */
+      reportExpired: boolean;
     }
   >();
 
@@ -75,7 +80,7 @@ export function createStopGate(
         gaveUp: false,
         last: undefined,
         unheardSince: at,
-        savedExpired: false,
+        reportExpired: false,
       });
     },
     views(sessionId) {
@@ -86,7 +91,7 @@ export function createStopGate(
       const session = sessions.get(sessionId);
       if (!session) return;
       session.unheardSince = now();
-      session.savedExpired = false;
+      session.reportExpired = false;
     },
     close(sessionId) {
       sessions.delete(sessionId);
@@ -101,18 +106,18 @@ export function createStopGate(
           session.gaveUp = true;
           logger?.warn(
             { sessionId, waitedMs: timeoutMs },
-            "Personal Pi heard no views from the session's Pi in time: it may stop with nothing saved",
+            "Personal Pi heard no views from the session's Pi in time: it may stop before it says what it owes",
           );
         }
       }
       let owes = owed.blocking > 0 || owed.owed > 0;
-      if (owes && source === "saved" && now() - session.unheardSince >= savedHoldMs) {
+      if (owes && source === "reported" && now() - session.unheardSince >= reportedHoldMs) {
         owes = false;
-        if (!session.savedExpired) {
-          session.savedExpired = true;
+        if (!session.reportExpired) {
+          session.reportExpired = true;
           logger?.warn(
-            { sessionId, waitedMs: savedHoldMs },
-            "Personal Pi heard nothing from the session's Pi in time: its saved attention no longer holds it",
+            { sessionId, waitedMs: reportedHoldMs },
+            "Personal Pi heard nothing from the session's Pi in time: what it last reported no longer holds it",
           );
         }
       }

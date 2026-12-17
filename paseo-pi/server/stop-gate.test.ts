@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Logger } from "./logger.js";
-import { createStopGate, FIRST_VIEWS_TIMEOUT_MS, SAVED_HOLD_MS } from "./stop-gate.js";
+import { createStopGate, FIRST_VIEWS_TIMEOUT_MS, REPORTED_HOLD_MS } from "./stop-gate.js";
 
 const none = { blocking: 0, owed: 0 };
 
@@ -43,7 +43,7 @@ describe("the stop gate", () => {
       ["info", "Personal Pi keeps the session until its Pi sends its views"],
       [
         "warn",
-        "Personal Pi heard no views from the session's Pi in time: it may stop with nothing saved",
+        "Personal Pi heard no views from the session's Pi in time: it may stop before it says what it owes",
       ],
       ["info", "Personal Pi lets the session stop: nothing is owed"],
     ]);
@@ -76,7 +76,7 @@ describe("the stop gate", () => {
     gate.open("s1", true);
     expect(gate.hold("s1", none)).toBe("first-views");
   });
-  it("holds from saved attention only for a while after the last connection ended", () => {
+  it("holds from an earlier report only for a while after the last connection ended", () => {
     let now = 0;
     const { logger, lines } = recording();
     const gate = createStopGate({ now: () => now, logger });
@@ -84,24 +84,24 @@ describe("the stop gate", () => {
     gate.open("s1", true);
     gate.views("s1");
     // Connected, what it owes holds it however long that takes.
-    now = 10 * SAVED_HOLD_MS;
+    now = 10 * REPORTED_HOLD_MS;
     expect(gate.hold("s1", owed, "live")).toBe("owed");
-    // Its connection ended (a reload in Pi): the saved file holds it, for a while.
+    // Its connection ended (a reload in Pi): the last report holds it, for a while.
     gate.disconnected("s1");
-    now += SAVED_HOLD_MS - 1;
-    expect(gate.hold("s1", owed, "saved")).toBe("owed");
+    now += REPORTED_HOLD_MS - 1;
+    expect(gate.hold("s1", owed, "reported")).toBe("owed");
     now += 1;
-    expect(gate.hold("s1", owed, "saved")).toBeNull();
-    expect(gate.hold("s1", owed, "saved")).toBeNull();
+    expect(gate.hold("s1", owed, "reported")).toBeNull();
+    expect(gate.hold("s1", owed, "reported")).toBeNull();
     // A new connection, and later its end, start the hold again.
     gate.views("s1");
     expect(gate.hold("s1", owed, "live")).toBe("owed");
     gate.disconnected("s1");
-    expect(gate.hold("s1", owed, "saved")).toBe("owed");
+    expect(gate.hold("s1", owed, "reported")).toBe("owed");
     expect(lines.filter(([level]) => level === "warn")).toEqual([
       [
         "warn",
-        "Personal Pi heard nothing from the session's Pi in time: its saved attention no longer holds it",
+        "Personal Pi heard nothing from the session's Pi in time: what it last reported no longer holds it",
       ],
     ]);
   });

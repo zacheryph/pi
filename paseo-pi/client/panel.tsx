@@ -641,7 +641,7 @@ function LoadedDetail(props: {
 // Detail blocks and text
 // ---------------------------------------------------------------------------------------------
 
-export function Blocks({ look, blocks }: { look: Look; blocks: readonly Block[] }) {
+function Blocks({ look, blocks }: { look: Look; blocks: readonly Block[] }) {
   if (!blocks.length)
     return <Text style={{ color: look.colors.foregroundMuted, fontSize: 13 }}>No details.</Text>;
   return (
@@ -707,7 +707,7 @@ function BlockView({ look, block }: { look: Look; block: Block }) {
   return <Text style={{ color: toneColor(block.tone, colors), fontSize: 13 }}>{block.text}</Text>;
 }
 
-export function LineText(props: { look: Look; line: Line; size: number; muted?: boolean }) {
+function LineText(props: { look: Look; line: Line; size: number; muted?: boolean }) {
   const { colors } = props.look;
   return (
     <Text

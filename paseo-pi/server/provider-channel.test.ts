@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,7 +14,7 @@ import personalPiChannel, { type ChannelPiApi, type ChannelSessionContext } from
 import { testBus } from "../pi/test-utils/bus.js";
 import { CHANNEL_ENV, CHANNEL_TOKEN_ENV } from "../shared/channel-protocol.js";
 import { createActionRouter, type ActionRouter } from "./actions.js";
-import { createAttentionFiles, type AttentionFiles } from "./attention-files.js";
+import { createAttentionPublisher, type AttentionPublisher } from "./attention.js";
 import { createStopGate, type StopGate } from "./stop-gate.js";
 import type { Logger } from "./logger.js";
 import type { PiRuntime, PiStartSessionInput } from "./runtime.js";
@@ -48,7 +48,7 @@ async function sendOpen(
   views?: ViewStore,
   actions?: ActionRouter,
   more: {
-    attention?: AttentionFiles;
+    attention?: AttentionPublisher;
     stopGate?: StopGate;
     subagentListWaitMs?: number;
     /** Reopen Pi's saved session, replaying its history. */
@@ -479,7 +479,7 @@ describe("the session's channel", () => {
       ],
     ]);
 
-    // Answered elsewhere (the Attention screen): the card in the agent resolves.
+    // Answered elsewhere (another client, through the router): the card in the agent resolves.
     open = ["call-2"];
     views.changed("ask.questions");
     await vi.waitFor(() => expect(permissions()).toEqual(["pi-ask:call-1", "pi-ask:call-2"]));
@@ -780,14 +780,18 @@ describe("stopping a session", () => {
     total: 1,
   };
 
-  async function attentionFiles() {
-    const directory = await mkdtemp(path.join(tmpdir(), "personal-pi-attention-"));
-    const files = createAttentionFiles({ directory });
-    onTestFinished(async () => {
-      await files.flush();
-      await rm(directory, { recursive: true, force: true });
+  /** A publisher on a fake Paseo that holds one agent's metadata, as the daemon does. */
+  function attentionOnPaseo(metadata: Record<string, unknown> = {}) {
+    const attention = createAttentionPublisher();
+    attention.connect({
+      read: async () => metadata,
+      async write(_agentId, patch) {
+        for (const [key, value] of Object.entries(patch))
+          if (value === null) delete metadata[key];
+          else metadata[key] = value;
+      },
     });
-    return { files, file: path.join(directory, "agent-1.json") };
+    return { attention, metadata };
   }
 
   /** Ask whether the session may stop, as Paseo's idle sweep does, and read the answer. */
@@ -820,11 +824,11 @@ describe("stopping a session", () => {
     return { bus, changed: () => views.changed("todo.attention") };
   }
 
-  test("answers no until its Pi sends its views, then while a task waits, and saves it", async () => {
-    const { files, file } = await attentionFiles();
+  test("answers no until its Pi sends its views, then while a task waits, and publishes it", async () => {
+    const { attention, metadata } = attentionOnPaseo({ "linear.issue": "X-1" });
     const pi = new FakePi();
     const { connection, events, until } = await sendOpen(pi, EXTENSION, undefined, undefined, {
-      attention: files,
+      attention,
     });
     await until("session.ready");
     // Pi runs, but its extension has not said what the session owes yet.
@@ -833,70 +837,67 @@ describe("stopping a session", () => {
     let waiting = true;
     const todo = todoBus(() => waiting);
     runExtension(pi.recordedLaunches[0]!.env!, todo.bus);
-    await vi.waitFor(() => expect(files.get("agent-1")?.views).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(metadata["attention.todo"]).toEqual({
+        version: 1,
+        source: "personal-pi",
+        items: [{ id: "task:limit", category: "waiting", title: "Which retry limit?", since: 1 }],
+        total: 1,
+      }),
+    );
     expect(await probe(connection, events)).toBe(false);
-    await files.flush();
-    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
-      agentId: "agent-1",
-      sessionId: "session-1",
-      views: [{ id: "todo.attention", kind: "attention", model: waitingTask }],
-    });
 
-    // Answered: nothing is owed, the file goes, and the session may stop.
+    // Answered: nothing is owed, the key goes, and the session may stop.
     waiting = false;
     todo.changed();
-    await vi.waitFor(() => expect(files.get("agent-1")).toBeUndefined());
+    await vi.waitFor(() => expect(metadata).toEqual({ "linear.issue": "X-1" }));
     expect(await probe(connection, events)).toBe(true);
-    await files.flush();
-    expect(existsSync(file)).toBe(false);
   });
 
-  test("keeps what is owed on close, and holds the reopened session from it until its Pi says otherwise", async () => {
-    const { files, file } = await attentionFiles();
-    const first = new FakePi();
-    const opened = await sendOpen(first, EXTENSION, undefined, undefined, { attention: files });
-    await opened.until("session.ready");
-    const extension = runExtension(first.recordedLaunches[0]!.env!, todoBus(() => true).bus);
-    await vi.waitFor(() => expect(files.get("agent-1")).toBeDefined());
-    // The extension's end and the session's close keep what was saved.
-    extension.quit();
-    await opened.connection.send({
-      type: "session.close",
-      requestId: "close-1",
-      sessionId: "session-1",
-    });
-    await opened.until("session.closed");
-    expect(JSON.parse(readFileSync(file, "utf8")).views).toHaveLength(1);
-    await opened.connection.close();
-
-    // A later plugin process reads it back; the reopened session waits for its views, and
-    // then holds because the task still waits.
-    const later = createAttentionFiles({ directory: path.dirname(file) });
-    const second = new FakePi();
-    const reopened = await sendOpen(second, EXTENSION, undefined, undefined, { attention: later });
-    await reopened.until("session.ready");
-    expect(later.get("agent-1")?.views).toHaveLength(1);
-    expect(await probe(reopened.connection, reopened.events)).toBe(false);
-    const again = runExtension(second.recordedLaunches[0]!.env!, todoBus(() => true).bus);
-    const owed = "Personal Pi keeps the session: something is owed";
-    await vi.waitFor(async () => {
-      expect(await probe(reopened.connection, reopened.events)).toBe(false);
-      expect(reopened.lines.map((line) => line.message)).toContain(owed);
-    });
-    // Between two connections (a reload in Pi), what was saved still holds it.
-    again.quit();
-    await vi.waitFor(() =>
-      expect(reopened.lines.map((line) => line.message)).toContain("Pi channel: closed"),
+  test("keeps what is owed on close, and holds the session from it between connections", async () => {
+    const { attention, metadata } = attentionOnPaseo();
+    const pi = new FakePi();
+    const { connection, events, lines, until } = await sendOpen(
+      pi,
+      EXTENSION,
+      undefined,
+      undefined,
+      { attention },
     );
-    expect(await probe(reopened.connection, reopened.events)).toBe(false);
+    await until("session.ready");
+    const extension = runExtension(pi.recordedLaunches[0]!.env!, todoBus(() => true).bus);
+    await vi.waitFor(() => expect(metadata).toHaveProperty(["attention.todo"]));
+    // Between two connections (a reload in Pi), what it last reported still holds it.
+    extension.quit();
+    await vi.waitFor(() =>
+      expect(lines.map((line) => line.message)).toContain("Pi channel: closed"),
+    );
+    expect(await probe(connection, events)).toBe(false);
+    await connection.send({ type: "session.close", requestId: "close-1", sessionId: "session-1" });
+    await until("session.closed");
+    expect(metadata).toHaveProperty(["attention.todo"]);
+  });
+
+  test("closes a session while Paseo has not finished a metadata write", async () => {
+    // The daemon queues the write behind the close, so a close that waited for it would hang.
+    const attention = createAttentionPublisher();
+    const write = vi.fn(() => new Promise<void>(() => undefined));
+    attention.connect({ read: async () => ({}), write });
+    const pi = new FakePi();
+    const { connection, until } = await sendOpen(pi, EXTENSION, undefined, undefined, {
+      attention,
+    });
+    await until("session.ready");
+    runExtension(pi.recordedLaunches[0]!.env!, todoBus(() => true).bus);
+    await vi.waitFor(() => expect(write).toHaveBeenCalled());
+    await connection.send({ type: "session.close", requestId: "close-1", sessionId: "session-1" });
+    await until("session.closed");
   });
 
   test("lets a session go whose Pi never connects, once the bound has passed", async () => {
-    const { files } = await attentionFiles();
     let now = 0;
     const pi = new FakePi();
     const { connection, events, until } = await sendOpen(pi, EXTENSION, undefined, undefined, {
-      attention: files,
       stopGate: createStopGate({ now: () => now, timeoutMs: 1_000 }),
     });
     await until("session.ready");
@@ -905,28 +906,28 @@ describe("stopping a session", () => {
     expect(await probe(connection, events)).toBe(true);
   });
 
-  test("holds a reopened session from what was saved only for a while, when its Pi never connects", async () => {
-    const { files } = await attentionFiles();
-    // An earlier session saved a waiting task for the agent.
-    files.save("agent-1", "session-0", [
+  test("holds a reopened session from an earlier report only for a while, when its Pi never connects", async () => {
+    const { attention, metadata } = attentionOnPaseo();
+    // An earlier session reported a waiting task for the agent.
+    attention.report("agent-1", [
       { id: "todo.attention", kind: "attention", title: "Todos", model: waitingTask },
     ]);
     let now = 0;
     const pi = new FakePi();
     const { connection, events, until } = await sendOpen(pi, EXTENSION, undefined, undefined, {
-      attention: files,
-      stopGate: createStopGate({ now: () => now, timeoutMs: 1_000, savedHoldMs: 5_000 }),
+      attention,
+      stopGate: createStopGate({ now: () => now, timeoutMs: 1_000, reportedHoldMs: 5_000 }),
     });
     await until("session.ready");
-    // Its Pi never connects: the first-views wait ends, the saved task still holds it...
+    // Its Pi never connects: the first-views wait ends, the reported task still holds it...
     now = 1_000;
     expect(await probe(connection, events)).toBe(false);
     now = 4_999;
     expect(await probe(connection, events)).toBe(false);
-    // ...but only for a while after the open, and the file stays for the screen and a reopen.
+    // ...but only for a while after the open, and what it owes stays published.
     now = 5_000;
     expect(await probe(connection, events)).toBe(true);
-    expect(files.get("agent-1")?.views).toHaveLength(1);
+    expect(metadata).toHaveProperty(["attention.todo"]);
   });
 
   test("lets a session go at once that runs without the internal extension", async () => {
