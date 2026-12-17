@@ -65,6 +65,9 @@ export interface PiStartSessionInput {
   extraArgs?: string[];
 }
 
+/** What Pi did with a steer: queued it into its run, started a run, or an input hook took it. */
+export type PiSteerDisposition = "queued" | "started" | "handled";
+
 export interface PiRuntimeSession {
   readonly environment: Record<string, string>;
   onEvent(callback: (event: PiRuntimeEvent) => void): () => void;
@@ -72,10 +75,11 @@ export interface PiRuntimeSession {
     message: string,
     images?: Array<{ type: "image"; data: string; mimeType: string }>,
   ): Promise<PiPromptAck>;
+  /** Into the running turn; a message that arrives as the run ends starts a new one. */
   steer(
     message: string,
     images?: Array<{ type: "image"; data: string; mimeType: string }>,
-  ): Promise<void>;
+  ): Promise<PiSteerDisposition>;
   clearQueue(): Promise<void>;
   compact(customInstructions?: string): Promise<void>;
   setAutoCompaction(enabled: boolean): Promise<void>;

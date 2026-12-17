@@ -2940,16 +2940,60 @@ describe("PiRpcAgentSession steering", () => {
     expect(fakeSession.controlRequests).toEqual([]);
   });
 
-  test("falls back when the Pi binary lacks the steer RPC", async () => {
+  // The run can end while the message is on its way: Pi then starts a run for it. Reporting it
+  // as not delivered would have it sent twice.
+  test.each(["before", "after"] as const)(
+    "accepts a steer Pi ran as its own turn, the old one ending %s Pi answered",
+    async (when) => {
+      const { pi, session, events } = await createSession();
+      const fakeSession = pi.latestSession();
+      const { turnId } = await session.startTurn("run", { clientMessageId: "client-prompt-1" });
+      await flushTurnScheduling();
+      fakeSession.emit({ type: "agent_start" });
+      fakeSession.emit({ type: "turn_start" });
+      fakeSession.steerDisposition = "started";
+      if (when === "before") fakeSession.onSteer = () => fakeSession.finishTurn();
+
+      const result = await session.steerActiveTurn("merge both", {
+        expectedTurnId: turnId,
+        clientMessageId: "client-steer-1",
+      });
+      if (when === "after") fakeSession.finishTurn();
+      await events.nextTurnCompletion();
+
+      expect(result).toEqual({ status: "accepted" });
+      fakeSession.emit({ type: "agent_start" });
+      fakeSession.emit({ type: "turn_start" });
+      fakeSession.finishSubmittedUserMessage({
+        id: "entry-steer-1",
+        parentId: null,
+        text: "merge both",
+      });
+      expect(events.timelineItems()).toContainEqual({
+        type: "user_message",
+        text: "merge both",
+        messageId: "entry-steer-1",
+        clientMessageId: "client-steer-1",
+      });
+    },
+  );
+
+  test("forgets a steer whose text never came back once the run it started ends", async () => {
     const { pi, session } = await createSession();
     const fakeSession = pi.latestSession();
     const { turnId } = await session.startTurn("run");
-    fakeSession.steerError = new Error("Unknown command: steer");
+    await flushTurnScheduling();
+    fakeSession.steerDisposition = "started";
+    await session.steerActiveTurn("an input hook rewrites this", { expectedTurnId: turnId });
+    fakeSession.finishTurn();
+    await flushTurnScheduling();
+    expect(await session.canStopRuntime()).toBe(false);
 
-    const result = await session.steerActiveTurn("steer", { expectedTurnId: turnId });
-
-    expect(result).toEqual({ status: "unavailable" });
-    expect(fakeSession.steerCalls).toEqual([{ message: "steer", imageCount: 0 }]);
+    fakeSession.emit({ type: "agent_start" });
+    fakeSession.emit({ type: "turn_start" });
+    fakeSession.finishTurn();
+    await flushTurnScheduling();
+    expect(await session.canStopRuntime()).toBe(true);
   });
 
   test("surfaces an ambiguous steer failure without interrupting", async () => {
