@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { localChanges, parseArgs, precommitPlan } from "./precommit.mjs";
+import { changedSince, localChanges, parseArgs, precommitPlan, snapshot } from "./precommit.mjs";
 import { repositoryRoot } from "./workspaces.mjs";
 
 const workspaces = [
@@ -182,4 +182,23 @@ void test("localChanges lists commits, staged, unstaged and untracked paths sinc
     "staged.txt",
     "untracked.txt",
   ]);
+});
+
+void test("a snapshot tells which files changed while the checks ran", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "precommit-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  writeFileSync(join(dir, ".gitignore"), "ignored.txt\n");
+  writeFileSync(join(dir, "edited.txt"), "one\n");
+  writeFileSync(join(dir, "removed.txt"), "r\n");
+  writeFileSync(join(dir, "same.txt"), "s\n");
+  const before = snapshot(dir);
+  assert.deepEqual(changedSince(before, snapshot(dir)), []);
+
+  writeFileSync(join(dir, "edited.txt"), "two\n");
+  writeFileSync(join(dir, "same.txt"), "s\n"); // written again, not changed
+  writeFileSync(join(dir, "added.txt"), "a\n");
+  writeFileSync(join(dir, "ignored.txt"), "i\n");
+  rmSync(join(dir, "removed.txt"));
+  assert.deepEqual(changedSince(before, snapshot(dir)), ["added.txt", "edited.txt", "removed.txt"]);
 });
