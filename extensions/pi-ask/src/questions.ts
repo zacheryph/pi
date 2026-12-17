@@ -34,8 +34,7 @@ export const AskParameters = Type.Object(
                   }),
                   description: Type.Optional(
                     Type.String({
-                      maxLength: 1_000,
-                      description: "What the choice means or costs",
+                      description: "What the choice means or costs, in a sentence or two",
                     }),
                   ),
                 },

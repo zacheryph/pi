@@ -333,8 +333,9 @@ the owner validates the answer again, all or nothing. pi-ask provides it as
 | `MAX_FORM_HEADER`         | 60    |
 | `MAX_FORM_LABEL`          | 200   |
 
-Lengths count UTF-16 units, as `String.length` does. Two questionnaires in one
-form never share an id.
+Lengths count UTF-16 units, as `String.length` does. An option's `description`
+has no bound of its own; only `MAX_VIEW_BYTES` limits it, with the rest of the
+view. Two questionnaires in one form never share an id.
 
 ## Attention
 

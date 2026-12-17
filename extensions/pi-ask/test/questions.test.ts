@@ -33,6 +33,11 @@ describe("ask parameters", () => {
     );
     expect(Check(AskParameters, { questions: [{ ...choice, extra: true }] })).toBe(false);
   });
+
+  it("take an option's explanation at any length", () => {
+    const options = [{ label: "Postgres", description: "x".repeat(10_000) }];
+    expect(Check(AskParameters, { questions: [{ ...choice, options }] })).toBe(true);
+  });
 });
 
 describe("readQuestions", () => {
