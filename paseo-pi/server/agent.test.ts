@@ -2630,6 +2630,21 @@ describe("PiRpcAgentSession", () => {
     expect(events.turnCompletedEvents()).toHaveLength(1);
   });
 
+  test("publishes context usage as soon as a loaded session has a subscriber", async () => {
+    const pi = new FakePi();
+    pi.queueSessionSetup((session) => {
+      session.stats = { contextUsage: { contextWindow: 200_000, tokens: 37_000 } };
+    });
+    const { events } = await createSession(pi, new ManualUsagePollScheduler());
+    await flushTurnScheduling();
+
+    expect(events.usageUpdatedEvents()).toHaveLength(1);
+    expect(events.usageUpdatedEvents()[0]).not.toHaveProperty("turnId");
+    expect(events.usageUpdatedEvents()[0]).toMatchObject({
+      usage: { contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 37_000 },
+    });
+  });
+
   test("does not re-emit unchanged usage during a turn or at completion", async () => {
     const scheduler = new ManualUsagePollScheduler();
     const { pi, session, events } = await createSession(new FakePi(), scheduler);

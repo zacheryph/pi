@@ -171,4 +171,90 @@ describe("Pi usage poller", () => {
     expect(updates).toEqual([]);
     expect(scheduler.activePollCount()).toBe(0);
   });
+
+  describe("seed", () => {
+    const stats: PiSessionStats = {
+      cost: 0.5,
+      contextUsage: { contextWindow: 200_000, tokens: 37_000 },
+    };
+    const seededUsage = {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      totalCostUsd: 0.5,
+      contextWindowMaxTokens: 200_000,
+      contextWindowUsedTokens: 37_000,
+    };
+
+    function create(
+      readStats: () => Promise<PiSessionStats>,
+      updates: Array<{ usage: AgentUsage; seeded: boolean }>,
+    ) {
+      return new PiUsagePoller({
+        scheduler: new ManualPollScheduler(),
+        readStats,
+        onUsage: (usage, _turnId, _stats, seeded) => updates.push({ usage, seeded }),
+        onPollError: (error) => {
+          throw error;
+        },
+      });
+    }
+
+    test("publishes usage once, flagged as seeded", async () => {
+      const updates: Array<{ usage: AgentUsage; seeded: boolean }> = [];
+      let reads = 0;
+      const poller = create(async () => {
+        reads += 1;
+        return stats;
+      }, updates);
+
+      await poller.seed();
+      await poller.seed();
+
+      expect(updates).toEqual([{ usage: seededUsage, seeded: true }]);
+      expect(reads).toBe(1);
+    });
+
+    test("publishes nothing for a session with no usage or when stats fail", async () => {
+      const updates: Array<{ usage: AgentUsage; seeded: boolean }> = [];
+      await create(async () => ({}), updates).seed();
+      await create(async () => {
+        throw new Error("stats unavailable");
+      }, updates).seed();
+      expect(updates).toEqual([]);
+    });
+
+    test("is dropped once a turn has started, published or the poller closed", async () => {
+      const updates: Array<{ usage: AgentUsage; seeded: boolean }> = [];
+
+      const slow = deferred<PiSessionStats>();
+      const starting = create(() => slow.promise, updates);
+      const seeding = starting.seed();
+      starting.startTurn();
+      slow.resolve(stats);
+      await seeding;
+      starting.stopTurn();
+
+      const published = create(async () => stats, updates);
+      await published.completeTurn("turn-1");
+      await published.seed();
+
+      const closing = deferred<PiSessionStats>();
+      const closed = create(() => closing.promise, updates);
+      const closeSeeding = closed.seed();
+      closed.close();
+      closing.resolve(stats);
+      await closeSeeding;
+
+      expect(updates).toEqual([{ usage: seededUsage, seeded: false }]);
+    });
+
+    test("does not stop the first turn from publishing the same usage", async () => {
+      const updates: Array<{ usage: AgentUsage; seeded: boolean }> = [];
+      const poller = create(async () => stats, updates);
+      await poller.seed();
+      await poller.completeTurn("turn-1");
+      expect(updates.map((update) => update.seeded)).toEqual([true, false]);
+    });
+  });
 });

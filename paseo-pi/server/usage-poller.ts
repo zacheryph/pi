@@ -7,8 +7,16 @@ export interface PiUsagePollScheduler {
 
 interface PiUsagePollerOptions {
   readStats(): Promise<PiSessionStats>;
-  /** Called when usage changes, with the stats it was read from. */
-  onUsage(usage: AgentUsage, turnId: string | undefined, stats: PiSessionStats): void;
+  /**
+   * Called when usage changes, with the stats it was read from. `seeded` marks
+   * the one-off read on load, which carries no turn.
+   */
+  onUsage(
+    usage: AgentUsage,
+    turnId: string | undefined,
+    stats: PiSessionStats,
+    seeded: boolean,
+  ): void;
   onPollError(error: unknown): void;
   scheduler?: PiUsagePollScheduler;
 }
@@ -69,6 +77,7 @@ export class PiUsagePoller {
   private generation = 0;
   private cancelScheduledPoll: (() => void) | null = null;
   private lastUsage: AgentUsage | null = null;
+  private seeded = false;
 
   constructor(private readonly options: PiUsagePollerOptions) {
     this.scheduler = options.scheduler ?? createScheduler();
@@ -81,6 +90,32 @@ export class PiUsagePoller {
     this.active = true;
     this.generation += 1;
     this.schedule(this.generation);
+  }
+
+  /**
+   * Publishes the usage of a session that was just created or resumed, so
+   * context usage is known before the first turn. Runs at most once, and is
+   * dropped when a turn started or published usage while the stats were read.
+   */
+  async seed(): Promise<void> {
+    if (this.closed || this.active || this.seeded || this.lastUsage) {
+      return;
+    }
+    this.seeded = true;
+    const seedGeneration = this.generation;
+    let stats: PiSessionStats;
+    try {
+      stats = await this.options.readStats();
+    } catch {
+      return;
+    }
+    if (this.closed || this.lastUsage || this.generation !== seedGeneration) {
+      return;
+    }
+    const usage = toAgentUsage(stats);
+    if (usage) {
+      this.options.onUsage(usage, undefined, stats, true);
+    }
   }
 
   stopTurn(): void {
@@ -164,7 +199,7 @@ export class PiUsagePoller {
   private publishUsage(stats: PiSessionStats, turnId?: string): void {
     const changedUsage = this.takeChangedUsage(toAgentUsage(stats));
     if (changedUsage) {
-      this.options.onUsage(changedUsage, turnId, stats);
+      this.options.onUsage(changedUsage, turnId, stats, false);
     }
   }
 }
