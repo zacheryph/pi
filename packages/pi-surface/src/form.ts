@@ -5,6 +5,7 @@ import {
   isCount,
   isFiniteNumber,
   isRecord,
+  isString,
   isText,
   optional,
   uniqueBy,
@@ -28,13 +29,14 @@ export const MAX_FORM_TITLE = 200;
 export const MAX_FORM_QUESTIONS = 8;
 /** Most options one question offers. */
 export const MAX_FORM_OPTIONS = 20;
-/** Longest question text, typed answer, note or option description. */
+/** Longest question text, typed answer or note. */
 export const MAX_FORM_TEXT = 4_000;
 /** Longest question header. */
 export const MAX_FORM_HEADER = 60;
 /** Longest option label. */
 export const MAX_FORM_LABEL = 200;
 
+/** `description` says what the option means; it has no bound of its own, only the view's. */
 export type FormOption = { label: string; description?: string };
 
 /**
@@ -95,9 +97,7 @@ export type FormAnswer = {
 const isObjectAction = (value: unknown) => isActionReference(value, true);
 
 const isOption = (value: unknown) =>
-  isRecord(value) &&
-  isText(MAX_FORM_LABEL)(value.label) &&
-  optional(value.description, isBoundedString(MAX_FORM_TEXT));
+  isRecord(value) && isText(MAX_FORM_LABEL)(value.label) && optional(value.description, isString);
 
 const isQuestion = (value: unknown) =>
   isRecord(value) &&

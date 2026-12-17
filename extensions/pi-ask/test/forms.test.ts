@@ -313,6 +313,18 @@ describe("the ask.questions form", () => {
     for (const result of await Promise.all(pending)) expect(result.details.status).toBe("answered");
   });
 
+  it("publishes a long explanation whole", async () => {
+    const { h } = await rpcWithConsumer();
+    const description = "x".repeat(10_000);
+    const pending = h.ask({
+      questions: [{ question: "Which database?", options: [{ label: "Postgres", description }] }],
+    });
+    await h.until(() => h.formIds().length === 1);
+    expect(h.form()!.questionnaires[0]!.questions[0]!.options[0]!.description).toBe(description);
+    await submit(h, pick("call-1", 0));
+    expect((await pending).details.status).toBe("answered");
+  });
+
   it("refuses questions beyond the form's bounds, and a form that would be too large", async () => {
     const { h } = await rpcWithConsumer();
     // The tool's schema keeps the model within bounds; a call that skipped it is still refused.

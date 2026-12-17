@@ -51,6 +51,7 @@ flowchart LR
 | `questions[].header`      | 16 characters   | Optional tag shown beside the question                 |
 | `questions[].options`     | 0-4             | Optional choices; without them the question takes text |
 | `options[].label`         | 60 characters   | Labels must be distinct within a question              |
+| `options[].description`   | none            | What the choice means, in a sentence or two            |
 | `questions[].multiSelect` | default `false` | Allows several choices                                 |
 
 Every question also takes a free-text answer, so the model never needs an

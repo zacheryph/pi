@@ -418,6 +418,12 @@ describe("form model", () => {
     expect(isFormModel(options(MAX_FORM_OPTIONS))).toBe(true);
     expect(isFormModel(options(MAX_FORM_OPTIONS + 1))).toBe(false);
 
+    // An option's explanation has no bound of its own.
+    const explained = [{ label: "o", description: "x".repeat(MAX_FORM_TEXT * 2) }];
+    expect(
+      isFormModel(set(form, ["questionnaires", 0, "questions", 0, "options"], explained)),
+    ).toBe(true);
+
     const text = "x".repeat(MAX_FORM_TEXT);
     expect(isFormModel(set(form, ["questionnaires", 0, "questions", 0, "question"], text))).toBe(
       true,
