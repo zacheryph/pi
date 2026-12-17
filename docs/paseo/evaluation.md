@@ -157,7 +157,7 @@ Also found:
 - **Metrics live in the context-window popover**, behind the composer's small circle. They are saved on the agent record, so they still show after Pi stops.
 - **Timeline renderers work,** but plugin items fold into the collapsed "Used N other tools" group. A renderer that throws shows "Plugin failed: …" in place, without breaking the page.
 - **`agents.resumeOnStartup`** only resumes agents that were mid-turn when the daemon stopped, and does it by sending a prompt ("Resume working.", configurable). It is not an open without a turn.
-- **Renaming an agent.** Plugins can set an agent's metadata (`setMetadata`), but the plugin API has no agent rename. Workspaces have `setTitle`. The daemon itself accepts a name in `update_agent_request`, and the provider protocol has no title event after `session.opened`. Following Pi's session name would need that daemon request. This was read from the code, not run.
+- **Renaming an agent.** Plugins can set an agent's metadata (`setMetadata`), but the plugin API has no agent rename. Workspaces have `setTitle`. The daemon itself accepts a name in `update_agent_request`, and the provider protocol has no title event after `session.opened`. Following Pi's session name would need that daemon request. Still so in 0.21.5, where a throwaway plugin renamed its running agent by running `paseo agent update <id> --name <name>`, the CLI's form of that request (241 ms).
 
 The spike's code was throwaway and isn't kept; the roadmap's harness step rebuilds the setup. Screenshots from the web UI:
 
@@ -169,7 +169,6 @@ The spike's code was throwaway and isn't kept; the roadmap's harness step rebuil
 
 - Clicking a subsession in the popover to open its timeline.
 - A real push on a phone.
-- Renaming an agent from a plugin through the daemon's `update_agent_request`.
 - How the Attention page would collect items across several daemons.
 - Line counts of the TypeScript source, as opposed to the compiled JavaScript.
 

@@ -5,7 +5,7 @@ description: Run a private Paseo daemon (a pinned @getpaseo/cli from npm) whose 
 
 # Screenshot and check Pi in Paseo
 
-The screenshots are of real Paseo (`@getpaseo/cli` from npm, pinned to 0.19.1,
+The screenshots are of real Paseo (`@getpaseo/cli` from npm, pinned to 0.21.5,
 the version this repository's Paseo work targets; `docs/paseo/evaluation.md`
 was checked against 0.18.2), using the web UI
 that ships inside `@getpaseo/server`, and of real Pi sessions running this
