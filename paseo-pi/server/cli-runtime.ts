@@ -11,6 +11,7 @@ import {
   type PiRuntime,
   type PiRuntimeLaunch,
   type PiRuntimeSession,
+  type PiSteerDisposition,
   type PiStartSessionInput,
 } from "./runtime.js";
 import type {
@@ -145,12 +146,19 @@ class PiCliRuntimeSession implements PiRuntimeSession {
   async steer(
     message: string,
     images?: Array<{ type: "image"; data: string; mimeType: string }>,
-  ): Promise<void> {
-    await this.request({
-      type: "steer",
+  ): Promise<PiSteerDisposition> {
+    // Not Pi's `steer` RPC: that one queues even when the run has just ended, and the message
+    // then waits, unseen, for whatever prompt comes next. A prompt is queued into a live run or
+    // starts one, decided in one step.
+    const data = await this.options.process.startRequest({
+      type: "prompt",
       message,
       ...(images?.length ? { images } : {}),
-    });
+      streamingBehavior: "steer",
+    }).promise;
+    const disposition =
+      typeof data === "object" && data !== null && "disposition" in data ? data.disposition : null;
+    return disposition === "started" || disposition === "handled" ? disposition : "queued";
   }
 
   async clearQueue(): Promise<void> {

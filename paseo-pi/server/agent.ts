@@ -220,12 +220,10 @@ interface StartTurnResult {
 interface PiPendingSteerSubmission {
   text: string;
   clientMessageId: string | null;
-}
-
-// COMPAT(piSteerFallback): added in v0.5.0, remove after 2027-03-01 once the pi floor
-// supports the steer RPC. Older binaries answer with "Unknown command: steer".
-function isPiDefinitiveSteerRejection(error: unknown): boolean {
-  return toDiagnosticErrorMessage(error) === "Unknown command: steer";
+  /** The turn it was sent into. */
+  turnId: string;
+  /** Pi may run it as a turn of its own, after the one it was sent into. */
+  ownRun: boolean;
 }
 
 function isPiMissingClearQueueRpc(error: unknown): boolean {
@@ -1396,23 +1394,27 @@ export class PiRpcAgentSession {
       return { status: "unavailable" };
     }
 
-    try {
-      await this.runtimeSession.steer(payload.text, payload.images);
-    } catch (error) {
-      if (isPiDefinitiveSteerRejection(error)) {
-        return { status: "unavailable" };
-      }
-      throw error;
-    }
-    // The steer is already queued inside pi; if the turn moved on meanwhile its fate
-    // is ambiguous, so surface it instead of replacing the wrong turn.
-    if (this.closed || this.currentTurnIdForEvent() !== options.expectedTurnId) {
-      return { status: "unavailable" };
-    }
-    this.pendingSteerSubmissions.push({
+    // Listed before it is sent: Pi can echo the message before it answers the request.
+    const submission: PiPendingSteerSubmission = {
       text: payload.text,
       clientMessageId: options.clientMessageId ?? null,
-    });
+      turnId: options.expectedTurnId,
+      ownRun: true,
+    };
+    this.pendingSteerSubmissions.push(submission);
+    try {
+      const disposition = await this.runtimeSession.steer(payload.text, payload.images);
+      submission.ownRun = disposition === "started";
+      const turnEnded = this.currentTurnIdForEvent() !== options.expectedTurnId;
+      if (disposition === "handled" || (disposition === "queued" && turnEnded)) {
+        this.forgetSteerSubmission(submission);
+      }
+    } catch (error) {
+      this.forgetSteerSubmission(submission);
+      throw error;
+    }
+    // Accepted even when the turn has ended meanwhile: Pi has the message and is running it, so
+    // anything else would have Paseo, or the user, send it again.
     if (options.clearPendingPermissions) {
       await this.clearPendingPermissionsForSteer();
     }
@@ -1427,6 +1429,20 @@ export class PiRpcAgentSession {
         behavior: "deny",
         message: "The user answered with a message instead of approving. Their message follows.",
       });
+    }
+  }
+
+  private forgetSteerSubmission(submission: PiPendingSteerSubmission): void {
+    const index = this.pendingSteerSubmissions.indexOf(submission);
+    if (index >= 0) this.pendingSteerSubmissions.splice(index, 1);
+  }
+
+  /** A turn's steers end with it, except one Pi runs, or may yet run, as the next turn. */
+  private endSteerSubmissions(turnId: string | undefined): void {
+    for (const submission of [...this.pendingSteerSubmissions]) {
+      if (!submission.ownRun || submission.turnId !== turnId) {
+        this.forgetSteerSubmission(submission);
+      }
     }
   }
 
@@ -2602,7 +2618,7 @@ export class PiRpcAgentSession {
     this.activeTurnStartedEmitted = false;
     this.autonomousTurnId = null;
     this.pendingSettledMessages = null;
-    this.pendingSteerSubmissions.length = 0;
+    this.endSteerSubmissions(turnId);
     this.clearNoTurnBuffers();
     const measured = this.turnMeter.finish(Date.now());
     this.turnMeter.reset();

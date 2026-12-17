@@ -4,6 +4,7 @@ import type {
   PiRuntime,
   PiRuntimeLaunch,
   PiRuntimeSession,
+  PiSteerDisposition,
   PiStartSessionInput,
 } from "../runtime.js";
 import type {
@@ -135,6 +136,9 @@ export class FakePiSession implements PiRuntimeSession {
   readonly prompts: Array<{ message: string; imageCount: number }> = [];
   readonly steerCalls: Array<{ message: string; imageCount: number }> = [];
   steerError: Error | null = null;
+  steerDisposition: PiSteerDisposition = "queued";
+  /** What Pi reports between taking a steer and answering the request. */
+  onSteer: (() => void) | null = null;
   readonly controlRequests: string[] = [];
   clearQueueError: Error | null = null;
   clearQueueCompletion: Promise<void> | null = null;
@@ -257,11 +261,13 @@ export class FakePiSession implements PiRuntimeSession {
   async steer(
     message: string,
     images?: Array<{ type: "image"; data: string; mimeType: string }>,
-  ): Promise<void> {
+  ): Promise<PiSteerDisposition> {
     this.steerCalls.push({ message, imageCount: images?.length ?? 0 });
     if (this.steerError) {
       throw this.steerError;
     }
+    this.onSteer?.();
+    return this.steerDisposition;
   }
 
   async clearQueue(): Promise<void> {

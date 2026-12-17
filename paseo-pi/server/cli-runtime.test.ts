@@ -465,34 +465,34 @@ describe("PiCliRuntime", () => {
     });
   });
 
-  test("sends the steer RPC frame", async () => {
+  test("steers with a prompt, which Pi queues into its run or starts one for", async () => {
     const child = createPiChild();
-    replyToCommands(child, () => ({}));
+    replyToCommands(child, () => ({ disposition: "started" }));
     const session = await createRuntime(child).startSession({ cwd: "/workspace/project" });
 
-    const steerCommand = capturePendingCommand(child, "steer");
-    await session.steer("focus on error handling", [
+    const steerCommand = capturePendingCommand(child, "prompt");
+    const disposition = await session.steer("focus on error handling", [
       { type: "image", data: "aW1hZ2U=", mimeType: "image/png" },
     ]);
 
+    expect(disposition).toBe("started");
     expect(await steerCommand).toMatchObject({
-      type: "steer",
+      type: "prompt",
+      streamingBehavior: "steer",
       message: "focus on error handling",
       images: [{ type: "image", data: "aW1hZ2U=", mimeType: "image/png" }],
     });
   });
 
-  test("sends the steer RPC frame without images", async () => {
+  test("steers without images, and takes an answer with no disposition as queued", async () => {
     const child = createPiChild();
     replyToCommands(child, () => ({}));
     const session = await createRuntime(child).startSession({ cwd: "/workspace/project" });
 
-    const steerCommand = capturePendingCommand(child, "steer");
-    await session.steer("focus on error handling");
+    const steerCommand = capturePendingCommand(child, "prompt");
+    await expect(session.steer("focus on error handling")).resolves.toBe("queued");
 
-    const command = await steerCommand;
-    expect(command).toMatchObject({ type: "steer", message: "focus on error handling" });
-    expect(command.images).toBeUndefined();
+    expect((await steerCommand).images).toBeUndefined();
   });
 
   test("sends the clear_queue RPC frame", async () => {
