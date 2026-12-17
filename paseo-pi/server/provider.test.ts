@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { setImmediate as nextTick } from "node:timers/promises";
 import {
   PROVIDER_CAPABILITIES,
   type ProviderConnection,
@@ -16,6 +15,7 @@ import type { PiAgentMessage, PiModel } from "./rpc-types.js";
 import { createPersonalPiProvider, PROVIDER_ID, SUPPORTED_CAPABILITIES } from "./provider.js";
 import { FakePi } from "./test-utils/fake-pi.js";
 import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
+import { eventually } from "./test-utils/wait.js";
 
 isolatePaseoHome();
 
@@ -33,11 +33,6 @@ function config(overrides: Partial<ProviderSessionConfig> = {}): ProviderSession
   };
 }
 
-/** Let pending work run: a turn of the event loop, then real time for file writes (about 1 s). */
-function settle(attempt: number) {
-  return attempt < 200 ? nextTick() : new Promise((resolve) => setTimeout(resolve, 5));
-}
-
 /** A connection to the provider over a fake Pi, and every event it sent. */
 async function connect(pi = new FakePi(), options: { sessionDir?: string } = {}) {
   const provider = createPersonalPiProvider({ runtime: pi, logger: silentLogger, ...options });
@@ -52,15 +47,12 @@ async function connect(pi = new FakePi(), options: { sessionDir?: string } = {})
 }
 
 function helpers(connection: ProviderConnection, events: ProviderEvent[]) {
-  async function until<T extends ProviderEvent>(
-    match: (event: ProviderEvent) => event is T,
-  ): Promise<T> {
-    for (let i = 0; i < 400; i += 1) {
+  function until<T extends ProviderEvent>(match: (event: ProviderEvent) => event is T): Promise<T> {
+    return eventually(() => {
       const found = events.find(match);
       if (found) return found;
-      await settle(i);
-    }
-    throw new Error(`No matching event in ${JSON.stringify(events.map((e) => e.type))}`);
+      throw new Error(`No matching event in ${JSON.stringify(events.map((e) => e.type))}`);
+    });
   }
   const ofType =
     <K extends ProviderEvent["type"]>(
@@ -577,10 +569,9 @@ describe("closing the connection", () => {
     });
     const closed = connection.close();
     startSecond();
-    for (let i = 0; i < 50 && pi.latestSession() === first; i += 1) await nextTick();
+    await eventually(() => expect(pi.latestSession()).not.toBe(first));
     const second = pi.latestSession();
-    expect(second).not.toBe(first);
-    for (let i = 0; i < 50 && second.closeCalls === 0; i += 1) await nextTick();
+    await eventually(() => expect(second.closeCalls).toBe(1));
     finishFirstClose();
     await closed;
     expect(second.closeCalls).toBe(1);
@@ -639,11 +630,6 @@ async function sendPrompt(
       (event) => (event as { clientMessageId: string }).clientMessageId === clientMessageId,
     ),
   );
-}
-
-async function eventually(check: () => boolean) {
-  for (let i = 0; i < 400 && !check(); i += 1) await settle(i);
-  expect(check()).toBe(true);
 }
 
 const PIXEL =
@@ -758,7 +744,7 @@ describe("prompts", () => {
     });
     expect(result.result.type).toBe("turn");
     const fake = harness.pi.latestSession();
-    await eventually(() => fake.prompts.length > 0);
+    await eventually(() => expect(fake.prompts).not.toHaveLength(0));
     expect(fake.prompts[0]).toEqual({ message: "What is this?", imageCount: 1 });
   });
 
@@ -770,7 +756,7 @@ describe("prompts", () => {
       input: { type: "message", content: [{ type: "image", data: PIXEL, mimeType: "image/png" }] },
     });
     const fake = harness.pi.latestSession();
-    await eventually(() => fake.prompts.length > 0);
+    await eventually(() => expect(fake.prompts).not.toHaveLength(0));
     expect(fake.prompts[0]?.imageCount).toBe(0);
     expect(fake.prompts[0]?.message).toMatch(/^\[Image available at: .+\.png\]$/);
   });
@@ -837,8 +823,8 @@ describe("commands", () => {
     ]);
     const { open, events } = await connect(pi);
     await open();
-    await eventually(
-      () => events.filter((event) => event.type === "session.commands").length === 2,
+    await eventually(() =>
+      expect(events.filter((event) => event.type === "session.commands")).toHaveLength(2),
     );
     const [first, second] = events.flatMap((event) =>
       event.type === "session.commands" ? [event.commands] : [],
@@ -864,7 +850,7 @@ describe("commands", () => {
     });
     expect(result.result).toMatchObject({ type: "turn" });
     const fake = harness.pi.latestSession();
-    await eventually(() => fake.prompts.length > 0);
+    await eventually(() => expect(fake.prompts).not.toHaveLength(0));
     expect(fake.prompts).toEqual([{ message: "/todo:add Write the docs", imageCount: 0 }]);
   });
 

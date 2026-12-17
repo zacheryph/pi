@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { setImmediate as nextTick } from "node:timers/promises";
 import { PROVIDER_CAPABILITIES, type ProviderEvent } from "@getpaseo/plugin/server/provider";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 
@@ -22,6 +21,7 @@ import { createPersonalPiProvider } from "./provider.js";
 import { FakePi } from "./test-utils/fake-pi.js";
 import { createViewStore, type ViewStore } from "./views.js";
 import { isolatePaseoHome } from "./test-utils/isolated-paseo-home.js";
+import { eventually } from "./test-utils/wait.js";
 
 isolatePaseoHome();
 
@@ -90,12 +90,8 @@ async function sendOpen(
         }
       : { history: "skip" as const }),
   });
-  const until = async (type: ProviderEvent["type"]) => {
-    for (let i = 0; i < 200 && !events.some((event) => event.type === type); i += 1) {
-      await nextTick();
-    }
-    expect(events.map((event) => event.type)).toContain(type);
-  };
+  const until = (type: ProviderEvent["type"]) =>
+    eventually(() => expect(events.map((event) => event.type)).toContain(type));
   return { connection, events, lines, until };
 }
 
@@ -593,7 +589,7 @@ describe("the session's channel", () => {
     await vi.waitFor(() => expect(pi.recordedLaunches[0]?.env).toBeDefined());
     const bus = testBus();
     runExtension(pi.recordedLaunches[0]!.env!, bus, [spawned, record("idle", "completed", file)]);
-    await vi.waitFor(() => until("session.ready"));
+    await until("session.ready");
     const ready = events.findIndex((event) => event.type === "session.ready");
     expect(ofChild(events).map((event) => event.type)).toEqual([
       "session.opened",
@@ -620,7 +616,7 @@ describe("the session's channel", () => {
       reopen: true,
       subagentListWaitMs: 20,
     });
-    await vi.waitFor(() => until("session.ready"));
+    await until("session.ready");
     expect(
       events.some((event) => event.type === "session.opened" && "parentSessionId" in event),
     ).toBe(false);
@@ -751,7 +747,7 @@ describe("a session that does not open", () => {
       },
     };
     const { connection } = await sendOpen(runtime, EXTENSION);
-    for (let i = 0; i < 50 && launches.length === 0; i += 1) await nextTick();
+    await eventually(() => expect(launches).not.toHaveLength(0));
     const address = socketOf(launches[0]?.env);
     await vi.waitFor(() => expect(existsSync(address)).toBe(true));
     const closed = connection.close();
