@@ -46,6 +46,25 @@ signing settings:
 git -c commit.gpgsign=false commit ...
 ```
 
+## Tests
+
+- **Raise repeated work.** When something happens N times that could happen once
+  (every test compiles the bundle, every job downloads the same packages, each
+  test fetches the same URL or starts the same server), tell the user: what
+  repeats, how often, what it costs and how to do it once. Raise it even when it
+  has nothing to do with your task; never work around it silently.
+- **One run tests one version of the code.** Files can change while tests run,
+  so tests that read the source at different times may not test the same thing.
+  Load extensions into Pi sessions through `bundlePath` (pi-test-helpers), which
+  gives every test in a run the same compiled copy, and do not edit files while
+  `npm run precommit` runs: it fails when they change.
+- **Wait for the result, not for an amount of time.** Poll until what you need is
+  there and stays there (`waitFor`, `vi.waitFor`). Never count event-loop turns or
+  sleep for a guess, and never shorten a real timeout to one the work has to beat.
+- **A flaky test is a bug.** Re-run it alone once. If it passes, find the cause
+  and fix it, or report it to the user with the error. Do not run it in a loop
+  without asking, and do not hand "known flakes" to another agent to re-run.
+
 ## Commit subjects
 
 Every commit subject is `type(scope): description`. Each one becomes a
