@@ -1,65 +1,68 @@
 /**
- * The Attention screen: what every agent needs from you, as a list beside a reading pane. On a
- * phone the list comes first and the pane takes its place, with Back. It only shows things and
- * takes you to them: you answer in the agent, or on the item's page. `model.ts` decides what each
- * row is; this file draws it, with Paseo's theme.
+ * The Attention screen: every agent that needs something, beside all that the selected one needs.
+ * On a phone the list comes first and the agent takes its place, with Back. What an agent is
+ * stopped for is on top, then what it asked but goes on without, then what else it owes, and one
+ * Send for all of it. `model.ts` decides what there is, `desk.ts` keeps and sends the answers;
+ * this file draws it, with Paseo's theme.
  */
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { outgoing, sendLabel } from "./compose.ts";
+import type { Desk, Work } from "./desk.ts";
+import { Button, Card, GrowingInput, Heading, Mark, TextButton, type Look } from "./look.tsx";
 import {
   ago,
-  categoryIcon,
   categoryLabel,
   nextSelection,
-  stateText,
-  type AttentionRow,
+  summaryOf,
+  type Ask,
+  type Owed,
+  type Request,
+  type Session,
 } from "./model.ts";
+import { QuestionCard } from "./question.tsx";
 import type { AttentionSnapshot, AttentionStore } from "./store.ts";
 
-/** The screen's id: `openScreen({ screenId: "attention", params: { item } })`. */
+/** The screen's id: `openScreen({ screenId: "attention", params: { agent } })`. */
 export const ATTENTION_SCREEN = "attention";
 
 /** The list's width beside the pane. */
-const LIST_WIDTH = 360;
+const LIST_WIDTH = 300;
 /** The pane's widest content: Paseo's chat column. */
 const PANE_WIDTH = 760;
 
-interface Look {
-  colors: PluginScreenProps["theme"]["colors"];
-  /** The inset from the screen's edges, as Paseo's chat has. */
-  inset: number;
-}
-
 export function createAttentionScreen(
   store: AttentionStore,
+  desk: Desk,
   actions: { openUrl: (url: string) => void },
 ) {
   return function AttentionScreen(props: PluginScreenProps) {
     const snapshot = useSyncExternalStore(store.listen, store.get);
     const compact = props.layout.compact;
-    const look: Look = { colors: props.theme.colors, inset: compact ? 16 : 24 };
-    const { rows } = snapshot.list;
-    const [selected, setSelected] = useState<string | null>(props.params.item ?? null);
-    const requested = useRef<string | null>(props.params.item ?? null);
-    // A pill pressed while the screen is open names another item.
+    const look: Look = { colors: props.theme.colors, inset: compact ? 14 : 24, compact };
+    const { sessions } = snapshot.list;
+    const asked = props.params.agent ?? null;
+    const [selected, setSelected] = useState<string | null>(asked);
+    const requested = useRef<string | null>(asked);
+    // A pill pressed while the screen is open names another agent.
     useEffect(() => {
-      if (props.params.item) {
-        requested.current = props.params.item;
-        setSelected(props.params.item);
+      if (asked) {
+        requested.current = asked;
+        setSelected(asked);
       }
-    }, [props.params.item]);
-    const before = useRef<readonly AttentionRow[]>(rows);
-    const current = nextSelection(before.current, rows, selected, !compact, requested.current);
+    }, [asked]);
+    const before = useRef<readonly Session[]>(sessions);
+    const current = nextSelection(before.current, sessions, selected, !compact, requested.current);
     useEffect(() => {
-      before.current = rows;
+      before.current = sessions;
       // Found, or every agent is read and it is not there: stop waiting for it.
-      if (snapshot.status === "ready" || rows.some((row) => row.key === requested.current))
+      if (snapshot.status === "ready" || sessions.some(({ key }) => key === requested.current))
         requested.current = null;
       if (current !== selected) setSelected(current);
-    }, [rows, current, selected, snapshot.status]);
+    }, [sessions, current, selected, snapshot.status]);
     const select = (key: string | null) => {
       requested.current = null;
       setSelected(key);
@@ -69,7 +72,7 @@ export function createAttentionScreen(
       const timer = setInterval(() => setNow(Date.now()), 30_000);
       return () => clearInterval(timer);
     }, []);
-    const row = rows.find((each) => each.key === current);
+    const session = sessions.find(({ key }) => key === current);
     const { navigation } = props;
 
     return (
@@ -79,30 +82,31 @@ export function createAttentionScreen(
       >
         <View
           style={{
-            display: compact && row ? "none" : "flex",
+            display: compact && session ? "none" : "flex",
             flex: compact ? 1 : undefined,
             width: compact ? undefined : LIST_WIDTH,
             borderRightWidth: compact ? 0 : 1,
             borderRightColor: look.colors.border,
           }}
         >
-          <Inbox
+          <Sessions
             look={look}
             snapshot={snapshot}
             selected={compact ? null : current}
             onSelect={select}
           />
         </View>
-        <View style={{ display: compact && !row ? "none" : "flex", flex: 1, minWidth: 0 }}>
-          {row ? (
+        <View style={{ display: compact && !session ? "none" : "flex", flex: 1, minWidth: 0 }}>
+          {session ? (
             <Pane
-              key={row.key}
+              key={session.key}
               look={look}
-              row={row}
+              session={session}
+              desk={desk}
               now={now}
               openUrl={actions.openUrl}
               onOpenAgent={
-                navigation ? () => navigation.openAgent({ agentId: row.agentId }) : undefined
+                navigation ? () => navigation.openAgent({ agentId: session.key }) : undefined
               }
               onBack={compact ? () => select(null) : undefined}
             />
@@ -113,22 +117,21 @@ export function createAttentionScreen(
   };
 }
 
-function Inbox(props: {
+function Sessions(props: {
   look: Look;
   snapshot: AttentionSnapshot;
   selected: string | null;
-  onSelect(key: string): void;
+  onSelect: (key: string) => void;
 }) {
   const { look, snapshot } = props;
-  const { rows, blocking, owed, more } = snapshot.list;
+  const { sessions } = snapshot.list;
+  const blocked = sessions.filter(({ requests }) => requests.length).length;
   const muted = { color: look.colors.foregroundMuted, fontSize: 12 };
-  const counts = [
-    blocking ? `${blocking} blocking` : "",
-    owed ? `${owed} owed` : "",
-    more ? `${more} not listed` : "",
-  ].filter(Boolean);
-  const summary = counts.length
-    ? counts.join(" · ")
+  const summary = sessions.length
+    ? [
+        `${sessions.length} agent${sessions.length === 1 ? "" : "s"}`,
+        ...(blocked ? [`${blocked} stopped for you`] : []),
+      ].join(" · ")
     : snapshot.status === "ready"
       ? "Nothing needs you."
       : snapshot.status === "loading"
@@ -137,10 +140,10 @@ function Inbox(props: {
   return (
     <ScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ paddingVertical: look.inset, gap: 12 }}
+      contentContainerStyle={{ paddingVertical: 14, gap: 10 }}
       testID="attention-list"
     >
-      <View style={{ paddingHorizontal: look.inset, gap: 4 }}>
+      <View style={{ paddingHorizontal: 16, gap: 4 }}>
         {summary ? <Text style={muted}>{summary}</Text> : null}
         {snapshot.status === "error" ? (
           <Text style={{ ...muted, color: look.colors.statusDanger }}>
@@ -149,13 +152,13 @@ function Inbox(props: {
         ) : null}
       </View>
       <View>
-        {rows.map((row) => (
-          <InboxRow
-            key={row.key}
+        {sessions.map((session) => (
+          <SessionRow
+            key={session.key}
             look={look}
-            row={row}
-            selected={row.key === props.selected}
-            onPress={() => props.onSelect(row.key)}
+            session={session}
+            selected={session.key === props.selected}
+            onPress={() => props.onSelect(session.key)}
           />
         ))}
       </View>
@@ -163,183 +166,471 @@ function Inbox(props: {
   );
 }
 
-function InboxRow(props: {
+function SessionRow(props: {
   look: Look;
-  row: AttentionRow;
+  session: Session;
   selected: boolean;
   onPress: () => void;
 }) {
-  const { look, row } = props;
-  const { colors } = look;
+  const { session, selected } = props;
+  const { colors } = props.look;
+  const blocked = session.requests.length > 0;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: props.selected }}
-      testID={`attention-row-${row.key}`}
+      accessibilityState={{ selected }}
+      testID={`attention-session-${session.key}`}
       onPress={props.onPress}
       style={({ pressed }) => ({
-        flexDirection: "row",
-        gap: 12,
-        paddingHorizontal: look.inset,
+        gap: 2,
+        paddingLeft: 13,
+        paddingRight: 16,
         paddingVertical: 10,
-        backgroundColor: props.selected || pressed ? colors.surface2 : "transparent",
+        backgroundColor: selected || pressed ? colors.surface2 : "transparent",
         borderLeftWidth: 3,
-        borderLeftColor: props.selected ? colors.accent : "transparent",
+        borderLeftColor: selected ? colors.accent : "transparent",
       })}
     >
-      <View style={{ paddingTop: 2 }}>
-        <Icon
-          name={categoryIcon(row.category)}
-          size={16}
-          color={row.kind === "blocking" ? colors.statusDanger : colors.foregroundMuted}
-        />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: 14 }}>
-            {row.title}
-          </Text>
-          <StatePill look={look} row={row} />
-        </View>
-        <Text numberOfLines={2} style={{ color: colors.foregroundMuted, fontSize: 12 }}>
-          {[row.agent, row.reason].filter(Boolean).join(" · ")}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            color: colors.foreground,
+            fontSize: 14,
+            fontWeight: selected ? "600" : "400",
+          }}
+        >
+          {session.agent}
         </Text>
+        <View
+          style={{
+            minWidth: 20,
+            paddingHorizontal: 6,
+            borderRadius: 999,
+            alignItems: "center",
+            backgroundColor: blocked ? colors.statusDanger : colors.surface2,
+          }}
+        >
+          <Text
+            style={{
+              color: blocked ? colors.accentForeground : colors.foreground,
+              fontSize: 11,
+              fontWeight: "600",
+            }}
+          >
+            {session.count}
+          </Text>
+        </View>
       </View>
+      <Text numberOfLines={1} style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+        {summaryOf(session)}
+      </Text>
     </Pressable>
-  );
-}
-
-function StatePill({ look, row }: { look: Look; row: AttentionRow }) {
-  const { colors } = look;
-  const text = stateText(row);
-  const color = {
-    Blocking: colors.statusDanger,
-    Ready: colors.statusWarning,
-    Stale: colors.foregroundMuted,
-  }[text];
-  return (
-    <View
-      style={{
-        paddingHorizontal: 6,
-        borderRadius: 4,
-        backgroundColor: colors.surface1,
-        borderWidth: 1,
-        borderColor: colors.border,
-      }}
-    >
-      <Text style={{ color, fontSize: 11, fontWeight: "600" }}>{text}</Text>
-    </View>
   );
 }
 
 function Pane(props: {
   look: Look;
-  row: AttentionRow;
+  session: Session;
+  desk: Desk;
   now: number;
   openUrl: (url: string) => void;
   onOpenAgent: (() => void) | undefined;
   onBack: (() => void) | undefined;
 }) {
-  const { look, row } = props;
+  const { look, session, desk, now } = props;
   const { colors } = look;
-  const muted = { color: colors.foregroundMuted, fontSize: 12 };
-  const meta = [
-    row.since === undefined ? "" : `Raised ${ago(row.since, props.now)}`,
-    row.stopped ? "Agent stopped" : "",
-  ].filter(Boolean);
-  const body = row.detail ?? row.reason;
-  const { link } = row;
+  const work = useSyncExternalStore(desk.listen, () => desk.get(session.key));
+  const column = { width: "100%", maxWidth: PANE_WIDTH } as const;
   return (
-    <ScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={{ padding: look.inset }}
-      testID="attention-pane"
-    >
-      <View style={{ width: "100%", maxWidth: PANE_WIDTH, gap: 12 }}>
-        {props.onBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to the list"
-            testID="attention-back"
-            onPress={props.onBack}
-            style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" }}
-          >
-            <Icon name="ChevronLeft" size={16} color={colors.foregroundMuted} />
-            <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>Attention</Text>
-          </Pressable>
-        ) : null}
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-          <Icon name={categoryIcon(row.category)} size={14} color={colors.foregroundMuted} />
-          <Text style={muted}>{`${categoryLabel(row.category)} · ${row.agent}`}</Text>
-          <StatePill look={look} row={row} />
-        </View>
-        <Text style={{ color: colors.foreground, fontSize: 17 }}>{row.title}</Text>
-        {meta.length ? <Text style={muted}>{meta.join(" · ")}</Text> : null}
-        {body ? (
-          <Text selectable style={{ color: colors.foreground, fontSize: 14, lineHeight: 20 }}>
-            {body}
-          </Text>
-        ) : null}
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {props.onOpenAgent ? (
-            <Button
-              look={look}
-              primary={!link}
-              label={row.kind === "blocking" ? "Answer in the agent" : "Open agent"}
-              testID="attention-open-agent"
-              onPress={props.onOpenAgent}
-            />
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: look.inset, paddingVertical: 16 }}
+        keyboardShouldPersistTaps="handled"
+        testID="attention-pane"
+      >
+        <View style={{ ...column, gap: 10 }}>
+          {props.onBack ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to the list"
+              testID="attention-back"
+              onPress={props.onBack}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                alignSelf: "flex-start",
+              }}
+            >
+              <Icon name="ChevronLeft" size={16} color={colors.foregroundMuted} />
+              <Text style={{ color: colors.foregroundMuted, fontSize: 13 }}>Attention</Text>
+            </Pressable>
           ) : null}
-          {link ? (
-            <Button
-              look={look}
-              primary
-              label={`Open ${link.label}`}
-              testID="attention-open-link"
-              onPress={() => props.openUrl(link.url)}
-            />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text
+                numberOfLines={2}
+                style={{ color: colors.foreground, fontSize: 16, fontWeight: "600" }}
+              >
+                {session.agent}
+              </Text>
+              {session.stopped || session.more ? (
+                <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+                  {[
+                    ...(session.stopped ? ["Not running: a message starts it again"] : []),
+                    ...(session.more ? [`${session.more} more in the agent`] : []),
+                  ].join(" · ")}
+                </Text>
+              ) : null}
+            </View>
+            {props.onOpenAgent ? (
+              <Button
+                look={look}
+                label="Open agent"
+                testID="attention-open-agent"
+                onPress={props.onOpenAgent}
+              />
+            ) : null}
+          </View>
+          {session.requests.length ? (
+            <Heading look={look} text="Agent is stopped until you answer" />
           ) : null}
+          {session.requests.map((request) => (
+            <RequestCards
+              key={request.key}
+              look={look}
+              session={session}
+              request={request}
+              desk={desk}
+              work={work}
+              onOpenAgent={props.onOpenAgent}
+            />
+          ))}
+          {session.asks.length ? (
+            <Section>
+              <Heading
+                look={look}
+                text={
+                  session.requests.length || session.stopped || look.compact
+                    ? "Answer when you can"
+                    : "Answer when you can · the agent carries on"
+                }
+              />
+            </Section>
+          ) : null}
+          {session.asks.map((ask) => (
+            <QuestionCard
+              key={ask.key}
+              look={look}
+              question={ask.question}
+              work={work}
+              meta={ask.since === undefined ? undefined : ago(ask.since, now)}
+              onPick={(index) => desk.pick(session, ask.question, index)}
+              onType={(text) => desk.type(session, ask.question, text)}
+              onChange={() => desk.change(session, ask.question)}
+            >
+              <More look={look} item={ask} openUrl={props.openUrl} />
+            </QuestionCard>
+          ))}
+          {session.owed.length ? (
+            <Section>
+              <Heading
+                look={look}
+                text={session.owed.every(isReview) ? "To review" : "Also waiting on you"}
+              />
+            </Section>
+          ) : null}
+          {session.owed.map((item) => (
+            <OwedRow
+              key={item.key}
+              look={look}
+              item={item}
+              now={now}
+              ticked={work.ticked.has(item.key)}
+              replied={work.sent.has(item.key)}
+              openUrl={props.openUrl}
+              onTick={() => desk.tick(session, item.key)}
+            />
+          ))}
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+      <Composer look={look} session={session} desk={desk} work={work} column={column} />
+    </View>
   );
 }
 
-function Button(props: {
+const isReview = ({ category }: Owed) => category === "review";
+
+/** Room above a heading that follows cards. */
+const Section = ({ children }: { children: ReactNode }) => (
+  <View style={{ paddingTop: 8 }}>{children}</View>
+);
+
+/** What an agent is stopped for: its questions, or a way to the agent for anything else. */
+function RequestCards(props: {
   look: Look;
-  label: string;
-  primary?: boolean;
-  testID: string;
-  onPress: () => void;
+  session: Session;
+  request: Request;
+  desk: Desk;
+  work: Work;
+  onOpenAgent: (() => void) | undefined;
 }) {
-  const { colors } = props.look;
+  const { look, session, request, desk, work } = props;
+  const { colors } = look;
+  if (!request.questions.length)
+    return (
+      <Card look={look} danger testID={`attention-request-${request.key}`}>
+        <Text style={{ color: colors.statusDanger, fontSize: 12, fontWeight: "600" }}>
+          {categoryLabel(request.kind)}
+        </Text>
+        <Text selectable style={{ color: colors.foreground, fontSize: 14, fontWeight: "500" }}>
+          {request.title}
+        </Text>
+        {request.detail ? (
+          <Text
+            selectable
+            numberOfLines={12}
+            style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}
+          >
+            {request.detail}
+          </Text>
+        ) : null}
+        {props.onOpenAgent ? (
+          <View style={{ flexDirection: "row" }}>
+            <Button
+              look={look}
+              primary
+              label="Answer in the agent"
+              testID="attention-answer-in-agent"
+              onPress={props.onOpenAgent}
+            />
+          </View>
+        ) : null}
+      </Card>
+    );
+  const sent = request.questions.every(({ key }) => work.sent.has(key));
   return (
-    <Pressable
-      accessibilityRole="button"
-      testID={props.testID}
-      onPress={props.onPress}
-      style={({ pressed }) => ({
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: props.primary ? colors.accent : colors.border,
-        backgroundColor: props.primary
-          ? colors.accent
-          : pressed
-            ? colors.surface2
-            : colors.surface1,
-      })}
-    >
-      <Text
-        style={{
-          color: props.primary ? colors.accentForeground : colors.foreground,
-          fontSize: 13,
-          fontWeight: "500",
-        }}
+    <View style={{ gap: 8 }}>
+      {request.questions.map((question, index) => (
+        <QuestionCard
+          key={question.key}
+          look={look}
+          danger
+          question={question}
+          work={work}
+          meta={
+            request.questions.length > 1 ? `${index + 1} of ${request.questions.length}` : undefined
+          }
+          onPick={(at) => desk.pick(session, question, at)}
+          onType={(text) => desk.type(session, question, text)}
+          onChange={() => desk.change(session, question)}
+        />
+      ))}
+      {sent ? null : (
+        <View style={{ alignItems: "flex-end", paddingHorizontal: 14 }}>
+          <TextButton
+            look={look}
+            label={request.questions.length > 1 ? "Decline these questions" : "Decline to answer"}
+            disabled={work.sending}
+            testID="attention-decline"
+            onPress={() => void desk.decline(session, request)}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Where to read more: the item's page, or the agent when the list had no room for all of it. */
+function More(props: { look: Look; item: Ask | Owed; openUrl: (url: string) => void }) {
+  const { link, shortened } = props.item;
+  const { colors } = props.look;
+  if (!link && !shortened) return null;
+  return (
+    <View style={{ gap: 4, alignItems: "flex-start" }}>
+      {shortened ? (
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>
+          Open the agent to see the full explanation.
+        </Text>
+      ) : null}
+      {link ? (
+        <Pressable
+          accessibilityRole="link"
+          testID="attention-open-link"
+          onPress={() => props.openUrl(link.url)}
+          hitSlop={6}
+          style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+        >
+          <Text style={{ color: colors.accent, fontSize: 13, fontWeight: "500" }}>
+            {`Open ${link.label}`}
+          </Text>
+          <Icon name="ExternalLink" size={12} color={colors.accent} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** Something to tick and tell the agent about: a review, or an item that asks nothing. */
+function OwedRow(props: {
+  look: Look;
+  item: Owed;
+  now: number;
+  ticked: boolean;
+  /** A message about it has gone out. */
+  replied: boolean;
+  openUrl: (url: string) => void;
+  onTick: () => void;
+}) {
+  const { look, item, ticked } = props;
+  const { colors } = look;
+  const body = item.detail ?? item.reason;
+  const meta = [
+    ...(isReview(item) ? [] : [categoryLabel(item.category)]),
+    ...(item.stale ? ["Changed since"] : []),
+    ...(item.since === undefined ? [] : [ago(item.since, props.now)]),
+    ...(props.replied ? ["Replied"] : []),
+  ].join(" · ");
+  return (
+    <Card look={look} testID={`attention-owed-${item.key}`}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: ticked }}
+        accessibilityLabel={`Reply about ${item.title}`}
+        testID={`attention-tick-${item.key}`}
+        onPress={props.onTick}
+        style={{ flexDirection: "row", gap: 10 }}
       >
-        {props.label}
-      </Text>
-    </Pressable>
+        <Mark look={look} on={ticked} box />
+        <Text style={{ flex: 1, color: colors.foreground, fontSize: 14, lineHeight: 20 }}>
+          {item.title}
+        </Text>
+        <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 20 }}>{meta}</Text>
+      </Pressable>
+      {body || item.link || item.shortened ? (
+        <View style={{ paddingLeft: 26, gap: 6 }}>
+          {body ? (
+            <Text
+              selectable
+              style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 18 }}
+            >
+              {body}
+            </Text>
+          ) : null}
+          <More look={look} item={item} openUrl={props.openUrl} />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+/** One box and one button for the whole session. */
+function Composer(props: {
+  look: Look;
+  session: Session;
+  desk: Desk;
+  work: Work;
+  column: { width: "100%"; maxWidth: number };
+}) {
+  const { look, session, desk, work } = props;
+  const { colors } = look;
+  const out = outgoing(session, work);
+  const ticked = session.owed.filter(({ key }) => work.ticked.has(key));
+  const ready = out.locked === undefined && (out.responses.length > 0 || out.message !== "");
+  return (
+    <View
+      style={{
+        paddingHorizontal: look.inset,
+        paddingVertical: 12,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+        backgroundColor: colors.surface0,
+      }}
+      testID="attention-composer"
+    >
+      <View style={{ ...props.column, gap: 8 }}>
+        {work.error ? (
+          <Text style={{ color: colors.statusDanger, fontSize: 12 }} testID="attention-error">
+            {`Not sent: ${work.error}`}
+          </Text>
+        ) : null}
+        {ticked.length ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {ticked.map((item) => (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Leave out ${item.title}`}
+                onPress={() => desk.tick(session, item.key)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  maxWidth: 240,
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 4,
+                  backgroundColor: colors.surface2,
+                }}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{ flexShrink: 1, color: colors.foreground, fontSize: 12 }}
+                >
+                  {item.title}
+                </Text>
+                <Icon name="X" size={11} color={colors.foregroundMuted} />
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-end",
+            gap: 10,
+            paddingLeft: 12,
+            paddingRight: 7,
+            paddingVertical: 7,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface1,
+          }}
+        >
+          <View style={{ flex: 1, minWidth: 0, paddingVertical: 6 }}>
+            <GrowingInput
+              bare
+              look={look}
+              value={work.note}
+              disabled={work.sending}
+              label={`Message to ${session.agent}`}
+              placeholder={
+                out.locked ??
+                (ticked.length
+                  ? `What about ${ticked.length === 1 ? "it" : `these ${ticked.length}`}?`
+                  : "Anything else…")
+              }
+              testID="attention-note"
+              onChange={(text) => desk.note(session, text)}
+            />
+          </View>
+          <Button
+            look={look}
+            primary
+            disabled={!ready || work.sending}
+            label={work.sending ? "Sending…" : sendLabel(out, work.note)}
+            testID="attention-send"
+            onPress={() => void desk.send(session)}
+          />
+        </View>
+        {out.locked && work.note.trim() ? (
+          <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{`${out.locked}.`}</Text>
+        ) : null}
+      </View>
+    </View>
   );
 }

@@ -8,7 +8,8 @@ import { ComposerPill, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 
-import { attentionList, countText, pillText } from "./client/model.ts";
+import { createDesk } from "./client/desk.ts";
+import { countText, pillText } from "./client/model.ts";
 import { ATTENTION_SCREEN, createAttentionScreen } from "./client/screen.tsx";
 import { createAttentionStore, type AttentionStore } from "./client/store.ts";
 
@@ -22,11 +23,23 @@ export default function contribute(client: PluginClientContext) {
     observe: async (limit) => (await agents.list({ subscribe: {}, page: { limit } })).subscription,
     page: (limit, cursor) => agents.list({ page: { limit, cursor } }),
   });
+  const desk = createDesk({
+    respond: (agentId, requestId, response) =>
+      agents.ref(agentId).respondToPermission({ requestId, response }),
+    // Paseo's default for a message is to interrupt the running turn.
+    send: (agentId, text) => agents.ref(agentId).send(text, { activeTurnBehavior: "steer" }),
+  });
+  // Before any component hears of a change, so none draws an answer to what is no longer asked.
+  // While agents are still being read, one not listed yet is not gone.
+  store.listen(() => {
+    const { status, list } = store.get();
+    if (status === "ready") desk.keep(list);
+  });
   const removals = [
     client.addScreen({
       id: ATTENTION_SCREEN,
       title: "Attention",
-      Component: createAttentionScreen(store, {
+      Component: createAttentionScreen(store, desk, {
         openUrl: (url) => void openExternalUrl(url).catch(() => undefined),
       }),
     }),
@@ -55,25 +68,19 @@ export default function contribute(client: PluginClientContext) {
   };
 }
 
-/** Above an agent's composer while it needs something; opens its first item. */
+/** Above an agent's composer while it needs something; opens the screen at the agent. */
 function createPill(store: AttentionStore) {
   return function AttentionPill(props: PluginComposerPillItemProps) {
-    const { entries } = useSyncExternalStore(store.listen, store.get);
-    const entry = entries.get(props.agentId);
-    const list = attentionList(entry ? [entry] : []);
-    const label = pillText(list);
+    const { list } = useSyncExternalStore(store.listen, store.get);
+    const label = pillText(list.sessions.find(({ key }) => key === props.agentId));
     if (!label) return null;
-    const first = list.rows[0];
     return (
       <ComposerPill
         icon="Inbox"
         label={label}
         title="What this agent needs from you"
         onPress={() =>
-          props.openScreen({
-            screenId: ATTENTION_SCREEN,
-            ...(first ? { params: { item: first.key } } : {}),
-          })
+          props.openScreen({ screenId: ATTENTION_SCREEN, params: { agent: props.agentId } })
         }
       />
     );
