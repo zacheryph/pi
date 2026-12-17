@@ -1,13 +1,24 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type ScriptedSession, collectToolRuns, startSession } from "#src/harness";
+import {
+  type ScriptedSession,
+  type SessionOptions,
+  collectToolRuns,
+  startSession,
+} from "#src/harness";
 import { defineScenario, startAgent, tool } from "#src/scenario";
 
-let open: ScriptedSession | undefined;
+/**
+ * The test's session, kept from the moment it starts. A test that times out while it opens must
+ * still end it: the harness allows one at a time, so every later test would fail with it.
+ */
+let opening: Promise<ScriptedSession> | undefined;
+const start = (options: SessionOptions) => (opening = startSession(options));
 afterEach(async () => {
-  await open?.dispose();
-  open = undefined;
+  const started = opening;
+  opening = undefined;
+  await (await started?.catch(() => undefined))?.dispose();
 });
 
 const run = (session: ScriptedSession, name: string) => {
@@ -34,7 +45,7 @@ async function untilCompleted(session: ScriptedSession) {
 
 describe("startSession", () => {
   it("plays the scenario against the real bundle", async () => {
-    open = await startSession({
+    const open = await start({
       scenario: defineScenario({
         replies: [
           [[tool("todo_upsert", { tasks: [{ key: "one", subject: "First task" }] })], "Planned."],
@@ -49,7 +60,7 @@ describe("startSession", () => {
   });
 
   it("reports a tool's schema error as a failed run", async () => {
-    open = await startSession({
+    const open = await start({
       scenario: defineScenario({ replies: [[[tool("todo_upsert", { nope: 1 })], "Done."]] }),
     });
     await open.prompt("Go");
@@ -57,7 +68,7 @@ describe("startSession", () => {
   });
 
   it("runs a subagent on its own script and announces its result in a completion message", async () => {
-    open = await startSession({
+    const open = await start({
       scenario: defineScenario({
         replies: [
           [
@@ -97,7 +108,7 @@ describe("startSession", () => {
       summary: "The user planned one task.",
     });
     const lifecycle: string[] = [];
-    open = await startSession({
+    const open = await start({
       scenario: (pi) => {
         scripted(pi);
         pi.on("session_start", (event) => {
@@ -110,7 +121,7 @@ describe("startSession", () => {
     });
     await open.prompt("Plan it");
     const cardTypes = (index: number) =>
-      open!.requests()[index]!.messages.flatMap((m) => (m.role === "custom" ? [m.customType] : []));
+      open.requests()[index]!.messages.flatMap((m) => (m.role === "custom" ? [m.customType] : []));
     // The todo_upsert result shows the list, so pi-todo writes no note yet.
     expect(open.requests()).toHaveLength(2);
     expect(cardTypes(1)).toEqual([]);
@@ -141,12 +152,11 @@ describe("startSession", () => {
     const home = process.env.HOME;
     process.env.FAKE_PROVIDER_API_KEY = "secret";
     try {
-      open = await startSession({ scenario: defineScenario({ replies: [] }) });
+      const open = await start({ scenario: defineScenario({ replies: [] }) });
       expect(process.env.FAKE_PROVIDER_API_KEY).toBeUndefined();
       expect(process.env.HOME).not.toBe(home);
       expect(process.env.PI_CODING_AGENT_DIR).toBe(open.agentDir);
       await open.dispose();
-      open = undefined;
       expect(process.env.FAKE_PROVIDER_API_KEY).toBe("secret");
       expect(process.env.HOME).toBe(home);
       expect(process.env.PI_SCRIPTED_MODEL).toBeUndefined();
@@ -156,7 +166,7 @@ describe("startSession", () => {
   });
 
   it("allows one open session per process", async () => {
-    open = await startSession({ scenario: defineScenario({ replies: [] }) });
+    await start({ scenario: defineScenario({ replies: [] }) });
     await expect(startSession({ scenario: defineScenario({ replies: [] }) })).rejects.toThrow(
       /only one session/,
     );

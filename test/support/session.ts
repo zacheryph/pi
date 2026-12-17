@@ -18,15 +18,18 @@ export { HOLD, defineScenario, startAgent, text, tool } from "#scripted-model/sc
 export { bundlePath } from "#test-helpers";
 export type { ModelRequest, ScriptedSession, ToolRun };
 
-let open: ScriptedSession | undefined;
+/** The test's session, kept from the moment it starts: a test can time out before it is open. */
+let opening: Promise<ScriptedSession> | undefined;
 afterEach(async () => {
-  await open?.dispose();
-  open = undefined;
+  const started = opening;
+  opening = undefined;
+  await (await started?.catch(() => undefined))?.dispose();
 });
 
 /** Start the bundle on a scenario; the session is disposed when the test ends. */
 export async function session(options: SessionOptions): Promise<ScriptedSession> {
-  open = await startSession(options);
+  opening = startSession(options);
+  const open = await opening;
   expect(open.extensionErrors).toEqual([]);
   return open;
 }
