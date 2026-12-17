@@ -33,6 +33,18 @@ const ids = (messages: readonly ExtensionMessage[]) =>
 const of = (prefix: string, messages: readonly ExtensionMessage[]) =>
   ids(messages).filter((id) => id.startsWith(prefix));
 
+/** Ids of the views sent again with nothing changed since the last time. */
+function repeated(messages: readonly ExtensionMessage[]): string[] {
+  const last = new Map<string, string>();
+  return messages.flatMap((message) => {
+    if (message.type !== "view") return [];
+    const shown = JSON.stringify(message.view);
+    if (last.get(message.id) === shown) return [message.id];
+    last.set(message.id, shown);
+    return [];
+  });
+}
+
 it("sends every view on connect, then one message per changed view", async () => {
   const store = createViewStore();
   const messages: ExtensionMessage[] = [];
@@ -104,7 +116,6 @@ it("sends every view on connect, then one message per changed view", async () =>
   const todoTurn = messages.slice(mark);
   expect(todoTurn.every((message) => message.type === "view")).toBe(true);
   expect(of("todo.", todoTurn).sort()).toEqual(["todo.explorer", "todo.summary", "todo.widget"]);
-  expect(new Set(ids(todoTurn)).size).toBe(todoTurn.length);
   expect(of("stash.", todoTurn)).toEqual([]);
   const widget = todoTurn.find(
     (message): message is ViewMessage => message.type === "view" && message.id === "todo.widget",
@@ -118,8 +129,11 @@ it("sends every view on connect, then one message per changed view", async () =>
   const stashTurn = messages.slice(mark);
   expect(stashTurn.every((message) => message.type === "view")).toBe(true);
   expect(of("stash.", stashTurn).sort()).toEqual(["stash.explorer", "stash.summary"]);
-  expect(new Set(ids(stashTurn)).size).toBe(stashTurn.length);
   expect(of("todo.", stashTurn)).toEqual([]);
+
+  // A view that keeps changing, as the session's token counts do, is sent again in a turn longer
+  // than VIEW_DELAY_MS; one that did not change never is.
+  expect(repeated(messages)).toEqual([]);
 
   // The provider's store holds what each view shows now.
   const held = store.list({ agentId: "agent-1" })[0]?.views ?? [];
