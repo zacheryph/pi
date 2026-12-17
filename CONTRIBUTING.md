@@ -142,6 +142,18 @@ workspace needs in its own `test/`. Add a bundle scenario for new
 cross-extension behaviour, asserting on tool runs and model requests, not
 internals.
 
+Pi compiles an extension's TypeScript when it loads it, which takes seconds for
+the whole bundle. Workspaces whose tests open Pi sessions are listed in
+`SESSION_WORKSPACES` in `vitest.config.ts`: before their tests start,
+`scripts/test-bundle.mjs` copies the source once and compiles that copy once.
+Every session in the run loads it, so no test waits for the compiler, and an edit
+made meanwhile cannot give a later test different code. Name what a session loads
+with `bundlePath("extensions/pi-todo/src/index.ts")` from pi-test-helpers, not a
+path in the checkout. In watch mode each rerun copies the source again.
+
+Do shared work like this once per run, in a global setup, not once per test. The
+rules for waiting and for flaky tests are in [AGENTS.md](AGENTS.md#tests).
+
 ## CI
 
 GitHub Actions ([`extensions.yml`](.github/workflows/extensions.yml)) runs one

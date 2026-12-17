@@ -8,7 +8,6 @@
  * that answers forms watches the session (`forms.watch`): otherwise, and once that client
  * leaves, pi-ask asks through Pi's dialogs, which Paseo shows as permission requests.
  */
-import { resolve } from "node:path";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
 import { createActionRouter } from "../../paseo-pi/server/actions.ts";
@@ -18,6 +17,7 @@ import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
 import type { JsonValue } from "../../paseo-pi/shared/channel-protocol.ts";
 import { listFormConsumers, type AttentionModel, type FormModel } from "#surface";
 import {
+  bundlePath,
   customMessages,
   defineScenario,
   runsOf,
@@ -27,7 +27,7 @@ import {
 } from "#test/support/session";
 import { fakeGh } from "#test/support/gh";
 
-const EXTENSION = resolve(import.meta.dirname, "../../paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
 const AGENT = { agentId: "agent-1" };
 
 const cleanups: Array<() => void> = [];

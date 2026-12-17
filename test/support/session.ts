@@ -15,6 +15,7 @@ import {
 } from "#scripted-model/harness";
 
 export { HOLD, defineScenario, startAgent, text, tool } from "#scripted-model/scenario";
+export { bundlePath } from "#test-helpers";
 export type { ModelRequest, ScriptedSession, ToolRun };
 
 let open: ScriptedSession | undefined;

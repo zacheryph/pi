@@ -11,6 +11,7 @@
   "imports": {
     "#test/*": "./*.ts",
     "#scripted-model/*": "pi-scripted-model/*",
-    "#surface": "pi-surface"
+    "#surface": "pi-surface",
+    "#test-helpers": "pi-test-helpers"
   }
 }

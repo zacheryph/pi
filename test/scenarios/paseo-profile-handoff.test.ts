@@ -1,12 +1,12 @@
 /** The private Paseo bridge hands an agent model to its physical model without clearing pi-subagent's profile. */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import { PiChannel } from "../../paseo-pi/server/channel.ts";
-import { defineScenario, session } from "#test/support/session";
+import { bundlePath, defineScenario, session } from "#test/support/session";
 
-const EXTENSION = resolve(import.meta.dirname, "../../paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();

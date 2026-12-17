@@ -28,7 +28,9 @@ Assert on what the model was sent (`requests()`) and on tool runs
 internals, so the scenarios survive refactors. `support/session.ts` opens one
 session per test and disposes it when the test ends. The harness allows one open
 session per process, so tests in a file run one after another; vitest runs
-the files in parallel workers.
+the files in parallel workers. They all load one copy of the bundle, compiled
+before the first test ([how](../CONTRIBUTING.md#tests)); name an extension file a
+scenario adds with `bundlePath`.
 
 ```bash
 npm run test:workspace -- test

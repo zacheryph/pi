@@ -1,4 +1,5 @@
 /** Shared test helpers. Cleanup and session state change only when a helper is called. */
+export { bundlePath } from "#src/bundle";
 export { defer, type Cleanup, type Defer } from "#src/cleanup";
 export {
   fakeEventBus,
