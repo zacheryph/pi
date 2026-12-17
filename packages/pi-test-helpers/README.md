@@ -83,5 +83,8 @@ workspaces whose tests open sessions it is in the copy compiled once for the run
 ([how](../../CONTRIBUTING.md#tests)), so loading it is fast and every test gets
 the same code.
 
+`removeDir(dir)` removes a directory something may still be writing to; `tempDir`
+uses it.
+
 For behavior across the whole bundle and real subagents, use
 [pi-scripted-model](../pi-scripted-model/README.md) instead.

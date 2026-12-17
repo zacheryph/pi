@@ -27,7 +27,7 @@ export {
 } from "#src/faux-session";
 export { clearSlots, resetSessionTree, slots, withSlot } from "#src/globals";
 export { expectBounded, expectPadded, NARROW_WIDTHS, WIDE_TEXT } from "#src/render";
-export { settingsDirs, tempDir, writeFiles, type SettingsDirs } from "#src/temp";
+export { removeDir, settingsDirs, tempDir, writeFiles, type SettingsDirs } from "#src/temp";
 export {
   ansiTheme,
   markupTheme,

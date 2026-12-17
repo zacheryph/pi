@@ -24,7 +24,7 @@
  * so only one session may be open per process at a time (vitest runs each test
  * file in its own worker, so files may run in parallel).
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -42,7 +42,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { ENABLE_ENV, MODEL, PROVIDER } from "#src/scenario";
-import { bundlePath } from "#test-helpers";
+import { bundlePath, removeDir } from "#test-helpers";
 
 export interface SessionOptions {
   /** The model: a scenario built with `defineScenario`. */
@@ -339,7 +339,7 @@ export async function startSession(options: SessionOptions): Promise<ScriptedSes
     current = await load(SessionManager.create(cwd, sessionDir));
   } catch (error) {
     restore();
-    rmSync(work, { recursive: true, force: true });
+    removeDir(work);
     open = false;
     throw error;
   }
@@ -385,7 +385,7 @@ export async function startSession(options: SessionOptions): Promise<ScriptedSes
         await shutDown(current, "quit");
       } finally {
         restore();
-        rmSync(work, { recursive: true, force: true });
+        removeDir(work);
         open = false;
       }
     },

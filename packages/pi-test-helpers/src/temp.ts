@@ -9,8 +9,16 @@ import { defer, type Defer } from "#src/cleanup";
  */
 export function tempDir(cleanup: Defer, prefix = "pi-test-"): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
-  defer(cleanup, () => rmSync(dir, { recursive: true, force: true }));
+  defer(cleanup, () => removeDir(dir));
   return dir;
+}
+
+/**
+ * Remove a directory a process may still be writing to: a session that was just disposed, say,
+ * finishing a file. Without retries a file written midway fails the removal with `ENOTEMPTY`.
+ */
+export function removeDir(dir: string): void {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 }
 
 /**
