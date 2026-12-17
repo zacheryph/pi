@@ -128,8 +128,8 @@ export interface FormAnswerMessage {
 }
 
 /**
- * Provider → extension: whether a Paseo client that answers forms is watching the session now
- * (`forms.watch`). Sent after the provider's `hello` and on every change. While `answer` is
+ * Provider → extension: whether the session's forms are answered in Paseo: always, once the
+ * provider follows the session's questionnaires (`server/questionnaires.ts`). Sent after the provider's `hello` and on every change. While `answer` is
  * true the extension advertises the session's form consumer `paseo`, so pi-ask hands its
  * questionnaires to Paseo; while false, or before the first one, it advertises nothing, and
  * pi-ask asks through Pi's dialogs, which Paseo shows as permission requests.

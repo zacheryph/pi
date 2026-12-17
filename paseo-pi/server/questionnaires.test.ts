@@ -153,6 +153,7 @@ describe("splitting a multi-select answer", () => {
 function fakeActions(outcomes: ActionOutcome[] = []) {
   const answers: Array<[string, JsonValue]> = [];
   const actions = {
+    answerForms: () => () => undefined,
     answer: vi.fn(async (_target, questionnaireId: string, answer: JsonValue) => {
       answers.push([questionnaireId, answer]);
       return outcomes.shift() ?? { ok: true, result: { status: "answered" } };
