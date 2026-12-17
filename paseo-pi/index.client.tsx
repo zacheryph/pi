@@ -1,43 +1,24 @@
-import {
-  openExternalUrl,
-  type PluginClientContext,
-  type PluginSidebarItemProps,
-} from "@getpaseo/plugin/client";
-import { SidebarRow } from "@getpaseo/plugin/client/ui";
+import { openExternalUrl, type PluginClientContext } from "@getpaseo/plugin/client";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
-import { useSyncExternalStore } from "react";
-import { Text, View } from "react-native";
 
 import { PERSONAL_PI, trackPersonalPiAgents } from "./client/agents.js";
-import { agentPillText, agentRows, countText } from "./client/attention-model.js";
-import { ATTENTION_SCREEN, createAttentionScreen } from "./client/attention-screen.js";
-import { createAttentionStore, type AttentionStore } from "./client/attention-store.js";
 import { createGitPillStore, GIT_SUMMARY, type GitSummaryEvent } from "./client/git.js";
 import { createGitPanel } from "./client/git-panel.js";
 import { keepWatching } from "./client/live.js";
 import { createPiPanel, type RunAction } from "./client/panel.js";
-import { actionsRun, formsAnswer, formsWatch } from "./shared/actions-rpc.js";
-import { attentionWatch } from "./shared/attention-rpc.js";
+import { actionsRun, formsWatch } from "./shared/actions-rpc.js";
 import { viewsWatch } from "./shared/views-rpc.js";
 
 /** The Pi panel's id: `openPanel("pi", …)`. */
 const PANEL = "pi";
 /** The Git panel's id, and its composer pill's: the agent's pull requests and worktrees. */
 const GIT_PANEL = "git";
-/** The composer pill that says how much an agent needs you. */
-const ATTENTION_PILL = "attention";
 
 export default function contribute(client: PluginClientContext) {
-  // Every agent's attention, for as long as the plugin runs here: the sidebar's count, the
-  // Attention screen and the composer pills read it.
-  const attention = createAttentionStore((onEvent, onClosed) =>
-    client.subscribe(attentionWatch, {}, onEvent, { onClosed: ({ error }) => onClosed(error) }),
-  );
-  // This client answers pi-ask's questionnaires, on the Attention screen, so it holds
-  // `forms.watch` for every agent for as long as it runs, not only while the screen is open:
-  // while any client does, questionnaires come to Paseo (counted in the sidebar, on the screen,
-  // and as a question card in the agent); once none does, pi-ask asks through Pi's dialogs,
-  // which Paseo shows as permission requests in the agent. Either way somebody shows them.
+  // While any client holds `forms.watch`, pi-ask's questionnaires come to Paseo, as a question
+  // card in the agent; once none does, pi-ask asks through Pi's dialogs, which Paseo shows as
+  // permission requests there. Either way the agent shows them, so every client holds it for
+  // every agent for as long as it runs.
   const stopAnswering = keepWatching(
     (_onEvent, onClosed) =>
       client.subscribe(formsWatch, {}, () => undefined, {
@@ -45,26 +26,6 @@ export default function contribute(client: PluginClientContext) {
       }),
     { reset: () => undefined, event: () => undefined, status: () => undefined },
   );
-
-  const removeScreen = client.addScreen({
-    id: ATTENTION_SCREEN,
-    title: "Attention",
-    Component: createAttentionScreen(attention, {
-      run: ({ agentId, action, args }) =>
-        client.rpc(actionsRun, {
-          agentId,
-          action,
-          ...(args === undefined ? {} : { args: args as JsonValue }),
-        }),
-      answer: (input) => client.rpc(formsAnswer, input as never),
-      openUrl: (url) => void openExternalUrl(url).catch(() => undefined),
-    }),
-  });
-  const removeSidebarItem = client.addSidebarHeaderItem({
-    id: ATTENTION_SCREEN,
-    title: "Attention",
-    Component: createSidebarItem(attention),
-  });
 
   // An agent panel opens only through `openPanel`: Paseo lists agent panels in no menu.
   const runAction: RunAction = ({ agentId, action, args }) =>
@@ -111,24 +72,12 @@ export default function contribute(client: PluginClientContext) {
     ),
   );
 
-  // Each Personal Pi agent's composer: a "Pi" pill for the panel, a Git pill while it has
-  // active pull requests ("2 PRs · 1 failing") for the Git panel, and one that says what the
-  // agent needs from you (shown only while it needs something) and opens it on the screen.
-  const pills = new Map<
-    string,
-    { update(text: string | null): void; updateGit(text: string | null): void }
-  >();
-  const refreshPills = () => {
-    const { entries } = attention.get();
-    for (const [agentId, pill] of pills) {
-      const entry = entries.get(agentId);
-      pill.update(entry ? agentPillText(agentRows(entry)) : null);
-    }
-  };
+  // Each Personal Pi agent's composer: a "Pi" pill for the panel, and a Git pill while it has
+  // active pull requests ("2 PRs · 1 failing") for the Git panel.
+  const pills = new Map<string, { updateGit(text: string | null): void }>();
   const refreshGitPills = () => {
     for (const [agentId, pill] of pills) pill.updateGit(git.text(agentId));
   };
-  const stopPills = attention.listen(refreshPills);
   const stopGitPills = git.listen(refreshGitPills);
   const stopTracking = trackPersonalPiAgents(client.paseo, (agent) => {
     const panel = client.addComposerPill({
@@ -170,48 +119,18 @@ export default function contribute(client: PluginClientContext) {
         },
       },
     });
-    let shown: string | null | undefined;
     let shownGit: string | null | undefined;
-    const needs = client.addComposerPill({
-      id: ATTENTION_PILL,
-      workspaceId: agent.workspaceId,
-      agentId: agent.id,
-      button: {
-        title: "What this agent needs from you",
-        label: "Needs you",
-        icon: "Inbox",
-        visible: false,
-        behavior: {
-          kind: "action",
-          onPress: () => {
-            const entry = attention.get().entries.get(agent.id);
-            const first = entry ? agentRows(entry).rows[0] : undefined;
-            client.openScreen({
-              screenId: ATTENTION_SCREEN,
-              params: first ? { item: first.key } : {},
-            });
-          },
-        },
-      },
-    });
     pills.set(agent.id, {
-      update(text) {
-        if (text === shown) return;
-        shown = text;
-        needs.update({ visible: text !== null, ...(text ? { label: text } : {}) });
-      },
       updateGit(text) {
         if (text === shownGit) return;
         shownGit = text;
         gitPill.update({ visible: text !== null, ...(text ? { label: text } : {}) });
       },
     });
-    refreshPills();
     refreshGitPills();
     return {
       remove() {
         pills.delete(agent.id);
-        needs.remove();
         gitPill.remove();
         panel.remove();
       },
@@ -238,70 +157,14 @@ export default function contribute(client: PluginClientContext) {
       if (agent.provider === PERSONAL_PI) openPanel(GIT_PANEL, { location: "explorer" });
     },
   });
-  const removeAttentionCommand = client.addCommandCenterItem({
-    id: "open-attention",
-    title: "Open Attention",
-    icon: "Inbox",
-    keywords: ["attention", "inbox", "questions", "waiting", "reviews", "pi"],
-    context: "global",
-    onSelect({ openScreen }) {
-      openScreen({ screenId: ATTENTION_SCREEN });
-    },
-  });
   return () => {
-    removeAttentionCommand();
     removeGitCommand();
     removeCommand();
     stopTracking();
     stopGitPills();
-    stopPills();
     git.stop();
     removeGitPanel();
     removePanel();
-    removeSidebarItem();
-    removeScreen();
     stopAnswering();
-    attention.stop();
-  };
-}
-
-/** The sidebar's "Attention" row, with how many items need you. */
-function createSidebarItem(store: AttentionStore) {
-  return function AttentionSidebarItem(props: PluginSidebarItemProps) {
-    const { list } = useSyncExternalStore(store.listen, store.get);
-    const count = countText(list);
-    const { colors } = props.theme;
-    return (
-      <SidebarRow
-        icon="Inbox"
-        label="Attention"
-        active={props.currentScreen?.screenId === ATTENTION_SCREEN}
-        onPress={() => props.openScreen({ screenId: ATTENTION_SCREEN })}
-        trailing={
-          count ? (
-            <View
-              testID="personal-pi-attention-count"
-              style={{
-                minWidth: 20,
-                paddingHorizontal: 6,
-                borderRadius: 999,
-                backgroundColor: list.blocking ? colors.statusDanger : colors.surface2,
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  color: list.blocking ? colors.accentForeground : colors.foreground,
-                  fontSize: 11,
-                  fontWeight: "600",
-                }}
-              >
-                {count}
-              </Text>
-            </View>
-          ) : null
-        }
-      />
-    );
   };
 }

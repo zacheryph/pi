@@ -32,6 +32,7 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── bb-ideas/             # bb plugin for capturing ideas: its own package and toolchain
 ├── bb-personal-pi/       # Personal Pi, bb's Pi provider as a plugin we own: own package and toolchain
 ├── paseo-pi/             # Personal Pi for Paseo, Paseo's Pi provider as a plugin we own: own package and toolchain
+├── paseo-attention/      # Paseo's Attention list, client code only: own package and toolchain, no Pi dependency
 ├── paseo-ideas/          # standalone Paseo Ideas app: own package and toolchain, no Pi dependency
 ├── paseo-now-playing/    # Paseo sidebar music player, ported from a bb plugin: own package and toolchain
 ├── test/                 # bundle scenario tests (development only)
@@ -93,7 +94,7 @@ PreToolUse hook and `.pi/extensions/tool-guard.ts` loads it into Pi once the
 project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
 The root `npm run check` formats all host plugins. Root type-aware lint includes
-`paseo-ideas/` and `paseo-now-playing/`, whose relative TypeScript imports use `.ts`; the older bb plugins
+`paseo-attention/`, `paseo-ideas/` and `paseo-now-playing/`, whose relative TypeScript imports use `.ts`; the older bb plugins
 and `paseo-pi/` are excluded by `.oxlintrc.json`. Each plugin has its own type
 checks and tests; the root TypeScript configuration also reaches the Personal
 Pi provider through bundle scenarios.
@@ -109,9 +110,12 @@ your installed Paseo CLI. Paseo compiles its source; no plugin build is needed.
 `setup:bb` installs only bb plugins.
 
 ```bash
+paseo plugin install /absolute/path/to/checkout/paseo-attention
 paseo plugin install /absolute/path/to/checkout/paseo-ideas
 paseo plugin install /absolute/path/to/checkout/paseo-pi
 paseo plugin install /absolute/path/to/checkout/paseo-now-playing
+npm run typecheck --prefix paseo-attention
+npm test --prefix paseo-attention
 npm run typecheck --prefix paseo-ideas  # server and native client TypeScript configs
 npm test --prefix paseo-ideas
 npm run typecheck --prefix paseo-pi

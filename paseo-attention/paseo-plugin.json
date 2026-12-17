@@ -1,0 +1,6 @@
+{
+  "id": "attention",
+  "name": "Attention",
+  "description": "One inbox in the sidebar for everything your agents need from you.",
+  "requirements": { "paseo": ">=0.20.3" }
+}

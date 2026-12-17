@@ -40,7 +40,7 @@ import { consoleLogger, type Logger } from "./logger.js";
 import type { PiRuntime } from "./runtime.js";
 import { channelViews, createViewStore, type ViewStore } from "./views.js";
 import { createActionRouter, type ActionRouter } from "./actions.js";
-import { createAttentionFiles, type AttentionFiles } from "./attention-files.js";
+import { createAttentionPublisher, type AttentionPublisher } from "./attention.js";
 import { owedIn } from "../shared/attention.js";
 import { readProfileOptions, watchProfiles } from "./profiles.js";
 import { watchQuestionnaires, type SessionQuestionnaires } from "./questionnaires.js";
@@ -104,10 +104,10 @@ export interface PersonalPiProviderOptions {
    */
   actions?: ActionRouter;
   /**
-   * Where each agent's attention is saved, as its sessions report it, so it outlasts them.
-   * Default: files under `$PASEO_HOME` (`attention-files.ts`).
+   * Publishes what each agent owes in its Paseo metadata, as its sessions report it, so it
+   * outlasts them. Default: one that is never connected, and so writes nothing.
    */
-  attention?: AttentionFiles;
+  attention?: AttentionPublisher;
   /** What may stop a session's runtime beside Pi itself (`stop-gate.ts`); tests pass their own. */
   stopGate?: StopGate;
   /**
@@ -122,7 +122,7 @@ export function createPersonalPiProvider(
 ): ProviderRegistration {
   const views = options.views ?? createViewStore();
   const actions = options.actions ?? createActionRouter();
-  const attention = options.attention ?? createAttentionFiles({ logger: options.logger });
+  const attention = options.attention ?? createAttentionPublisher({ logger: options.logger });
   return {
     id: PROVIDER_ID,
     label: PROVIDER_LABEL,
@@ -176,7 +176,7 @@ function createConnection(input: {
   runtime: PiRuntime | undefined;
   views: ViewStore;
   actions: ActionRouter;
-  attention: AttentionFiles;
+  attention: AttentionPublisher;
   stopGate: StopGate;
   extensionPath: string | null;
   sessionDir: string | undefined;
@@ -253,8 +253,8 @@ function createConnection(input: {
         }
         if (message.type !== "views" && message.type !== "view") return;
         if (message.type === "views") stopGate.views(sessionId);
-        // What the agent owes outlasts the session: save it as it changes.
-        if (agentId) attention.save(agentId, sessionId, views.list({ sessionId })[0]?.views ?? []);
+        // What the agent owes outlasts the session: publish it as it changes.
+        if (agentId) attention.report(agentId, views.list({ sessionId })[0]?.views ?? []);
       },
       onClose: () => {
         if (!current()) return;
@@ -593,15 +593,12 @@ function createConnection(input: {
     open.questionnaires?.stop();
     // The channel this session had: an open for the same id may start while Pi stops.
     const channel = channels.get(sessionId);
-    const agentId = agentOf.get(sessionId);
     open.unsubscribe();
     try {
       await open.session.close();
     } finally {
       if (channel) closeChannel(sessionId, channel);
     }
-    // What the agent owes is on disk before Paseo hears the session closed.
-    if (agentId) await attention.flush(agentId);
     emit({ type: "session.closed", sessionId });
   }
 
@@ -610,16 +607,16 @@ function createConnection(input: {
    * owes anything (`stop-gate.ts`), nor while Pi has a turn, a dialog or queued work.
    */
   async function canStopRuntime(sessionId: string, open: OpenSession): Promise<boolean> {
-    const source = views.isConnected(sessionId) ? "live" : "saved";
+    const source = views.isConnected(sessionId) ? "live" : "reported";
     if (stopGate.hold(sessionId, owedNow(sessionId), source)) return false;
     return open.session.canStopRuntime();
   }
 
-  /** What the session owes: from its views while connected, else what its agent has saved. */
+  /** What the session owes: from its views while connected, else what its agent last reported. */
   function owedNow(sessionId: string) {
     if (views.isConnected(sessionId)) return owedIn(views.list({ sessionId })[0]?.views ?? []);
     const agentId = agentOf.get(sessionId);
-    return owedIn((agentId ? attention.get(agentId)?.views : undefined) ?? []);
+    return agentId ? attention.owed(agentId) : owedIn([]);
   }
 
   function requireSession(sessionId: string): OpenSession {

@@ -20,9 +20,6 @@ export interface Owed {
   owed: number;
 }
 
-/** The view kinds that say what a session owes: `form`, `attention` and `session`. */
-export const ATTENTION_KINDS: readonly string[] = ["form", "attention", "session"];
-
 type JsonObject = { [key: string]: JsonValue };
 
 const record = (value: JsonValue | undefined): JsonObject | undefined =>
@@ -51,9 +48,3 @@ export function owedIn(views: readonly ChannelView[]): Owed {
   }
   return { blocking: questionnaires > 0 ? questionnaires : waiting ? 1 : 0, owed };
 }
-
-/** Whether the views owe anything: a blocking row or an owed item. */
-export const owesAnything = (views: readonly ChannelView[]): boolean => {
-  const { blocking, owed } = owedIn(views);
-  return blocking > 0 || owed > 0;
-};

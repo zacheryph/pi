@@ -3,13 +3,11 @@
  *
  * A single question already reaches Paseo as one of Pi's dialogs, which the core maps to a
  * permission request of kind `question`. A questionnaire (several questions, or a multi-select)
- * reaches the provider as a pi-ask form view instead (`ask.questions`), which only the Attention
- * screen showed, so the agent itself looked as if it were not waiting on anything. This raises
- * each open questionnaire of a session as a `session.permission` with every question in it, so
- * the agent shows the card, its status says it waits on you, and Paseo alerts as it does for a
- * dialog; the Attention screen still lists it. Whichever answers first settles it: an answer from
- * the card goes to Pi as `form.answer`, and a questionnaire that leaves the form (answered on the
- * Attention screen, declined, cancelled, or its Pi gone) resolves the card.
+ * reaches the provider as a pi-ask form view instead (`ask.questions`). This raises each open
+ * questionnaire of a session as a `session.permission` with every question in it, so the agent
+ * shows the card, its status says it waits on you, and Paseo alerts as it does for a dialog. An
+ * answer from the card goes to Pi as `form.answer`, and a questionnaire that leaves the form
+ * (answered by another client, cancelled, or its Pi gone) resolves the card.
  *
  * The card keys each answer by its question's header and joins a multi-select's checked labels,
  * then any typed text, with ", " (as Paseo's own ACP elicitation reads it), so headers are made

@@ -12,6 +12,7 @@ checkout: there is no build step and nothing is published.
 | `bb-ideas/`                | The Ideas bb plugin (capture, Ideas page, start a thread): own package, no Pi      |
 | `bb-personal-pi/`          | Personal Pi: bb's Pi provider imported as a plugin we own, with its own package    |
 | `paseo-pi/`                | Personal Pi for Paseo: Paseo's Pi provider as a plugin we own, its own package     |
+| `paseo-attention/`         | Paseo's Attention list, read from agent metadata any plugin writes; no Pi          |
 | `paseo-ideas/`             | Standalone Paseo Ideas app: capture, drafts and agent launch; own package, no Pi   |
 | `paseo-now-playing/`       | Paseo sidebar music player, ported from a bb plugin; own package, no Pi            |
 | `scripts/host-plugins.mjs` | The host plugins (bb, Paseo), with the packages each may reach; tooling reads it   |
@@ -63,7 +64,7 @@ docs: explain the commit subject check in CONTRIBUTING.md
 - **type**: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style` or `revert`, in lowercase.
 - **scope**: the workspace or directory you changed, as its directory is named
-  (`pi-git`, `pi-surface`, `bb-plugin`, `bb-ideas`, `bb-personal-pi`, `paseo-pi`, `paseo-ideas`, `paseo-now-playing`, `skills`,
+  (`pi-git`, `pi-surface`, `bb-plugin`, `bb-ideas`, `bb-personal-pi`, `paseo-pi`, `paseo-attention`, `paseo-ideas`, `paseo-now-playing`, `skills`,
   `scripts`);
   several are comma-separated, and a change across the whole repository has
   none. Add `!` before the colon for a breaking change.

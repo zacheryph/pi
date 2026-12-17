@@ -1,7 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { createActionRouter, serveActions } from "./server/actions.js";
-import { createAttentionPruner, serveAttention } from "./server/attention.js";
-import { createAttentionFiles } from "./server/attention-files.js";
+import { createAttentionPublisher, paseoMetadata } from "./server/attention.js";
 import { consoleLogger } from "./server/logger.js";
 import { createPersonalPiProvider } from "./server/provider.js";
 import { reopenAgent } from "./server/reopen.js";
@@ -13,15 +12,15 @@ export default function contribute(server: PluginServerContext): () => void {
   const views = createViewStore();
   // One router too: the RPC sends actions and form answers through the sessions' channels.
   const actions = createActionRouter({ logger });
-  // What each agent owes, saved as its sessions report it, so it still shows once they stop.
-  const attention = createAttentionFiles({ logger });
+  // What each agent owes, kept in its Paseo metadata, so it still shows once its session stops.
+  const attention = createAttentionPublisher({ logger });
+  // The provider is never given Paseo's API; this hook is, before any session it could report on.
+  server.addHook("agent.open.before", async (_request, { paseo }) => {
+    attention.connect(paseoMetadata(paseo));
+  });
   server.registerProvider(createPersonalPiProvider({ views, actions, attention }));
   serveViews(server, views);
   serveActions(server, actions, views, logger, { reopen: reopenAgent });
-  // Files of deleted or archived agents go as clients list or watch attention.
-  serveAttention(server, views, attention, {
-    prune: createAttentionPruner(views, attention, { logger }),
-  });
   // Paseo requires a cleanup; the provider and RPC end with the plugin's process.
-  return () => undefined;
+  return () => attention.close();
 }
