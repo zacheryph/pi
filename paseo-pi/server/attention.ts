@@ -126,6 +126,27 @@ function publicItem(item: JsonObject): JsonObject | undefined {
     ...(item.state === "stale" ? { state: "stale" } : {}),
     ...(typeof item.since === "number" ? { since: item.since } : {}),
     ...(isObject(item.link) ? { link: item.link } : {}),
+    ...(isObject(item.ask) ? { ask: item.ask } : {}),
+  };
+}
+
+/** The item without its long parts: its detail and what each choice means. */
+function shorten({ detail, ask, ...item }: JsonObject): JsonObject {
+  const options = isObject(ask) && Array.isArray(ask.options) ? ask.options : undefined;
+  const explained = options?.some((option) => isObject(option) && "description" in option);
+  return {
+    ...item,
+    ...(isObject(ask)
+      ? {
+          ask: {
+            ...ask,
+            ...(options
+              ? { options: options.map((o) => (isObject(o) ? { label: o.label ?? "" } : o)) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(detail !== undefined || explained ? { shortened: true } : {}),
   };
 }
 
@@ -142,8 +163,10 @@ export function publicList(view: ChannelView, limit = MAX_LIST_BYTES): JsonObjec
     return found ? [found] : [];
   });
   const list = () => ({ version: ATTENTION_VERSION, source: ATTENTION_SOURCE, items, total });
-  // Too large: the details go first, then the last items; `total` still counts them.
-  if (bytes(list()) > limit) items = items.map(({ detail: _detail, ...item }) => item);
+  // Too large: the last items lose their long parts first, as many as it takes, and say so;
+  // then the last items go, and `total` still counts them.
+  for (let at = items.length - 1; at >= 0 && bytes(list()) > limit; at--)
+    items = items.with(at, shorten(items[at]!));
   while (items.length && bytes(list()) > limit) items = items.slice(0, -1);
   return list();
 }

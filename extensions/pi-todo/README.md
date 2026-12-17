@@ -14,7 +14,8 @@ findings recorded on each task, right above the editor.
   `/todo:update`, `/todo:remove` or `/todo:clear` to change the list yourself.
   None of them starts a turn.
 - **The agent calls** `todo_upsert` to add or update tasks (with `dependsOn` and
-  a `message` for what it found), `todo_list` to read, and `todo_replace`,
+  a `message` for what it found, or a question with `options` for you to answer
+  when you can), `todo_list` to read, and `todo_replace`,
   `todo_remove` or `todo_clear` to delete on purpose.
 - **Subagents** receive tasks with `handoff: { todo: { keys } }` on
   `subagent_start` and update them directly in your list. Beside it, pi-git's
@@ -118,11 +119,32 @@ unfinished: it counts toward the 50, takes no `in_progress` slot under
 `blocked`. When the user answers in chat, the agent moves it back to `pending`
 or `in_progress` itself.
 
-The user can also answer where they see what needs them. Each waiting task is an
-item in `todo.attention`, with the message as its reason and a **Reply**
-(`todo.unblock`): Paseo's Attention screen offers
-it while the session runs, and `/attention` lists it in the terminal. A reply
-is recorded on the task as the user's, sets it `pending`, and wakes the session
+When the message asks a question, `options` offers up to 4 answers, each with a
+label and, in `description`, what it means or costs; `multiSelect` allows several.
+It is `ask` without the waiting: the user picks one or answers in their own words
+when they get to it, and the agent carries on until then. The task's history
+keeps the choices with the question.
+
+Each waiting task is an item in `todo.attention`, so the user can answer where
+they see what needs them. [Attention for Paseo](../../paseo-attention/README.md)
+shows it as a question card and sends every answer in one chat message, a line
+each:
+
+```text
+- Keep failed jobs [todo:retention@12]: 30 days (Recommended)
+- Dead-letter limit [todo:limit@12]: 5, but 8 in staging
+  until the migration is done
+
+Merge both pull requests once CI is green.
+```
+
+pi-todo looks for `[todo:<key>@<revision>]` in what the user sends. It records
+each answer on its task as the user's and sets the task `pending` before the
+agent reads the message, which is left as it is. An answer to a question that has
+since changed is left for the agent to judge.
+
+`/attention` lists the item in the terminal, and its **Reply** (`todo.unblock`)
+answers one task by itself. A reply is recorded on the task as the user's, sets it `pending`, and wakes the session
 with one message:
 
 ```text
@@ -142,9 +164,13 @@ waiting; one to a task that moved on or was set waiting again is refused.
 {
   "tasks": [
     {
-      "key": "staging-host",
+      "key": "retention",
       "status": "waiting",
-      "message": "Pick the staging webhook host in .env.staging: hooks.staging or a new one."
+      "message": "How long do we keep failed jobs?",
+      "options": [
+        { "label": "30 days (Recommended)", "description": "Costs about 4 GB in Postgres." },
+        { "label": "14 days", "description": "An incident found late can't be replayed." }
+      ]
     }
   ]
 }
@@ -455,14 +481,14 @@ session's bus (see [`pi-surface`](../../packages/pi-surface/README.md)), so
 Paseo draws the widget, the browser and the counts and act on them.
 Each subagent has its own bus, so a consumer sees only its own session's tasks.
 
-| Id               | Kind      | What it does                                                                                                                                    |
-| ---------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `todo.widget`    | widget    | The above-editor widget as a JSON `WidgetModel`; nothing while the terminal would hide it (no tasks, `widget` off, only hidden completed tasks) |
-| `todo.explorer`  | explorer  | The `/todo` browser on its All tab as a JSON `ExplorerModel`; `loadDetail` is `todo.inspect`                                                    |
-| `todo.summary`   | summary   | This branch's task counts and the task in progress as a `SummaryModel`, whether or not the widget shows (see below)                             |
-| `todo.inspect`   | action    | `{ id }` resolves to the task's detail blocks                                                                                                   |
-| `todo.attention` | attention | One item per task waiting on the user: id `task:<key>`, category `task`, the message as reason, `reply` to `todo.unblock`                       |
-| `todo.unblock`   | action    | `{ key, rev, text }` answers a waiting task: the text as the user's update, the task `pending`, the session woken with the answer               |
+| Id               | Kind      | What it does                                                                                                                                      |
+| ---------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `todo.widget`    | widget    | The above-editor widget as a JSON `WidgetModel`; nothing while the terminal would hide it (no tasks, `widget` off, only hidden completed tasks)   |
+| `todo.explorer`  | explorer  | The `/todo` browser on its All tab as a JSON `ExplorerModel`; `loadDetail` is `todo.inspect`                                                      |
+| `todo.summary`   | summary   | This branch's task counts and the task in progress as a `SummaryModel`, whether or not the widget shows (see below)                               |
+| `todo.inspect`   | action    | `{ id }` resolves to the task's detail blocks                                                                                                     |
+| `todo.attention` | attention | One item per task waiting on the user: id `task:<key>`, category `task`, the message as reason, `ask` with its choices, `reply` to `todo.unblock` |
+| `todo.unblock`   | action    | `{ key, rev, text }` answers a waiting task: the text as the user's update, the task `pending`, the session woken with the answer                 |
 
 A linked task's `todo.widget` row also carries its links as plain fields, for
 renderers that draw them their own way: `agent` (`{ id, label, state }`, the

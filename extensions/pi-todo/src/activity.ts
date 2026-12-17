@@ -1,4 +1,5 @@
 import { isRecord } from "#foundations/guards";
+import { patchChoices, readChoices, type TodoChoices, type TodoOption } from "#src/ask";
 import {
   TODO_STATUSES,
   type TodoDetails,
@@ -24,6 +25,10 @@ export interface TodoUpdate {
   /** Previous status, only when this update changed it. */
   from?: TodoStatus;
   message?: string;
+  /** On a waiting task, the choices `message` offers the user. */
+  options?: TodoOption[];
+  /** Several of `options` may be chosen. */
+  multiSelect?: true;
   /** User command; absent for model tool calls. */
   by?: "user";
   /** pi-subagent agent id, when a subagent made the update through a delegated claim. */
@@ -61,12 +66,28 @@ function readTime(value: unknown): number | undefined {
 export function recordTodoActivity(
   previous: TodoState,
   next: TodoDetails,
-  patches: readonly { key: string; message?: string }[] | undefined,
+  patches:
+    | readonly { key: string; message?: string; options?: unknown; multiSelect?: unknown }[]
+    | undefined,
   activity: TodoActivity,
   meta: { at: number; by?: "user"; agent?: string },
 ): { details: TodoDetails; activity: Map<string, TodoTaskActivity> } {
   const messages = new Map<string, string>();
+  const choices = new Map<string, TodoChoices>();
   for (const [index, patch] of (patches ?? []).entries()) {
+    const offered = patchChoices(patch, index);
+    if (offered) {
+      const key = patch.key.trim();
+      if (typeof patch.message !== "string" || !patch.message.trim())
+        throw new TodoValidationError(
+          `tasks[${index}].options need a message in the same write that asks the question`,
+        );
+      if (next.tasks.find((task) => task.key === key)?.status !== "waiting")
+        throw new TodoValidationError(
+          `tasks[${index}].options are choices for the user: only a waiting task takes them`,
+        );
+      choices.set(key, offered);
+    }
     if (patch.message === undefined) continue;
     if (typeof patch.message !== "string")
       throw new TodoValidationError(`tasks[${index}].message must be a string`);
@@ -116,6 +137,7 @@ export function recordTodoActivity(
         status: task.status,
         ...(prior && changed ? { from: prior.status } : {}),
         ...(message ? { message } : {}),
+        ...choices.get(task.key),
         ...(meta.by ? { by: meta.by } : {}),
         ...(meta.agent ? { agent: meta.agent } : {}),
       });
@@ -172,7 +194,7 @@ function readUpdate(value: unknown, maxRevision: number): TodoUpdate | undefined
     at,
     status: value.status as TodoStatus,
     ...(value.from !== undefined ? { from: value.from as TodoStatus } : {}),
-    ...(message ? { message } : {}),
+    ...(message ? { message, ...readChoices(value) } : {}),
     ...(value.by === "user" ? { by: "user" as const } : {}),
     ...(typeof value.agent === "string" ? { agent: value.agent } : {}),
   };

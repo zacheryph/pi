@@ -207,6 +207,12 @@ export function todoTaskDetail(
             .split("\n")
             .map((line) => `    ${line}`),
         });
+      if (update.options)
+        blocks.push({
+          bullets: update.options.map(({ label, description }) =>
+            sanitizeLine(description ? `${label} — ${description}` : label),
+          ),
+        });
     }
   }
   return blocks;

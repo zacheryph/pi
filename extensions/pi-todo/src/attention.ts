@@ -19,6 +19,7 @@ import {
 import { sanitizeLine, sanitizeText } from "#ui";
 import type { WorkHost, WorkItem, WorkMessage } from "#work";
 import { MAX_TASK_MESSAGE_LENGTH, type TodoActivity } from "#src/activity";
+import { askRef, readAnswers, type TodoAnswer, type TodoChoices } from "#src/ask";
 import { TODO_ATTENTION_VIEW, TODO_INSPECT_ACTION, TODO_UNBLOCK_ACTION } from "#src/events";
 import type { TodoState, TodoStatus, TodoTask } from "#src/state";
 
@@ -37,6 +38,10 @@ export interface WaitingTask {
   rev: string;
   /** What the user must do: the latest message since it started waiting. */
   message?: string;
+  /** Revision of the update that message came with: what an answer in the chat names. */
+  asked?: number;
+  /** The choices that message offers. */
+  choices?: TodoChoices;
   /** When it started waiting, epoch milliseconds, when its history says. */
   since?: number;
 }
@@ -51,13 +56,21 @@ export function waitingTasks(state: TodoState, activity: TodoActivity): WaitingT
     while (start > 0 && updates[start - 1]!.status === "waiting") start--;
     const run = updates.slice(start);
     const set = run[0];
-    const message = run.findLast((update) => update.message)?.message;
+    const latest = run.findLast((update) => update.message);
     return [
       {
         task,
         // History keeps the latest updates only; a wait older than all of them is still one wait.
         rev: String(set?.revision ?? 0),
-        ...(message ? { message } : {}),
+        ...(latest?.message ? { message: latest.message, asked: latest.revision } : {}),
+        ...(latest?.options
+          ? {
+              choices: {
+                options: latest.options,
+                ...(latest.multiSelect ? { multiSelect: true as const } : {}),
+              },
+            }
+          : {}),
         ...(set ? { since: set.at } : {}),
       },
     ];
@@ -77,7 +90,7 @@ const MAX_DETAIL_MESSAGE = Math.min(MAX_TASK_MESSAGE_LENGTH, MAX_ATTENTION_DETAI
  * fetches the task's description, dependencies, links and activity while Pi runs.
  */
 export function todoAttentionModel(waiting: readonly WaitingTask[], now: number): AttentionModel {
-  const items = waiting.map(({ task, rev, message, since }): AttentionItem => {
+  const items = waiting.map(({ task, rev, message, asked, choices, since }): AttentionItem => {
     const reason = message
       ? clip(sanitizeLine(message).replace(/\s+/g, " ").trim(), MAX_ATTENTION_REASON)
       : "";
@@ -91,6 +104,7 @@ export function todoAttentionModel(waiting: readonly WaitingTask[], now: number)
       ...(detail ? { detail: [{ text: detail }] } : {}),
       state: "ready",
       since: since ?? now,
+      ...(asked === undefined ? {} : { ask: { ref: askRef(task.key, asked), ...choices } }),
       reply: { action: TODO_UNBLOCK_ACTION, args: { key: task.key, rev } },
       loadDetail: { action: TODO_INSPECT_ACTION, args: { id: task.key } },
     };
@@ -136,6 +150,12 @@ export function todoUnblockAction(
     },
   };
 }
+
+/** The answers in a chat message to the questions these tasks are asking now. */
+export const answersTo = (message: string, waiting: readonly WaitingTask[]): TodoAnswer[] =>
+  readAnswers(message).filter(({ key, rev }) =>
+    waiting.some(({ task, asked }) => task.key === key && asked === rev),
+  );
 
 /** How a waiting task stopped waiting, for the message that wakes the session. */
 export interface LeftWaiting {

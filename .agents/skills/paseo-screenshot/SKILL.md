@@ -93,7 +93,8 @@ stays selected for later agents; `--title` names the agent. Later agents join
 the first agent's workspace. `--provider personal-pi` (also on `run`) creates the
 agent on this repository's Personal Pi plugin instead; install it first with
 `up --plugin paseo-pi`. `scenarios/waiting.ts` leaves a task waiting on
-you, for idle-veto work.
+you, for idle-veto work. `scenarios/attention.ts` stops on a question with three
+tasks waiting beside it, for the Attention screen (`plugin paseo-attention`).
 
 The harness's Pi wrapper is `<work>/pi-scripted` (also `piWrapper` in
 `<work>/state.json`). Paseo's built-in Pi runs it through

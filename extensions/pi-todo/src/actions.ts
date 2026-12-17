@@ -11,6 +11,9 @@ import {
 /** Upstream input plus an optional history message; upstream ignores the extra field. */
 export interface TodoTaskPatch extends TodoTaskInput {
   message?: string;
+  /** Choices for the user, with the `message` that sets the task waiting. */
+  options?: { label: string; description?: string }[];
+  multiSelect?: boolean;
 }
 
 export type TodoAction = "list" | "upsert" | "replace" | "remove" | "clear";

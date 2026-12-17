@@ -36,9 +36,8 @@ needed. This requires Pi's `agent_settled` event; older Pi versions without it
 do not automatically hand off.
 
 Every pi-ask question shows in the agent as Paseo's native question card, so
-the agent's status says it waits on you: a single question as one of Pi's
-dialogs, and a questionnaire (several questions, or a multi-select) as one card
-with every question in it (see
+the agent's status says it waits on you: one card for each `ask`, with every
+question in it and what each choice means (see
 [Questionnaires in the agent](#questionnaires-in-the-agent)). Pi session names currently remain separate from
 Paseo agent names: Paseo does not expose rename to plugins.
 
@@ -94,15 +93,12 @@ Paseo agent names: Paseo does not expose rename to plugins.
   `views.watch` give every Personal Pi session's pi-surface views (todos,
   subagents, stash, Git, attention, open questions, counts), live;
   `actions.run` runs an action in a session's Pi, such as replying to a
-  waiting task; a client that subscribes to `forms.watch`
-  gets pi-ask's questionnaires sent to Paseo instead of Pi's dialogs, and
-  answers them with `forms.answer`. See [Views](#views) and
+  waiting task; `forms.watch` gives pi-ask's open questionnaires, and
+  `forms.answer` answers them. See [Views](#views) and
   [Actions and forms](#actions-and-forms) below. The views live in the plugin's
   process, so a plugin reload ends every `views.watch` subscription with it:
   a client subscribes again once the plugin is back. The
-  [Pi panel](#the-pi-panel) is such a client, and every Paseo client with
-  plugins on holds `forms.watch`, so pi-ask's questions come to Paseo while
-  one runs.
+  [Pi panel](#the-pi-panel) is such a client.
 - **What other plugins read:** each agent's waiting tasks and review requests,
   in its Paseo metadata under `attention.todo` and `attention.git` (see
   [What is owed](#what-is-owed)).
@@ -218,8 +214,11 @@ The connection offers `prompt.message`, `prompt.image`, `prompt.command`,
   `prompt.command` for `/compact` or `/autocompact` completes without a turn
   and reports into the timeline; any other goes to Pi's prompt as
   `/<name> <arguments>`, as Pi's own commands expect.
-- A `steer` prompt joins the running turn through Pi's `steer`; when Pi cannot
-  take it the prompt fails and Paseo interrupts and sends it anew.
+- A `steer` prompt joins the running turn: it goes to Pi's `prompt` with
+  `streamingBehavior: "steer"`, so a message that arrives just as the run ends
+  starts a run of its own. (Pi's `steer` would queue it there, unseen until the
+  next prompt.) When Pi cannot take it the prompt fails and Paseo interrupts and
+  sends it anew.
 - Usage follows each turn (`session.usage`), turn stats ride on the completed
   turn, and `session.metrics` carries the session's totals, live and on
   replay.
@@ -272,7 +271,7 @@ sequenceDiagram
   `hello` and `close`, it carries `view` and `views` (pi-surface views,
   extension → provider; see [Views](#views)), `action` and `form.answer`
   (provider → extension), each answered by `action.result`, and `forms`
-  (provider → extension: whether a client answers the session's forms); see
+  (provider → extension: whether Paseo answers the session's forms); see
   [Actions and forms](#actions-and-forms). `subagents` (extension → provider)
   lists the session's subagents; see [Subagents](#subagents).
 - **Logs:** `paseo plugin logs personal-pi` shows `Pi channel: hello` and
@@ -448,18 +447,13 @@ sequenceDiagram
   `dismiss` (`git.attention.dismiss`) and `reply` (`todo.unblock`, with
   `{ text }` added to its arguments), `loadDetail`, and any other pi-surface
   action. The extension runs them with `dispatchAction`.
-- **Forms go to Paseo only while a client shows them.** A client that shows
-  questionnaires and answers them subscribes to `forms.watch` for the agents
-  it watches (every agent by default). While at least one such subscriber
-  watches a session, the provider tells its extension `forms { answer: true }`
-  and the extension advertises the session's form consumer `paseo`, so pi-ask
-  hands its questionnaires to Paseo. With none, the extension
-  advertises nothing and pi-ask asks through Pi's dialogs, which Paseo shows as
-  permission requests. A subscriber that leaves while a questionnaire is open
-  (it releases, disconnects, or the plugin reloads) withdraws the consumer:
-  pi-ask takes the questionnaire off the form and asks it through Pi's dialogs
-  instead. A new connection, after a
-  reload in Pi, hears the current answer at once.
+- **Forms go to Paseo for as long as the provider follows the session,**
+  whether or not a client is open. The provider tells the session's extension
+  `forms { answer: true }` and the extension advertises the form consumer
+  `paseo`, so pi-ask hands its questionnaires to Paseo. A new connection, after
+  a reload in Pi, hears it at once. When the connection ends with a
+  questionnaire open, the consumer goes with it: pi-ask takes the questionnaire
+  off the form and asks it through Pi's dialogs instead.
 - **Questionnaires** reach the provider as a view, pi-ask's `ask.questions`
   of kind `form`. `forms.watch` sends each watched session's open
   questionnaires, and the same view is in `views.list` and `views.watch`, so a
@@ -584,12 +578,11 @@ pi-git publishes (`client/git-panel.tsx`):
 
 ![A Personal Pi agent waiting on a questionnaire: Paseo's question card with a tab per question, the multi-select Alerts tab open with two options checked](../docs/images/paseo/personal-pi-questionnaire.png)
 
-**Who answers pi-ask's questions.** pi-ask sends its questionnaires to Paseo
-only while some client holds `forms.watch`, and asks through Pi's dialogs
-otherwise. The client (`index.client.tsx`) holds it for every agent for as long as it
-runs, so a question sent to Paseo always shows as the agent's question card, and
-with no Paseo client running, Pi's dialog shows in the agent as a permission
-request instead. A question is never left where nobody sees it.
+**Who answers pi-ask's questions.** pi-ask sends every question of a Personal
+Pi session to Paseo, also while no Paseo client is open: Paseo keeps the card
+with the agent until somebody answers it. Pi's own dialogs, which carry no
+explanations and no field for your own words, are asked only when the session
+has lost its connection to the provider.
 
 `server/questionnaires.ts` raises each open questionnaire of a session as a
 `session.permission` of kind `question`, id `pi-ask:<questionnaireId>`, with
@@ -673,8 +666,9 @@ keys with that mark.
   written.
 - **It is kept small,** since Paseo sends metadata with every update of the
   agent: plain text only, a detail of at most 2,000 characters, and 32 KiB a
-  key. Past that, items lose their `detail`, then the list loses items from its
-  end, its `total` still counting them.
+  key. Past that, the last items lose their `detail` and what their choices mean,
+  as many items as it takes, and are marked `shortened`; then the list loses items
+  from its end, its `total` still counting them.
 - **It is written only when it changes.** A field that only says when something
   was last looked at (a pull request's **Observed**) is left out, or every poll
   would touch the agent. A failed write is tried again after 1, 2, 5 and 10 s.
@@ -714,12 +708,12 @@ follows a session's views into those displays. The
 channel has its own tests: `shared/channel-protocol.test.ts` (messages and line
 framing), `server/channel.test.ts` (tokens, refusals, successors, close),
 `pi/index.test.ts` (the extension: one connection, no child, hand-over on
-reload, views once answered, the form consumer only while the provider says a
-client answers forms) and
+reload, views once answered, the form consumer only while the provider says it
+answers forms) and
 `server/provider-channel.test.ts` (a session's launch carries its channel,
 which closes with the session or a failed open, its views reach the store,
 actions and form answers reach its Pi only while it is connected, forms
-go to Paseo only while a client answers them, its tasks, counts and
+go to Paseo with no client open, its tasks, counts and
 commands reach Paseo's displays, and its subagents open as children, before
 `session.ready` on a reopen). Subagents also have `pi/subagents.test.ts` (the
 list from the branch's records, sent on connect and on change) and
@@ -745,8 +739,8 @@ run the extension with the real bundle: only the root session connects; changing
 stash entry, sends one message per view that changed and none for the other
 producer's; a dismissal and a reply to a waiting task sent through the
 channel change the session; and a pi-ask questionnaire goes to Pi's dialogs
-with no client answering forms, to Paseo with one, and back to the dialogs
-when that client leaves; and a waiting task is published, read back by the
+with nobody in Paseo answering forms, to Paseo with somebody, and back to the dialogs
+when they leave; and a waiting task is published, read back by the
 Attention plugin's own reader, and removed once a reply answers it. The client has
 `client/model.test.ts` (which views the panel lists and how, tabs, counts,
 details, loaded details and their failures, live events, and which subagents
