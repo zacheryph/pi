@@ -1010,6 +1010,8 @@ function isPiAgentSessionEvent(event: PiRuntimeEvent): event is PiAgentSessionEv
   switch (event.type) {
     case "thinking_level_changed":
       return typeof event.level === "string" && normalizePiThinkingOption(event.level) !== null;
+    case "session_info_changed":
+      return typeof event.name === "string" && event.name.length > 0;
     case "agent_start":
     case "turn_start":
     case "message_start":
@@ -2281,6 +2283,10 @@ export class PiRpcAgentSession {
           provider: this.provider,
           thinkingOptionId: event.level,
         });
+        return;
+      case "session_info_changed":
+        if (event.name)
+          this.emit({ type: "session_renamed", provider: this.provider, name: event.name });
         return;
       case "agent_start":
         this.activeTurnStarted = true;

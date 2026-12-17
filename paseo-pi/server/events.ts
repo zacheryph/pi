@@ -225,8 +225,9 @@ export class SessionEventMapper {
       case "session_metrics_updated":
         this.usageMetrics = event.metrics;
         return [this.metricsEvent()];
-      // Pi's own session start has no provider event.
+      // Pi's own session start and its name have no provider event (`workspace-title.ts`).
       case "thread_started":
+      case "session_renamed":
         return [];
     }
   }

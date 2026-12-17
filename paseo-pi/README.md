@@ -38,8 +38,11 @@ do not automatically hand off.
 Every pi-ask question shows in the agent as Paseo's native question card, so
 the agent's status says it waits on you: one card for each `ask`, with every
 question in it and what each choice means (see
-[Questionnaires in the agent](#questionnaires-in-the-agent)). Pi session names currently remain separate from
-Paseo agent names: Paseo does not expose rename to plugins.
+[Questionnaires in the agent](#questionnaires-in-the-agent)).
+
+The workspace takes the name Pi gives its main agent's session, such as the
+short one pi-tldr picks after your first message (see
+[Workspace titles](#workspace-titles)).
 
 ## At a glance
 
@@ -606,6 +609,28 @@ dialog. Tasks and reviews are owed, not blocking, and never alert.
   resolves.
 - **A message instead:** a message you send while the card waits declines the
   questionnaire, as it does Pi's dialogs, and the turn goes on with it.
+
+### Workspace titles
+
+When Pi's session gets a name (`session_info_changed`: pi-tldr after the first
+message, `/tldr` later), the plugin gives it to the agent's workspace with
+Paseo's `setTitle` (`server/workspace-title.ts`). The agent itself keeps
+Paseo's title, the first line of its prompt: Paseo has no agent rename for
+plugins.
+
+- **The main agent only:** an agent whose prompt started the workspace, or the
+  first to be named in a workspace without a title. Agents another agent
+  started, background agents and a second agent in the workspace don't rename it.
+- **Your title stays.** A name replaces no title, the prompt's first line, or the
+  last title this agent gave, which the workspace's metadata keeps as
+  `personal-pi.title`.
+- **Except in an agent's first two minutes** (`CLAIM_MS`). Paseo may replace the
+  prompt's first line with a title it generates, which looks the same as yours,
+  so the session's first name replaces either one. If the name comes first,
+  Paseo leaves it.
+
+To keep Paseo's own titles, set pi-tldr's
+[`setSessionName`](../extensions/pi-tldr/README.md#configuration) to `false`.
 
 ### What is owed
 

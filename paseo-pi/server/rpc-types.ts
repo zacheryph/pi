@@ -178,6 +178,7 @@ export type PiAssistantMessageEvent =
 
 export type PiAgentSessionEvent =
   | { type: "thinking_level_changed"; level: PiThinkingLevel }
+  | { type: "session_info_changed"; name?: string }
   | { type: "agent_start" }
   | { type: "turn_start" }
   | { type: "message_start"; message: PiAgentMessage }

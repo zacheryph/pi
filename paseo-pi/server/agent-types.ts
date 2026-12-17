@@ -190,6 +190,8 @@ export type AgentStreamEvent =
   | { type: "session_metrics_updated"; provider: AgentProvider; metrics: AgentMetric[] }
   | { type: "model_changed"; provider: AgentProvider; runtimeInfo: AgentRuntimeInfo }
   | { type: "thinking_option_changed"; provider: AgentProvider; thinkingOptionId: string | null }
+  /** Pi's session got a name (pi-tldr's, say). */
+  | { type: "session_renamed"; provider: AgentProvider; name: string }
   | {
       type: "turn_failed";
       provider: AgentProvider;
