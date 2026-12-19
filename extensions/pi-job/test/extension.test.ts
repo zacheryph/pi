@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createJobsExtension, CUSTOM_TYPE, liveManagers, NOTIFY_BYTES } from "#src/extension";
@@ -12,6 +13,8 @@ import { JobManager } from "#src/jobs";
 import { sessionOwners } from "#src/ownership";
 import { openRecords, WORK_ENTRY, WORK_LOST, WORK_WAKE } from "#work";
 import { forget, link } from "#session-tree";
+import { listViews, onViewChanged, readView, type SummaryModel } from "#surface";
+import { JOB_SUMMARY_VIEW } from "#src/summary";
 import { waitFor } from "#test-helpers";
 
 interface Sent {
@@ -42,6 +45,15 @@ function fakePi(throwOnSend = false, sessionId = randomUUID(), entries: any[] = 
   const state = { idle: true, startRunOnSend: false, stale: false };
   const ui = { notify: (text: string, level: string) => notes.push({ text, level }) };
   const signal = new AbortController().signal;
+  const emitter = new EventEmitter();
+  /** The session's bus, where views are published. */
+  const events = {
+    emit: (channel: string, data: unknown) => void emitter.emit(channel, data),
+    on: (channel: string, handler: (data: unknown) => void) => {
+      emitter.on(channel, handler);
+      return () => void emitter.off(channel, handler);
+    },
+  };
   const ctxFor = (cwd: string) => ({
     cwd,
     ui,
@@ -57,6 +69,7 @@ function fakePi(throwOnSend = false, sessionId = randomUUID(), entries: any[] = 
     },
   });
   const pi = {
+    events,
     registerTool: (tool: any) => tools.set(tool.name, tool),
     registerCommand: (name: string, cmd: any) => commands.set(name, cmd),
     registerMessageRenderer: (type: string, renderer: any) => renderers.set(type, renderer),
@@ -372,7 +385,7 @@ void test("pi exiting without session_shutdown kills job groups; >10 instances a
 		for (let i = 0; i < 12; i++) {
 			const tools = new Map();
 			const handlers = new Map();
-			const pi = { registerTool: t => tools.set(t.name, t), registerCommand() {}, registerMessageRenderer() {}, on: (e, fn) => handlers.set(e, [...(handlers.get(e) ?? []), fn]), sendMessage() {}, appendEntry() {} };
+			const pi = { events: { emit() {}, on: () => () => {} }, registerTool: t => tools.set(t.name, t), registerCommand() {}, registerMessageRenderer() {}, on: (e, fn) => handlers.set(e, [...(handlers.get(e) ?? []), fn]), sendMessage() {}, appendEntry() {} };
 			createJobsExtension({ logRoot: ${JSON.stringify(join(dir, "logs"))} })(pi);
 			await started(handlers, "s" + i);
 			all.push(tools);
@@ -411,7 +424,7 @@ void test("host exit while a finished job's TERM-ignoring descendant awaits esca
 		const tools = new Map();
 		let manager;
 		const handlers = new Map();
-		const pi = { registerTool: t => tools.set(t.name, t), registerCommand() {}, registerMessageRenderer() {}, on: (e, fn) => handlers.set(e, [...(handlers.get(e) ?? []), fn]), sendMessage() {}, appendEntry() {} };
+		const pi = { events: { emit() {}, on: () => () => {} }, registerTool: t => tools.set(t.name, t), registerCommand() {}, registerMessageRenderer() {}, on: (e, fn) => handlers.set(e, [...(handlers.get(e) ?? []), fn]), sendMessage() {}, appendEntry() {} };
 		createJobsExtension({ logRoot: ${JSON.stringify(join(dir, "logs"))}, onManager: m => (manager = m) })(pi); // default 5 s grace
 		await started(handlers, "s");
 		await tools.get("job_start").execute("x", { command: "trap '' TERM; sleep 30 & echo $! > d.pid", timeoutSeconds: 60 }, undefined, undefined, { cwd: ${JSON.stringify(dir)} });
@@ -773,6 +786,63 @@ void test(
     );
   },
 );
+
+/** What `job.summary` counts now: running commands, then watches. */
+const counted = (pi: ReturnType<typeof fakePi>["pi"]) =>
+  (readView(pi.events, JOB_SUMMARY_VIEW) as SummaryModel).counts.map(({ value }) => value);
+
+void test("job.summary counts running jobs and watches, across their end, a stop and a reload", async (t) => {
+  const dir = tempDir(t);
+  const id = randomUUID();
+  const entries: any[] = [];
+  const old = fakePi(false, id, entries);
+  const next = fakePi(false, id, entries);
+  const options = {
+    logRoot: join(dir, "logs"),
+    killGraceMs: 50,
+    drainMs: 50,
+    minIntervalSeconds: 0.05,
+  };
+  createJobsExtension(options)(old.pi as any);
+  await old.start();
+  t.after(() => next.emit("session_shutdown", { reason: "quit" }));
+  assert.deepEqual(counted(old.pi), [0, 0], "present at zero, so zero means none");
+
+  let announced = 0;
+  onViewChanged(old.pi.events, (view) => {
+    if (view === JOB_SUMMARY_VIEW) announced += 1;
+  });
+  const until = (file: string) => ({
+    command: `while [ ! -f ${file} ]; do sleep 0.02; done`,
+    timeoutSeconds: 10,
+  });
+  await old.call("job_start", until("first"), dir);
+  await old.call("job_start", until("second"), dir);
+  const watch = { check: "test -f never", intervalSeconds: 0.05, timeoutSeconds: 10 };
+  const { details } = await old.call("job_watch", watch, dir);
+  assert.deepEqual(counted(old.pi), [2, 1]);
+  assert.equal(announced, 3);
+
+  await old.call("job_kill", { id: details.id }, dir);
+  assert.deepEqual(counted(old.pi), [2, 0]);
+  assert.equal(announced, 4);
+  writeFileSync(join(dir, "first"), "");
+  await waitUntil(() => announced === 5, 5000, "the finished job announced");
+  assert.deepEqual(counted(old.pi), [1, 0]);
+
+  await old.emit("session_shutdown", { reason: "reload" });
+  assert.deepEqual(listViews(old.pi.events), []);
+  createJobsExtension(options)(next.pi as any);
+  await next.start("reload");
+  assert.deepEqual(counted(next.pi), [1, 0], "the job the new instance took over");
+  let after = 0;
+  onViewChanged(next.pi.events, (view) => {
+    if (view === JOB_SUMMARY_VIEW) after += 1;
+  });
+  writeFileSync(join(dir, "second"), "");
+  await waitUntil(() => after === 1, 5000, "its end announced by the new instance");
+  assert.deepEqual(counted(next.pi), [0, 0]);
+});
 
 void test("reload adopts a running command and watch, preserves ids and delivers through the new API", async (t) => {
   const dir = tempDir(t);

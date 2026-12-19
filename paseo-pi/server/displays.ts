@@ -35,6 +35,7 @@ export const TODO_VIEW = "todo.explorer";
 export const COUNT_ORDER: readonly string[] = [
   "todo.summary",
   "subagent.summary",
+  "job.summary",
   "stash.summary",
   "git.summary",
 ];

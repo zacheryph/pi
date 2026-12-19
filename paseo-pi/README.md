@@ -703,6 +703,31 @@ keys with that mark.
   the `agent.open.before` hook, so an agent that stopped before this version ran
   shows nothing until it is opened again.
 
+**What a session counts is there too** (`server/counts.ts`), for a plugin that shows
+many agents at once, as the [Homebase](../paseo-homebase/README.md) sidebar does.
+Each `summary` view is a key, `todo.summary` as `counts.todo`, with the view's own
+count keys; open questionnaires are `questions` in `counts.ask`:
+
+```json
+{
+  "counts.git": {
+    "version": 1,
+    "source": "personal-pi",
+    "counts": { "worktrees": 2, "prs": 3, "prs-open": 1 }
+  },
+  "counts.subagent": {
+    "version": 1,
+    "source": "personal-pi",
+    "counts": { "total": 4, "completed": 2 },
+    "live": { "running": 2 }
+  }
+}
+```
+
+Zeros, sizes and keys with nothing to count are left out. `live` holds what ends with
+Pi's process, and goes when the session's connection does; the rest lasts as long as
+the agent. Counts follow the same rules as the lists above, and never hold a session.
+
 **Acting on a stopped agent reopens it.** `actions.run` and `forms.answer` that
 name an agent with no running session (by `agentId` alone) ask the daemon to
 load it, through the RPC handler's `paseo` API: the agent must exist, run on
@@ -756,17 +781,18 @@ against pi-surface's `attentionRows`), `server/stop-gate.test.ts` (the wait
 for views and its bound, holding while owed, and the bound on holding from the
 last report), `server/attention.test.ts` (each view's key and list, `live`
 items, the size bound, writing only changes, retries, and leaving other
-plugins' keys alone) and `server/provider-channel.test.ts` (stop probes before
+plugins' keys alone), `server/counts.test.ts` (each view's counts, and what ends with Pi) and `server/provider-channel.test.ts` (stop probes before
 and after views, while a task waits and once answered, and a close that does
 not wait for a metadata write). The bundle scenarios `test/scenarios/paseo-channel.test.ts`,
-`paseo-views.test.ts`, `paseo-actions.test.ts` and `paseo-attention.test.ts`
+`paseo-views.test.ts`, `paseo-actions.test.ts`, `paseo-attention.test.ts` and `paseo-homebase.test.ts`
 run the extension with the real bundle: only the root session connects; changing one todo, then one
 stash entry, sends one message per view that changed and none for the other
 producer's; a dismissal and a reply to a waiting task sent through the
 channel change the session; and a pi-ask questionnaire goes to Pi's dialogs
 with nobody in Paseo answering forms, to Paseo with somebody, and back to the dialogs
 when they leave; and a waiting task is published, read back by the
-Attention plugin's own reader, and removed once a reply answers it. The client has
+Attention plugin's own reader, and removed once a reply answers it; and the counts of tasks and jobs are read back by the
+Workspaces plugin. The client has
 `client/model.test.ts` (which views the panel lists and how, tabs, counts,
 details, loaded details and their failures, live events, and which subagents
 offer Stop and how a stop's answer reads, which items have a link),

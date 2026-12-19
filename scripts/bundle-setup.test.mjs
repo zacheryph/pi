@@ -36,6 +36,7 @@ void test("setup skips repeat installs and reports when Pi source changes", (t) 
   write("paseo-pi/package.json", { name: "paseo-plugin-personal-pi" });
   write("paseo-attention/package.json", { name: "paseo-plugin-attention" });
   write("paseo-ideas/package.json", { name: "paseo-plugin-ideas" });
+  write("paseo-homebase/package.json", { name: "paseo-plugin-homebase" });
   write("paseo-now-playing/package.json", { name: "paseo-plugin-now-playing" });
 
   // npm creates the hidden lock and Pi persists the registration.
@@ -101,6 +102,7 @@ export const SettingsManager = { create: (_, agentDir) => ({
     "npm paseo-pi",
     "npm paseo-attention",
     "npm paseo-ideas",
+    "npm paseo-homebase",
     "npm paseo-now-playing",
     "pi install",
   ]);

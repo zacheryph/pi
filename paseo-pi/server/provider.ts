@@ -248,6 +248,8 @@ function createConnection(input: {
     stopGate.close(sessionId);
     subagentWaiters.get(sessionId)?.();
     subagentLists.delete(sessionId);
+    const agentId = agentOf.get(sessionId);
+    if (agentId) attention.ended(agentId);
     agentOf.delete(sessionId);
   };
   const openChannel = (sessionId: string, agentId: string | null): Record<string, string> => {
@@ -273,12 +275,13 @@ function createConnection(input: {
         }
         if (message.type !== "views" && message.type !== "view") return;
         if (message.type === "views") stopGate.views(sessionId);
-        // What the agent owes outlasts the session: publish it as it changes.
+        // What the agent owes and counts outlasts the session: publish it as it changes.
         if (agentId) attention.report(agentId, views.list({ sessionId })[0]?.views ?? []);
       },
       onClose: () => {
         if (!current()) return;
         viewsOf.ended();
+        if (agentId) attention.ended(agentId);
         stopGate.disconnected(sessionId);
         actions.ended(sessionId);
       },

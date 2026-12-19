@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { userOutput } from "#foundations/user-output";
 import { isAbsolute, resolve } from "node:path";
 import { parentOf } from "#session-tree";
+import { viewRegistry } from "#surface";
 import { ensureWorkHost, type Json, type WorkMessage } from "#work";
 import {
   formatJobList,
@@ -41,6 +42,7 @@ import {
   toolCheckTitle,
   type ExecuteTool,
 } from "#src/toolcheck";
+import { JOB_SUMMARY_VIEW, jobSummaryModel } from "#src/summary";
 import type { WatchUntil } from "#src/watch";
 
 export { CUSTOM_TYPE };
@@ -261,6 +263,7 @@ export function createJobsExtension(options: JobsExtensionOptions = {}) {
     // provided (and the session's run boundaries are wired) before our own session_start runs.
     const work = ensureWorkHost(pi);
     const output = userOutput(pi, "job:output");
+    const views = viewRegistry(pi.events);
     pi.registerMessageRenderer(CUSTOM_TYPE, createCompletionRenderer());
 
     const live = liveManagers();
@@ -404,12 +407,25 @@ export function createJobsExtension(options: JobsExtensionOptions = {}) {
       if (sessionId) {
         // Take back the items an earlier instance left open: this session's live jobs. The host
         // closes the rest as lost once startup is over, with a message the model sees.
-        items.bind(() => work.host(), sessionId);
+        items.bind(
+          () => work.host(),
+          sessionId,
+          () => views.changed(JOB_SUMMARY_VIEW),
+        );
         work.host()?.adopt(WORK_OWNER, (item) => items.adopt(item));
       }
+      // After a reload's handoff, so the view counts the jobs this instance took over.
+      views.dispose();
+      views.define({
+        id: JOB_SUMMARY_VIEW,
+        kind: "summary",
+        title: "Jobs",
+        model: () => jobSummaryModel(manager.list()),
+      });
     });
 
     pi.on("session_shutdown", async (event) => {
+      views.dispose();
       if (retired) return;
       if (event.reason === "reload" && owner && sessionId) {
         // Timers belong to Node, not the extension runtime. Keep their one manager

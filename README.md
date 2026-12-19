@@ -73,6 +73,7 @@ place.
 | [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                                                    | [`paseo-pi/`](paseo-pi/README.md)                   |
 | [**Attention for Paseo**](paseo-attention/README.md)              | Everything your Paseo agents need from you, agent by agent: answer questions and waiting tasks, and reply about PRs, in one go. Any plugin can add items. Needs no Pi. | Attention sidebar, composer pill, Command Center    |
 | [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.                              | Ideas sidebar, Command Center, New idea             |
+| [**Homebase for Paseo**](paseo-homebase/README.md)                | A Paseo sidebar of open workspaces, sorted by what needs you, with badges for questions, PRs, subagents, jobs, worktrees and tasks, and one home for your projects.    | Settings > Sidebar > **Homebase**, Homebase screen  |
 | [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.                                   | Sidebar footer **Now Playing**                      |
 
 ### Skills
@@ -135,12 +136,13 @@ flowchart LR
   git -- "watched PRs" --> work
   work -- "wakes the session" --> session((Pi session))
 
-  todo & subagent & stash & git & ask & insights -- views --> surface
+  todo & subagent & stash & git & ask & job & insights -- views --> surface
 
   surface -. "the same models" .-> tui["pi-ui<br/>terminal"]
   surface --> attention["pi-attention<br/>status hint, /attention"]
   surface --> paseo["paseo-pi<br/>Paseo (Personal Pi)"]
   paseo -- "agent metadata" --> inbox["paseo-attention<br/>Paseo's Attention list"]
+  paseo -- "agent metadata" --> homebase["paseo-homebase<br/>Paseo's Homebase sidebar"]
 ```
 
 Subagents are full Pi sessions in the same process, so the extensions also
@@ -182,6 +184,11 @@ repository. It reads Paseo's own agents: their open questions, and the
 `attention.<name>` lists that Personal Pi, or any other plugin, writes to their
 metadata. Answers go back as Paseo's own question answers and one chat message.
 
+[Homebase for Paseo](paseo-homebase/README.md) imports nothing from it either.
+Its badges come from those lists and from the `counts.<name>` that Personal Pi writes
+beside them. To clean up after an archived workspace it also reads the worktrees pi-git
+recorded in the workspace's Pi sessions.
+
 [Paseo Ideas](paseo-ideas/README.md) is a standalone Paseo app alongside the
 Personal Pi provider. Its native screens use its own server operations and
 server file; it imports no bundle libraries and works with Paseo's enabled
@@ -207,7 +214,7 @@ even pi-foundations.
 | pi-ask             |     ●      |   ●   |    ●    |                  |        ●        |
 | pi-attention       |     ●      |   ●   |         |                  |                 |
 | pi-git             |     ●      |   ●   |    ●    |        ●         |                 |
-| pi-job             |            |   ●   |    ●    |                  |        ●        |
+| pi-job             |     ●      |   ●   |    ●    |                  |        ●        |
 | pi-stash           |     ●      |   ●   |         |        ●         |        ●        |
 | pi-subagent        |     ●      |   ●   |    ●    |        ●         |        ●        |
 | pi-system-insights |     ●      |   ●   |         |                  |                 |

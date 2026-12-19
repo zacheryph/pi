@@ -11,6 +11,7 @@ checkout: there is no build step and nothing is published.
 | `paseo-pi/`                | Personal Pi for Paseo: Paseo's Pi provider as a plugin we own, its own package     |
 | `paseo-attention/`         | Paseo's Attention list, read from agent metadata any plugin writes; no Pi          |
 | `paseo-ideas/`             | Standalone Paseo Ideas app: capture, drafts and agent launch; own package, no Pi   |
+| `paseo-homebase/`          | Paseo sidebar of open workspaces, and Homebase for projects; own package, no Pi    |
 | `paseo-now-playing/`       | Paseo sidebar music player; own package, no Pi                                     |
 | `scripts/host-plugins.mjs` | The host plugins (Paseo), with the packages each may reach; tooling reads it       |
 | `test/`                    | Bundle scenario tests: behaviour that exists only when extensions run together     |
@@ -80,8 +81,8 @@ docs: explain the commit subject check in CONTRIBUTING.md
 - **type**: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style` or `revert`, in lowercase.
 - **scope**: the workspace or directory you changed, as its directory is named
-  (`pi-git`, `pi-surface`, `paseo-pi`, `paseo-attention`, `paseo-ideas`, `paseo-now-playing`, `skills`,
-  `scripts`);
+  (`pi-git`, `pi-surface`, `paseo-pi`, `paseo-attention`, `paseo-ideas`, `paseo-homebase`,
+  `paseo-now-playing`, `skills`, `scripts`);
   several are comma-separated, and a change across the whole repository has
   none. Add `!` before the colon for a breaking change.
 - **description**: lowercase, imperative, no trailing period.

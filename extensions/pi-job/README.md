@@ -291,12 +291,22 @@ session.
 In print mode (`pi -p`) the run ends when the agent goes idle and the shutdown kills running
 jobs, so a wake-up cannot happen there; use interactive or RPC mode.
 
+## Views
+
+`job.summary` ([pi-surface](../../packages/pi-surface/README.md), kind `summary`) counts what is
+running in this session, so Paseo can show it. Both counts are `live` and present at zero:
+
+| Key        | Counts                    |
+| ---------- | ------------------------- |
+| `running`  | Commands from `job_start` |
+| `watching` | Watches from `job_watch`  |
+
 ## Tests
 
 `npm run test:workspace -- pi-job` runs `node --test` with real processes and a real `AgentSession` in about 10 s.
 
 `src/extension.ts` is the only pi-aware module and uses type-only pi imports; `jobs.ts`,
-`supervisor.ts`, `items.ts`, `logwriter.ts`, `tail.ts`, `watch.ts`,
+`supervisor.ts`, `summary.ts`, `items.ts`, `logwriter.ts`, `tail.ts`, `watch.ts`,
 `format.ts`, `logs.ts` are plain Node (`items.ts` imports only types
 from `packages/pi-work`). Tests drive the extension through a fake
 `ExtensionAPI`, spawn real processes, and run delivery scenarios (Escape, abort, compaction,
