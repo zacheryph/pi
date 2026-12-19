@@ -48,6 +48,7 @@ export class JobItems {
   /** Jobs that ended while the host was unreachable or startup was not over, by job id. */
   private readonly ended = new Map<string, JobSnapshot>();
   private host: (() => WorkHost | undefined) | undefined;
+  private changed: (() => void) | undefined;
   private sessionId = "";
   private holding = false;
   private disposed = false;
@@ -57,9 +58,13 @@ export class JobItems {
     this.describe = describe;
   }
 
-  /** The current instance's host accessor and session id. Call at every `session_start`. */
-  bind(host: () => WorkHost | undefined, sessionId: string): void {
+  /**
+   * The current instance's host accessor and session id, and what to tell when a job starts or
+   * ends. Call at every `session_start`: after a reload the listener is the new instance's.
+   */
+  bind(host: () => WorkHost | undefined, sessionId: string, changed?: () => void): void {
     this.host = host;
+    this.changed = changed;
     this.sessionId = sessionId;
   }
 
@@ -80,6 +85,7 @@ export class JobItems {
         data: data as unknown as Json,
       }),
     );
+    this.changed?.();
   }
 
   /** The job reached a terminal state on its own: complete its item with the completion. */
@@ -87,6 +93,7 @@ export class JobItems {
     if (this.disposed) return;
     if (this.holding) this.ended.set(job.id, job);
     else this.complete(job);
+    this.changed?.();
   }
 
   /** The job was stopped on request: close its item without a message. */
@@ -95,6 +102,7 @@ export class JobItems {
     this.handles.delete(jobId);
     this.ended.delete(jobId);
     item?.cancel();
+    this.changed?.();
   }
 
   /**
@@ -120,6 +128,7 @@ export class JobItems {
   /** Reload: the old host is going away, and with it these handles. What ends meanwhile waits for the new one. */
   suspend(): void {
     this.holding = true;
+    this.changed = undefined;
     this.handles.clear();
   }
 
@@ -135,6 +144,7 @@ export class JobItems {
   /** The session is over. The items stay persisted: the next start reports them lost. */
   dispose(): void {
     this.disposed = true;
+    this.changed = undefined;
     this.handles.clear();
     this.ended.clear();
   }
