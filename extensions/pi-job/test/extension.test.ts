@@ -13,7 +13,7 @@ import { JobManager } from "#src/jobs";
 import { sessionOwners } from "#src/ownership";
 import { openRecords, WORK_ENTRY, WORK_LOST, WORK_WAKE } from "#work";
 import { forget, link } from "#session-tree";
-import { listViews, onViewChanged, readView } from "#surface";
+import { listViews, onViewChanged, readView, type SummaryModel } from "#surface";
 import { JOB_SUMMARY_VIEW } from "#src/summary";
 import { waitFor } from "#test-helpers";
 
@@ -789,9 +789,7 @@ void test(
 
 /** What `job.summary` counts now: running commands, then watches. */
 const counted = (pi: ReturnType<typeof fakePi>["pi"]) =>
-  (readView(pi.events, JOB_SUMMARY_VIEW) as { counts: { value: number }[] }).counts.map(
-    ({ value }) => value,
-  );
+  (readView(pi.events, JOB_SUMMARY_VIEW) as SummaryModel).counts.map(({ value }) => value);
 
 void test("job.summary counts running jobs and watches, across their end, a stop and a reload", async (t) => {
   const dir = tempDir(t);
@@ -811,7 +809,9 @@ void test("job.summary counts running jobs and watches, across their end, a stop
   assert.deepEqual(counted(old.pi), [0, 0], "present at zero, so zero means none");
 
   let announced = 0;
-  onViewChanged(old.pi.events, (view) => void (view === JOB_SUMMARY_VIEW && (announced += 1)));
+  onViewChanged(old.pi.events, (view) => {
+    if (view === JOB_SUMMARY_VIEW) announced += 1;
+  });
   const until = (file: string) => ({
     command: `while [ ! -f ${file} ]; do sleep 0.02; done`,
     timeoutSeconds: 10,
@@ -836,7 +836,9 @@ void test("job.summary counts running jobs and watches, across their end, a stop
   await next.start("reload");
   assert.deepEqual(counted(next.pi), [1, 0], "the job the new instance took over");
   let after = 0;
-  onViewChanged(next.pi.events, (view) => void (view === JOB_SUMMARY_VIEW && (after += 1)));
+  onViewChanged(next.pi.events, (view) => {
+    if (view === JOB_SUMMARY_VIEW) after += 1;
+  });
   writeFileSync(join(dir, "second"), "");
   await waitUntil(() => after === 1, 5000, "its end announced by the new instance");
   assert.deepEqual(counted(next.pi), [0, 0]);
