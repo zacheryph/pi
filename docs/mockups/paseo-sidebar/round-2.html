@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workspaces sidebar, round 2</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+    />
+    <style>
+      /* Colours are Paseo 0.21's default dark theme. */
+      :root {
+        --side: #141716;
+        --s0: #181b1a;
+        --s1: #1e2120;
+        --s2: #272a29;
+        --s3: #434645;
+        --line: #272a29;
+        --fg: #fafafa;
+        --mut: #a1a5a4;
+        --dim: #7f8483;
+        --need: #f2b34b;
+        --run: #5aa2f7;
+        --ok: #3fbf6f;
+        --bad: #e5675b;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0e100f;
+        color: var(--fg);
+        font:
+          14px/1.45 Inter,
+          system-ui,
+          sans-serif;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        text-align: left;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 2px solid var(--run);
+        outline-offset: -2px;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.75;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+        display: block;
+      }
+      main {
+        max-width: 1800px;
+        margin: 0 auto;
+        padding: 40px 32px 64px;
+      }
+      h1 {
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0 0 6px;
+      }
+      .lead {
+        color: var(--mut);
+        max-width: 68ch;
+        margin: 0 0 18px;
+      }
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 22px;
+        margin: 0 0 36px;
+        padding: 0;
+        list-style: none;
+        color: var(--mut);
+        font-size: 13px;
+      }
+      .key li {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .key svg {
+        width: 14px;
+        height: 14px;
+      }
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, 320px);
+        gap: 44px 28px;
+      }
+      figure {
+        margin: 0;
+        width: 320px;
+      }
+      figcaption {
+        min-height: 92px;
+        margin-bottom: 12px;
+      }
+      figcaption h2 {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 0 0 4px;
+      }
+      figcaption p {
+        margin: 0;
+        color: var(--mut);
+        font-size: 13px;
+      }
+      .sb {
+        position: relative;
+        width: 320px;
+        height: 900px;
+        background: var(--side);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .nav {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .nav div {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        height: 30px;
+        padding: 0 16px;
+        color: var(--mut);
+      }
+      .nav b {
+        margin-left: auto;
+        font-weight: 500;
+        font-size: 12px;
+        color: var(--need);
+      }
+      .view {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        scrollbar-width: none;
+      }
+      .foot {
+        display: flex;
+        gap: 14px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+        color: var(--mut);
+      }
+      .foot :nth-child(3) {
+        margin-right: auto;
+      }
+      .home {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: calc(100% - 16px);
+        margin: 8px 8px 0;
+        padding: 9px 10px;
+        border-radius: 8px;
+        background: var(--s1);
+      }
+      .home:hover {
+        background: var(--s2);
+      }
+      .home .t {
+        font-weight: 500;
+      }
+      .home small {
+        margin-left: auto;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        height: 36px;
+        padding: 0 10px 0 16px;
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--mut);
+        position: relative;
+      }
+      .head .n {
+        color: var(--dim);
+        margin-left: 6px;
+      }
+      .head .sort {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 26px;
+        padding: 0 6px;
+        border-radius: 6px;
+      }
+      .head .sort svg {
+        width: 13px;
+        height: 13px;
+      }
+      .icon {
+        width: 26px;
+        height: 26px;
+        display: grid;
+        place-items: center;
+        border-radius: 6px;
+        color: var(--mut);
+      }
+      .head button:hover,
+      .icon:hover,
+      .head .open {
+        background: var(--s2);
+        color: var(--fg);
+      }
+      .back {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 26px;
+        padding: 0 8px 0 2px;
+        margin-left: -6px;
+        border-radius: 6px;
+      }
+      .back svg {
+        transform: rotate(180deg);
+      }
+      .menu {
+        position: absolute;
+        z-index: 3;
+        right: 10px;
+        top: 34px;
+        width: 232px;
+        padding: 4px;
+        border-radius: 8px;
+        background: var(--s2);
+        border: 1px solid var(--s3);
+        box-shadow: 0 10px 28px #0009;
+        color: var(--fg);
+        font-size: 13px;
+      }
+      .menu button {
+        display: grid;
+        grid-template-columns: 16px 1fr;
+        gap: 8px;
+        width: 100%;
+        padding: 7px 8px;
+        border-radius: 5px;
+        align-items: start;
+      }
+      .menu button:hover {
+        background: var(--s3);
+      }
+      .menu small {
+        display: block;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      .menu hr {
+        border: 0;
+        border-top: 1px solid var(--s3);
+        margin: 4px 0;
+      }
+      .menu svg {
+        width: 14px;
+        height: 14px;
+        margin-top: 2px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr);
+        column-gap: 8px;
+        width: calc(100% - 16px);
+        margin: 0 8px 2px;
+        padding: 7px 8px;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      .row:hover,
+      .row.hov {
+        background: var(--s1);
+      }
+      .row.on {
+        background: var(--s2);
+      }
+      .st {
+        height: 20px;
+        display: grid;
+        place-items: center;
+      }
+      .l1 {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        height: 20px;
+      }
+      .l1 .t {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .idle .l1 .t {
+        color: var(--mut);
+      }
+      .age {
+        font-size: 12px;
+        color: var(--dim);
+        font-variant-numeric: tabular-nums;
+      }
+      .arch {
+        display: none;
+        width: 24px;
+        height: 24px;
+        margin: -2px -4px -2px 0;
+        place-items: center;
+        border-radius: 5px;
+        color: var(--mut);
+      }
+      .arch svg {
+        width: 15px;
+        height: 15px;
+      }
+      .arch:hover,
+      .hov .arch {
+        background: var(--s3);
+        color: var(--fg);
+      }
+      .row:hover .arch,
+      .row:focus-within .arch,
+      .hov .arch {
+        display: grid;
+      }
+      .row:hover .age,
+      .row:focus-within .age,
+      .hov .age {
+        display: none;
+      }
+      .l2 {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--mut);
+        height: 18px;
+        white-space: nowrap;
+      }
+      .l2 .p {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .host {
+        color: var(--dim);
+      }
+      .l3 {
+        display: flex;
+        gap: 12px;
+        margin-top: 3px;
+        height: 18px;
+        align-items: center;
+        font-size: 12px;
+        color: var(--mut);
+      }
+      .b {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .b svg {
+        width: 13px;
+        height: 13px;
+      }
+      .need {
+        color: var(--need);
+      }
+      .run {
+        color: var(--run);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      .av {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        display: inline-grid;
+        place-items: center;
+        font-size: 9px;
+        font-weight: 600;
+        color: #fff;
+        flex: none;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+      }
+      .dot.need {
+        background: var(--need);
+      }
+      .dot.bad {
+        background: var(--bad);
+      }
+      .dot.unread {
+        background: var(--ok);
+      }
+      .dot.run {
+        background: var(--run);
+        box-shadow:
+          0 0 0 2px var(--side),
+          0 0 0 3px var(--run);
+      }
+      .dot.wait {
+        box-shadow: inset 0 0 0 1.5px var(--run);
+      }
+      .dot.idle {
+        width: 5px;
+        height: 5px;
+        background: var(--s3);
+      }
+      .conf {
+        grid-column: 1/-1;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--s3);
+        font-size: 13px;
+        cursor: default;
+      }
+      .conf p {
+        margin: 0 0 8px;
+        color: var(--mut);
+      }
+      .conf div {
+        display: flex;
+        gap: 6px;
+        justify-content: flex-end;
+      }
+      .btn {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: 1px solid var(--s3);
+        font-size: 13px;
+      }
+      .btn:hover {
+        background: var(--s3);
+      }
+      .btn.go {
+        background: var(--fg);
+        border-color: var(--fg);
+        color: #141716;
+        font-weight: 500;
+      }
+      .toast {
+        position: absolute;
+        z-index: 4;
+        left: 8px;
+        right: 8px;
+        bottom: 50px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 8px 9px 12px;
+        border-radius: 8px;
+        background: var(--s2);
+        border: 1px solid var(--s3);
+        box-shadow: 0 10px 28px #0009;
+        font-size: 13px;
+      }
+      .toast span {
+        flex: 1;
+        min-width: 0;
+      }
+      .toast small {
+        display: block;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      .more {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        width: calc(100% - 16px);
+        margin: 6px 8px 8px;
+        padding: 8px;
+        border-radius: 8px;
+        color: var(--mut);
+        font-size: 12px;
+      }
+      .more:hover {
+        background: var(--s1);
+      }
+      .more svg {
+        width: 14px;
+        height: 14px;
+        margin-left: 1px;
+      }
+      .more .n {
+        color: var(--dim);
+      }
+      .ar {
+        cursor: default;
+      }
+      .ar .btn {
+        height: 24px;
+        padding: 0 8px;
+        font-size: 12px;
+      }
+      @media (max-width: 700px) {
+        main {
+          padding: 24px 16px;
+        }
+        .gallery {
+          justify-content: center;
+        }
+        figcaption {
+          min-height: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Workspaces sidebar, round 2</h1>
+      <p class="lead">
+        Every frame is live: change the sort, hover a row to archive it, undo, or open Archived and
+        restore. The frames only start in different states.
+      </p>
+      <ul class="key" id="key"></ul>
+      <div class="gallery" id="g"></div>
+    </main>
+    <script>
+      const I = {
+        plus: '<path d="M5 12h14M12 5v14"/>',
+        hist: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
+        search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+        cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+        bulb: '<path d="M9 18h6M10 22h4M15.1 14c.2-1 .7-1.7 1.4-2.5A4.6 4.6 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.2 1.5 1.4 2.5"/>',
+        inbox:
+          '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>',
+        home: '<path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-8h6v8"/>',
+        server:
+          '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
+        gear: '<path d="M4 6h10M18 6h2M4 18h2M10 18h10"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="18" r="2"/>',
+        bot: '<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 13v2M15 13v2"/>',
+        task: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/>',
+        pr: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12"/>',
+        branch:
+          '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+        list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+        chev: '<path d="m9 18 6-6-6-6"/>',
+        help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
+        folder:
+          '<path d="M12 10v6M9 13h6M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
+        chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+      };
+
+      Object.assign(I, {
+        ask: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.8 8a2.3 2.3 0 0 1 4.4.8c0 1.5-2.2 2.1-2.2 2.1M12 13.5h.01"/>',
+        wt: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
+        job: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+        archive:
+          '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
+        check: '<path d="M20 6 9 17l-5-5"/>',
+        down: '<path d="m6 9 6 6 6-6"/>',
+      });
+      const i = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+      const P = {
+        side: ["Paseo sidebar", "#8a5cc9"],
+        hooks: ["Webhooks", "#b5652f"],
+        lab: ["Storefront", "#2f7f86"],
+        pi: ["Pi tooling", "#b0507f"],
+      };
+      /* q questions, pr [open, waiting on you], ag subagents, job background jobs, wt worktrees, k tasks; m = minutes since activity */
+      const S = [
+        {
+          id: 1,
+          t: "Retry webhooks from the queue",
+          p: "hooks",
+          h: "server-1",
+          s: "run",
+          a: "now",
+          m: 0,
+          ag: 2,
+          pr: [2, 0],
+          job: 1,
+          wt: 2,
+          k: "3/7",
+        },
+        {
+          id: 2,
+          t: "Pick a sidebar layout",
+          p: "side",
+          h: "server-1",
+          s: "need",
+          a: "2m",
+          m: 2,
+          q: 1,
+          wt: 1,
+          k: "2/4",
+        },
+        {
+          id: 3,
+          t: "Move Pi bundle to Paseo 0.21.6",
+          p: "pi",
+          h: "laptop",
+          s: "wait",
+          a: "12m",
+          m: 12,
+          pr: [1, 0],
+          job: 1,
+          wt: 1,
+          k: "4/5",
+        },
+        {
+          id: 4,
+          t: "Speed up the nightly build",
+          p: "lab",
+          h: "server-1",
+          s: "bad",
+          a: "26m",
+          m: 26,
+          k: "1/3",
+        },
+        {
+          id: 5,
+          t: "Paginate the orders API",
+          p: "lab",
+          h: "server-1",
+          s: "need",
+          a: "1h",
+          m: 60,
+          pr: [2, 2],
+          wt: 2,
+          k: "6/6",
+        },
+        {
+          id: 6,
+          t: "Why checkout totals drift",
+          p: "lab",
+          h: "server-1",
+          s: "unread",
+          a: "3h",
+          m: 180,
+        },
+        {
+          id: 7,
+          t: "Tidy the install script",
+          p: "pi",
+          h: "laptop",
+          s: "idle",
+          a: "2d",
+          m: 2880,
+          wt: 1,
+        },
+      ];
+      const OLD = [
+        {
+          id: 8,
+          t: "Expand the Pi explorer with Git tabs",
+          p: "pi",
+          h: "server-1",
+          a: "5d",
+          m: 7200,
+        },
+        {
+          id: 9,
+          t: "Review failed image uploads",
+          p: "lab",
+          h: "server-1",
+          a: "1w",
+          m: 10080,
+          wt: 1,
+        },
+        { id: 10, t: "Add a staging environment", p: "lab", h: "server-1", a: "2w", m: 20160 },
+      ];
+      const say = {
+        need: "Needs you",
+        bad: "Failed",
+        run: "Working",
+        wait: "Waiting on background work",
+        unread: "Finished, unread",
+        idle: "Finished",
+      };
+      const rank = (s) => ({ need: 0, bad: 0, run: 1, wait: 1 })[s.s] ?? 2;
+      const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+      const bg = (ic, v, c, t) =>
+        `<span class="b ${c}" title="${t}" aria-label="${t}">${i(ic)}${v}</span>`;
+      const badges = (s) => {
+        const o = [];
+        if (s.q) o.push(bg("ask", s.q, "need", pl(s.q, "question") + " for you"));
+        if (s.pr)
+          o.push(
+            bg(
+              "pr",
+              s.pr[0],
+              s.pr[1] ? "need" : "",
+              pl(s.pr[0], "open pull request") + (s.pr[1] ? `, ${s.pr[1]} waiting on you` : ""),
+            ),
+          );
+        if (s.ag) o.push(bg("bot", s.ag, "run", pl(s.ag, "subagent") + " working"));
+        if (s.job) o.push(bg("job", s.job, "run", pl(s.job, "background job")));
+        if (s.wt) o.push(bg("wt", s.wt, "", pl(s.wt, "worktree")));
+        if (s.k) o.push(bg("task", s.k, "", `${s.k} tasks done`));
+        return o.length ? `<span class="l3">${o.join("")}</span>` : "";
+      };
+      const av = (p) => `<span class="av" style="background:${P[p][1]}">${P[p][0][0]}</span>`;
+      const l2 = (s) =>
+        `<span class="l2">${av(s.p)}<span class="p">${P[s.p][0]}</span><span class="host">${s.h}</span></span>`;
+      const busy = (s) => s.s === "run" || s.s === "wait";
+      const stops = (s) =>
+        s.ag
+          ? `${pl(s.ag, "subagent")} and ${pl(s.job, "background job")} are still running.`
+          : `${pl(s.job, "background job")} ${s.job === 1 ? "is" : "are"} still running.`;
+      const row = (s, f) =>
+        `<div class="row ${s.s === "idle" ? "idle" : ""} ${f.on === s.id ? "on" : ""} ${f.hov === s.id || f.conf === s.id ? "hov" : ""}" tabindex="0" data-a="open" data-id="${s.id}"><span class="st" role="img" aria-label="${say[s.s]}" title="${say[s.s]}"><span class="dot ${s.s}"></span></span><span style="min-width:0"><span class="l1"><span class="t">${s.t}</span><span class="age">${s.a}</span><button class="arch" data-a="arch" data-id="${s.id}" aria-label="Archive ${s.t}" title="Archive">${i("archive")}</button></span>${l2(s)}${badges(s)}</span>${f.conf === s.id ? `<div class="conf"><p>${stops(s)} Archiving stops ${s.ag ? "them" : "it"}. Worktrees and pull requests stay.</p><div><button class="btn" data-a="cancel">Cancel</button><button class="btn go" data-a="go" data-id="${s.id}">Stop and archive</button></div></div>` : ""}</div>`;
+      const old = (s) =>
+        `<div class="row ar idle"><span class="st">${""}</span><span style="min-width:0"><span class="l1"><span class="t">${s.t}</span><button class="btn" data-a="restore" data-id="${s.id}">Restore</button></span><span class="l2">${av(s.p)}<span class="p">${P[s.p][0]}</span><span class="host">${s.h}</span></span></span></div>`;
+      const nav = `<div class="nav">${[
+        ["plus", "New workspace"],
+        ["hist", "History"],
+        ["search", "Search"],
+        ["cal", "Schedules"],
+        ["bulb", "Ideas"],
+        ["inbox", "Attention"],
+      ]
+        .map(([a, b]) => `<div>${i(a)}${b}${b === "Attention" ? "<b>3</b>" : ""}</div>`)
+        .join("")}</div>`;
+      const foot = `<div class="foot">${["folder", "hist", "server", "help", "gear"].map(i).join("")}</div>`;
+      const F = [
+        {
+          n: "Sorted by attention",
+          d: "Needs you, then working, then finished. Newest first inside each. A failure counts as needing you.",
+          sort: "attention",
+          on: 1,
+        },
+        {
+          n: "Sorted by age",
+          d: "Newest activity first, whatever the state. The menu also archives everything finished at once.",
+          sort: "age",
+          on: 1,
+          menu: 1,
+        },
+        {
+          n: "Archive on hover",
+          d: "The age becomes an archive button. A finished workspace goes at once, with Undo.",
+          sort: "attention",
+          on: 1,
+          hov: 7,
+          pre: 6,
+        },
+        {
+          n: "Archive while working",
+          d: "It only asks when archiving would stop something, and says what.",
+          sort: "attention",
+          on: 2,
+          conf: 1,
+        },
+        {
+          n: "Archived",
+          d: "Opens from the last line of the list. Restore brings the workspace back with its chat.",
+          sort: "attention",
+          on: 1,
+          arc: 1,
+        },
+      ].map((f) => ({ ...f, live: [...S], gone: [...OLD] }));
+      const archive = (f, ids) => {
+        const x = f.live.filter((s) => ids.includes(s.id));
+        f.live = f.live.filter((s) => !ids.includes(s.id));
+        f.gone = [...x, ...f.gone];
+        f.undo = ids;
+        const w = x.reduce((a, s) => a + (s.wt || 0), 0);
+        f.toast = [
+          x.length === 1 ? "Archived " + x[0].t : pl(x.length, "workspace") + " archived",
+          w ? pl(w, "worktree") + " kept on disk" : "",
+        ];
+        f.conf = f.hov = f.menu = 0;
+      };
+      F.forEach((f) => {
+        if (f.pre) archive(f, [f.pre]);
+      });
+      F[2].hov = 7;
+      const view = (f) => {
+        if (f.arc)
+          return `<div class="head"><button class="back" data-a="back">${i("chev")}Archived</button><span class="n">${f.gone.length}</span></div>${f.gone.map(old).join("")}`;
+        const l = [...f.live].sort(
+            (a, b) => (f.sort === "attention" ? rank(a) - rank(b) : 0) || a.m - b.m,
+          ),
+          fin = l.filter((s) => rank(s) === 2);
+        const opt = (k, t, d) =>
+          `<button data-a="sort" data-k="${k}" role="menuitemradio" aria-checked="${f.sort === k}"><span>${f.sort === k ? i("check") : ""}</span><span>${t}<small>${d}</small></span></button>`;
+        return `<button class="home">${i("home")}<span class="t">Homebase</span><small>7 projects</small></button><div class="head">Workspaces<span class="n">${l.length}</span><button class="sort ${f.menu ? "open" : ""}" data-a="menu" aria-haspopup="menu" aria-expanded="${!!f.menu}">${f.sort === "attention" ? "Attention" : "Age"}${i("down")}</button><button class="icon" aria-label="New workspace" title="New workspace">${i("plus")}</button>${f.menu ? `<div class="menu" role="menu">${opt("attention", "Attention", "Needs you, working, finished")}${opt("age", "Age", "Newest activity first")}${fin.length ? `<hr><button data-a="fin" role="menuitem">${i("archive")}<span>Archive ${fin.length} finished</span></button>` : ""}</div>` : ""}</div>${l.map((s) => row(s, f)).join("")}<button class="more" data-a="arc">${i("archive")}Archived <span class="n">${f.gone.length}</span></button>`;
+      };
+      const html = (f) =>
+        `${nav}<div class="view">${view(f)}</div>${f.toast ? `<div class="toast" role="status"><span>${f.toast[0]}${f.toast[1] ? `<small>${f.toast[1]}</small>` : ""}</span><button class="btn" data-a="undo">Undo</button></div>` : ""}${foot}`;
+      g.innerHTML = F.map(
+        (f, n) =>
+          `<figure id="m${n + 1}"><figcaption><h2>${f.n}</h2><p>${f.d}</p></figcaption><div class="sb" data-n="${n}">${html(f)}</div></figure>`,
+      ).join("");
+      key.innerHTML = [
+        ["ask", "Question", "need"],
+        ["pr", "Open PRs (amber: waiting on you)", ""],
+        ["bot", "Subagents working", "run"],
+        ["job", "Background jobs", "run"],
+        ["wt", "Worktrees", ""],
+        ["task", "Tasks done", ""],
+      ]
+        .map(([a, b, c]) => `<li><span class="${c}">${i(a)}</span>${b}</li>`)
+        .join("");
+      const act = (e) => {
+        const sb = e.target.closest(".sb");
+        if (!sb) return;
+        const f = F[sb.dataset.n],
+          b = e.target.closest("[data-a]"),
+          a = b?.dataset.a,
+          id = +b?.dataset.id;
+        if (a === "open" && e.target.closest(".conf")) return;
+        if (!a) {
+          if (f.menu) {
+            f.menu = 0;
+          } else return;
+        }
+        f.hov = 0;
+        if (a === "menu") f.menu = !f.menu;
+        else if (a === "sort") {
+          f.sort = b.dataset.k;
+          f.menu = 0;
+        } else if (a === "fin")
+          archive(
+            f,
+            f.live.filter((s) => rank(s) === 2).map((s) => s.id),
+          );
+        else if (a === "open") {
+          f.on = id;
+          f.menu = 0;
+        } else if (a === "arch") {
+          if (busy(f.live.find((s) => s.id === id))) f.conf = id;
+          else archive(f, [id]);
+        } else if (a === "go") archive(f, [id]);
+        else if (a === "cancel") f.conf = 0;
+        else if (a === "undo" || a === "restore") {
+          const ids = a === "undo" ? f.undo : [id];
+          const x = f.gone
+            .filter((s) => ids.includes(s.id))
+            .map((s) => (s.s ? s : { ...s, s: "idle" }));
+          f.gone = f.gone.filter((s) => !ids.includes(s.id));
+          f.live = [...f.live, ...x];
+          f.toast = 0;
+        } else if (a === "arc") {
+          f.arc = 1;
+          f.toast = 0;
+        } else if (a === "back") f.arc = 0;
+        sb.innerHTML = html(f);
+      };
+      document.addEventListener("click", act);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && e.target.matches(".row")) act(e);
+      });
+    </script>
+  </body>
+</html>
