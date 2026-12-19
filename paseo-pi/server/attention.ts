@@ -2,12 +2,14 @@
  * What each Personal Pi agent owes the user, published in the agent's Paseo metadata, where any
  * plugin can read it (the Attention plugin does; `paseo-attention/client/items.ts` has the
  * contract). Each extension's attention view is a key of its own: pi-todo's `todo.attention`
- * becomes `attention.todo`, pi-git's `git.attention` becomes `attention.git`.
+ * becomes `attention.todo`, pi-git's `git.attention` becomes `attention.git`. Its counts go the
+ * same way, as `counts.todo` and `counts.git` (`counts.ts`).
  *
  * Paseo keeps metadata with the agent: it outlasts the session and this process, and goes with the
  * agent. It also travels with every update of the agent, to every client, so items are flattened
  * to plain text and held to `MAX_LIST_BYTES` a key, and a write happens only when they changed.
- * Items marked `live` end with Pi's process, so they are never published.
+ * Items marked `live` end with Pi's process, so they are never published; `live` counts are, and
+ * go when the session's connection ends.
  *
  * **Nothing in the provider may wait for a write.** The daemon runs metadata changes in the same
  * per-agent queue as opening and closing its session, so waiting for one there would never end.
@@ -19,6 +21,7 @@ import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 
 import { owedIn, type Owed } from "../shared/attention.js";
 import type { ChannelView, JsonValue } from "../shared/channel-protocol.js";
+import { COUNTS_PREFIX, countsKeyOf, publicCounts, settledCounts } from "./counts.js";
 import type { Logger } from "./logger.js";
 
 /** The contract's version. */
@@ -63,6 +66,8 @@ export interface AttentionPublisher {
   connect(metadata: AgentMetadata): void;
   /** Every view the agent's session holds now. Returns at once; the write follows. */
   report(agentId: string, views: readonly ChannelView[]): void;
+  /** The session's connection ended: what only its process held is gone, what it owes stands. */
+  ended(agentId: string): void;
   /** What the agent owed when its session last reported. */
   owed(agentId: string): Owed;
   /** Stop retrying. */
@@ -191,7 +196,7 @@ export function metadataPatch(
     if (canonical(metadata[key]) !== canonical(list)) patch[key] = list;
   for (const [key, value] of Object.entries(metadata))
     if (
-      key.startsWith("attention.") &&
+      (key.startsWith("attention.") || key.startsWith(COUNTS_PREFIX)) &&
       !lists.has(key) &&
       isObject(value) &&
       value.source === ATTENTION_SOURCE
@@ -253,6 +258,26 @@ export function createAttentionPublisher(
     }
   };
 
+  /** Hold these lists for the agent, and write them when they are not what it held. */
+  const hold = (agentId: string, lists: Lists) => {
+    const before = agents.get(agentId);
+    if (before && canonical([...before.lists]) === canonical([...lists])) return;
+    const owed = { blocking: 0, owed: 0 };
+    for (const [key, list] of lists)
+      if (!key.startsWith(COUNTS_PREFIX)) owed.owed += Number(list.total);
+    if (before) Object.assign(before, { lists, owed, dirty: true });
+    else
+      agents.set(agentId, {
+        lists,
+        owed,
+        dirty: true,
+        writing: false,
+        failures: 0,
+        timer: undefined,
+      });
+    void sync(agentId);
+  };
+
   return {
     connect(next) {
       metadata = next;
@@ -262,26 +287,29 @@ export function createAttentionPublisher(
       const before = agents.get(agentId);
       const lists = new Map<string, JsonObject>();
       for (const view of views) {
-        const key = view.kind === "attention" ? keyOf(view.id) : undefined;
+        const owes = view.kind === "attention";
+        const key = owes ? keyOf(view.id) : countsKeyOf(view);
         if (key === undefined) continue;
         // A view that failed says nothing: what it last held stands.
-        const list = view.error === undefined ? publicList(view) : before?.lists.get(key);
+        const list =
+          view.error !== undefined
+            ? before?.lists.get(key)
+            : owes
+              ? publicList(view)
+              : publicCounts(view, ATTENTION_SOURCE);
         if (list) lists.set(key, list);
       }
-      const total = [...lists.values()].reduce((sum, list) => sum + Number(list.total), 0);
-      const owed = { blocking: 0, owed: total };
-      if (before && canonical([...before.lists]) === canonical([...lists])) return;
-      if (before) Object.assign(before, { lists, owed, dirty: true });
-      else
-        agents.set(agentId, {
-          lists,
-          owed,
-          dirty: true,
-          writing: false,
-          failures: 0,
-          timer: undefined,
-        });
-      void sync(agentId);
+      hold(agentId, lists);
+    },
+    ended(agentId) {
+      const before = agents.get(agentId);
+      if (!before) return;
+      const lists = new Map<string, JsonObject>();
+      for (const [key, list] of before.lists) {
+        const kept = key.startsWith(COUNTS_PREFIX) ? settledCounts(list) : list;
+        if (kept) lists.set(key, kept);
+      }
+      hold(agentId, lists);
     },
     owed: (agentId) => agents.get(agentId)?.owed ?? owedIn([]),
     close() {

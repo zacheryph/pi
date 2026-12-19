@@ -220,6 +220,44 @@ describe("createAttentionPublisher", () => {
     expect(paseo.agents.get("a1")).toHaveProperty(["attention.todo"]);
   });
 
+  it("publishes counts beside what is owed, and drops the live ones when the session ends", async () => {
+    const summary = (id: string, counts: JsonValue[]): ChannelView => ({
+      id,
+      kind: "summary",
+      title: id,
+      model: { counts },
+    });
+    const views = [
+      view("todo.attention", [item("a")]),
+      summary("todo.summary", [{ key: "total", label: "tasks", value: 7 }]),
+      summary("job.summary", [{ key: "running", label: "running", value: 1, live: true }]),
+    ];
+    const entry = { version: 1, source: "personal-pi" };
+    const paseo = fakePaseo({ a1: { "counts.linear": { source: "linear" } } });
+    const publisher = createAttentionPublisher();
+    publisher.connect(paseo.api);
+    publisher.report("a1", views);
+    await settle();
+    expect(paseo.agents.get("a1")).toMatchObject({
+      "attention.todo": { total: 1 },
+      "counts.todo": { ...entry, counts: { total: 7 } },
+      "counts.job": { ...entry, live: { running: 1 } },
+    });
+    // Counting seven tasks is not owing seven.
+    expect(publisher.owed("a1")).toEqual({ blocking: 0, owed: 1 });
+
+    publisher.ended("a1");
+    publisher.ended("never reported");
+    await settle();
+    expect(paseo.patches.slice(1)).toEqual([{ "counts.job": null }]);
+    expect(Object.keys(paseo.agents.get("a1")!).sort()).toEqual([
+      "attention.todo",
+      "counts.linear",
+      "counts.todo",
+    ]);
+    expect(publisher.owed("a1").owed).toBe(1);
+  });
+
   it("waits for an agent Paseo does not have yet, and writes the latest", async () => {
     const paseo = fakePaseo({});
     const publisher = createAttentionPublisher({ retryMs: [1_000, 1_000] });
