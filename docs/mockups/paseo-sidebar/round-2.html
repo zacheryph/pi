@@ -497,28 +497,6 @@
         color: var(--mut);
         font-size: 12px;
       }
-      .more {
-        display: flex;
-        gap: 8px;
-        align-items: center;
-        width: calc(100% - 16px);
-        margin: 6px 8px 8px;
-        padding: 8px;
-        border-radius: 8px;
-        color: var(--mut);
-        font-size: 12px;
-      }
-      .more:hover {
-        background: var(--s1);
-      }
-      .more svg {
-        width: 14px;
-        height: 14px;
-        margin-left: 1px;
-      }
-      .more .n {
-        color: var(--dim);
-      }
       .ar {
         cursor: default;
       }
@@ -757,7 +735,7 @@
         },
         {
           n: "Sorted by age",
-          d: "Newest activity first, whatever the state. The menu also archives everything finished at once.",
+          d: "Newest activity first, whatever the state. Archived workspaces are in the same menu.",
           sort: "age",
           on: 1,
           menu: 1,
@@ -779,7 +757,7 @@
         },
         {
           n: "Archived",
-          d: "Opens from the last line of the list. Restore brings the workspace back with its chat.",
+          d: "Opens from the sort menu. Restore brings the workspace back with its chat.",
           sort: "attention",
           on: 1,
           arc: 1,
@@ -805,12 +783,11 @@
         if (f.arc)
           return `<div class="head"><button class="back" data-a="back">${i("chev")}Archived</button><span class="n">${f.gone.length}</span></div>${f.gone.map(old).join("")}`;
         const l = [...f.live].sort(
-            (a, b) => (f.sort === "attention" ? rank(a) - rank(b) : 0) || a.m - b.m,
-          ),
-          fin = l.filter((s) => rank(s) === 2);
+          (a, b) => (f.sort === "attention" ? rank(a) - rank(b) : 0) || a.m - b.m,
+        );
         const opt = (k, t, d) =>
           `<button data-a="sort" data-k="${k}" role="menuitemradio" aria-checked="${f.sort === k}"><span>${f.sort === k ? i("check") : ""}</span><span>${t}<small>${d}</small></span></button>`;
-        return `<button class="home">${i("home")}<span class="t">Homebase</span><small>7 projects</small></button><div class="head">Workspaces<span class="n">${l.length}</span><button class="sort ${f.menu ? "open" : ""}" data-a="menu" aria-haspopup="menu" aria-expanded="${!!f.menu}">${f.sort === "attention" ? "Attention" : "Age"}${i("down")}</button><button class="icon" aria-label="New workspace" title="New workspace">${i("plus")}</button>${f.menu ? `<div class="menu" role="menu">${opt("attention", "Attention", "Needs you, working, finished")}${opt("age", "Age", "Newest activity first")}${fin.length ? `<hr><button data-a="fin" role="menuitem">${i("archive")}<span>Archive ${fin.length} finished</span></button>` : ""}</div>` : ""}</div>${l.map((s) => row(s, f)).join("")}<button class="more" data-a="arc">${i("archive")}Archived <span class="n">${f.gone.length}</span></button>`;
+        return `<button class="home">${i("home")}<span class="t">Homebase</span><small>7 projects</small></button><div class="head">Workspaces<span class="n">${l.length}</span><button class="sort ${f.menu ? "open" : ""}" data-a="menu" aria-haspopup="menu" aria-expanded="${!!f.menu}">${f.sort === "attention" ? "Attention" : "Age"}${i("down")}</button><button class="icon" aria-label="New workspace" title="New workspace">${i("plus")}</button>${f.menu ? `<div class="menu" role="menu">${opt("attention", "Attention", "Needs you, working, finished")}${opt("age", "Age", "Newest activity first")}<hr><button data-a="arc" role="menuitem">${i("archive")}<span>Archived</span></button></div>` : ""}</div>${l.map((s) => row(s, f)).join("")}`;
       };
       const html = (f) =>
         `${nav}<div class="view">${view(f)}</div>${f.toast ? `<div class="toast" role="status"><span>${f.toast[0]}${f.toast[1] ? `<small>${f.toast[1]}</small>` : ""}</span><button class="btn" data-a="undo">Undo</button></div>` : ""}${foot}`;
@@ -846,12 +823,7 @@
         else if (a === "sort") {
           f.sort = b.dataset.k;
           f.menu = 0;
-        } else if (a === "fin")
-          archive(
-            f,
-            f.live.filter((s) => rank(s) === 2).map((s) => s.id),
-          );
-        else if (a === "open") {
+        } else if (a === "open") {
           f.on = id;
           f.menu = 0;
         } else if (a === "arch") {
@@ -869,7 +841,7 @@
           f.toast = 0;
         } else if (a === "arc") {
           f.arc = 1;
-          f.toast = 0;
+          f.toast = f.menu = 0;
         } else if (a === "back") f.arc = 0;
         sb.innerHTML = html(f);
       };
