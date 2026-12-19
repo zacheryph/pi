@@ -95,6 +95,8 @@ agent on this repository's Personal Pi plugin instead; install it first with
 `up --plugin paseo-pi`. `scenarios/waiting.ts` leaves a task waiting on
 you, for idle-veto work. `scenarios/attention.ts` stops on a question with three
 tasks waiting beside it, for the Attention screen (`plugin paseo-attention`).
+`scenarios/working.ts` leaves a subagent, a background job and a worktree behind, for
+the Workspaces sidebar (`plugin paseo-workspaces`).
 
 The harness's Pi wrapper is `<work>/pi-scripted` (also `piWrapper` in
 `<work>/state.json`). Paseo's built-in Pi runs it through

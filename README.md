@@ -59,21 +59,22 @@ Each one is independent, and they get better together: subagents take tasks,
 work in worktrees, hand back stash handles and ask questions, all tracked in one
 place.
 
-|                                                                   | What you get                                                                                                                                                           | You use it through                                  |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| [**pi-todo**](extensions/pi-todo/README.md)                       | A dependency-aware task list above the editor that the agent keeps: findings on each task, and the agent, worktree and PRs working on it.                              | `/todo`, `/todo:add`; tools `todo_*`                |
-| [**pi-subagent**](extensions/pi-subagent/README.md)               | Background agents (explore, plan, implement, review, orchestrate, assist, dig) in a live widget, with a watch overlay that tails their work.                           | `Ctrl+Alt+S`, `/subagent:*`; tools `subagent_*`     |
-| [**pi-ask**](extensions/pi-ask/README.md)                         | The agent asks you up to four multiple-choice questions in an inline window; a subagent asks its parent instead.                                                       | Arrow keys and Enter; tool `ask`                    |
-| [**pi-job**](extensions/pi-job/README.md)                         | Long commands and "wait until…" checks run in the background and wake the agent once when done. No polling, no tokens spent.                                           | `/job`; tools `job_*`                               |
-| [**pi-stash**](extensions/pi-stash/README.md)                     | Large output parked outside the context behind a short handle such as `stash:auth-findings@3f9a1c2b7d01`, read back in slices.                                         | `/stash`; tools `stash_*`                           |
-| [**pi-git**](extensions/pi-git/README.md)                         | Git worktrees for workers that retire once their PRs merge, a ledger of every PR the session touched, PR watches, and one call to ship them.                           | `/git:worktrees`, `/git:prs`; tools `git_*`         |
-| [**pi-attention**](extensions/pi-attention/README.md)             | A footer hint while the session owes you something (a PR to review, findings to read), and a list to open or dismiss it.                                               | `/attention`                                        |
-| [**pi-tldr**](extensions/pi-tldr/README.md)                       | A one-screen recap of the session, and short automatic session names.                                                                                                  | `/tldr`                                             |
-| [**pi-system-insights**](extensions/pi-system-insights/README.md) | Read-only views of the system prompt, tools and skills the model actually has, and the core session view every UI reads.                                               | `/system:prompt`, `/system:tools`, `/system:skills` |
-| [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                                                    | [`paseo-pi/`](paseo-pi/README.md)                   |
-| [**Attention for Paseo**](paseo-attention/README.md)              | Everything your Paseo agents need from you, agent by agent: answer questions and waiting tasks, and reply about PRs, in one go. Any plugin can add items. Needs no Pi. | Attention sidebar, composer pill, Command Center    |
-| [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.                              | Ideas sidebar, Command Center, New idea             |
-| [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.                                   | Sidebar footer **Now Playing**                      |
+|                                                                   | What you get                                                                                                                                                            | You use it through                                   |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| [**pi-todo**](extensions/pi-todo/README.md)                       | A dependency-aware task list above the editor that the agent keeps: findings on each task, and the agent, worktree and PRs working on it.                               | `/todo`, `/todo:add`; tools `todo_*`                 |
+| [**pi-subagent**](extensions/pi-subagent/README.md)               | Background agents (explore, plan, implement, review, orchestrate, assist, dig) in a live widget, with a watch overlay that tails their work.                            | `Ctrl+Alt+S`, `/subagent:*`; tools `subagent_*`      |
+| [**pi-ask**](extensions/pi-ask/README.md)                         | The agent asks you up to four multiple-choice questions in an inline window; a subagent asks its parent instead.                                                        | Arrow keys and Enter; tool `ask`                     |
+| [**pi-job**](extensions/pi-job/README.md)                         | Long commands and "wait until…" checks run in the background and wake the agent once when done. No polling, no tokens spent.                                            | `/job`; tools `job_*`                                |
+| [**pi-stash**](extensions/pi-stash/README.md)                     | Large output parked outside the context behind a short handle such as `stash:auth-findings@3f9a1c2b7d01`, read back in slices.                                          | `/stash`; tools `stash_*`                            |
+| [**pi-git**](extensions/pi-git/README.md)                         | Git worktrees for workers that retire once their PRs merge, a ledger of every PR the session touched, PR watches, and one call to ship them.                            | `/git:worktrees`, `/git:prs`; tools `git_*`          |
+| [**pi-attention**](extensions/pi-attention/README.md)             | A footer hint while the session owes you something (a PR to review, findings to read), and a list to open or dismiss it.                                                | `/attention`                                         |
+| [**pi-tldr**](extensions/pi-tldr/README.md)                       | A one-screen recap of the session, and short automatic session names.                                                                                                   | `/tldr`                                              |
+| [**pi-system-insights**](extensions/pi-system-insights/README.md) | Read-only views of the system prompt, tools and skills the model actually has, and the core session view every UI reads.                                                | `/system:prompt`, `/system:tools`, `/system:skills`  |
+| [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                                                     | [`paseo-pi/`](paseo-pi/README.md)                    |
+| [**Attention for Paseo**](paseo-attention/README.md)              | Everything your Paseo agents need from you, agent by agent: answer questions and waiting tasks, and reply about PRs, in one go. Any plugin can add items. Needs no Pi.  | Attention sidebar, composer pill, Command Center     |
+| [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.                               | Ideas sidebar, Command Center, New idea              |
+| [**Workspaces for Paseo**](paseo-workspaces/README.md)            | A Paseo sidebar of open workspaces, sorted by what needs you, with badges for questions, PRs, subagents, jobs, worktrees and tasks, and one Homebase for your projects. | Settings > Sidebar > **Workspaces**, Homebase screen |
+| [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.                                    | Sidebar footer **Now Playing**                       |
 
 ### Skills
 
@@ -135,12 +136,13 @@ flowchart LR
   git -- "watched PRs" --> work
   work -- "wakes the session" --> session((Pi session))
 
-  todo & subagent & stash & git & ask & insights -- views --> surface
+  todo & subagent & stash & git & ask & job & insights -- views --> surface
 
   surface -. "the same models" .-> tui["pi-ui<br/>terminal"]
   surface --> attention["pi-attention<br/>status hint, /attention"]
   surface --> paseo["paseo-pi<br/>Paseo (Personal Pi)"]
   paseo -- "agent metadata" --> inbox["paseo-attention<br/>Paseo's Attention list"]
+  paseo -- "agent metadata" --> workspaces["paseo-workspaces<br/>Paseo's Workspaces sidebar"]
 ```
 
 Subagents are full Pi sessions in the same process, so the extensions also
@@ -182,6 +184,10 @@ repository. It reads Paseo's own agents: their open questions, and the
 `attention.<name>` lists that Personal Pi, or any other plugin, writes to their
 metadata. Answers go back as Paseo's own question answers and one chat message.
 
+[Workspaces for Paseo](paseo-workspaces/README.md) imports nothing from it either.
+Its badges come from those lists and from the `counts.<name>` that Personal Pi writes
+beside them.
+
 [Paseo Ideas](paseo-ideas/README.md) is a standalone Paseo app alongside the
 Personal Pi provider. Its native screens use its own server operations and
 server file; it imports no bundle libraries and works with Paseo's enabled
@@ -207,7 +213,7 @@ even pi-foundations.
 | pi-ask             |     ●      |   ●   |    ●    |                  |        ●        |
 | pi-attention       |     ●      |   ●   |         |                  |                 |
 | pi-git             |     ●      |   ●   |    ●    |        ●         |                 |
-| pi-job             |            |   ●   |    ●    |                  |        ●        |
+| pi-job             |     ●      |   ●   |    ●    |                  |        ●        |
 | pi-stash           |     ●      |   ●   |         |        ●         |        ●        |
 | pi-subagent        |     ●      |   ●   |    ●    |        ●         |        ●        |
 | pi-system-insights |     ●      |   ●   |         |                  |                 |
