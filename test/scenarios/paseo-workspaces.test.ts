@@ -1,0 +1,93 @@
+/**
+ * What the Workspaces sidebar counts comes from the bundle's own views: pi-todo's `todo.summary`
+ * and pi-job's `job.summary` reach the provider through paseo-pi's internal extension, are saved
+ * in the agent's Paseo metadata (`paseo-pi/server/counts.ts`), and are read back by the sidebar
+ * (`paseo-workspaces/client/model.ts`). Once Pi is gone, its tasks stay and its jobs do not.
+ */
+import { afterEach, expect, it, vi } from "vitest";
+import { createAttentionPublisher } from "../../paseo-pi/server/attention.ts";
+import { PiChannel } from "../../paseo-pi/server/channel.ts";
+import { silentLogger } from "../../paseo-pi/server/logger.ts";
+import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
+import { agentCounts } from "../../paseo-workspaces/client/model.ts";
+import { bundlePath, defineScenario, session, tool } from "#test/support/session";
+
+const AGENT = "agent-1";
+const SESSION = "session-1";
+
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+it("counts tasks and a running job, and only the tasks once Pi is gone", async () => {
+  const metadata: Record<string, unknown> = {};
+  const attention = createAttentionPublisher();
+  attention.connect({
+    read: async () => metadata,
+    async write(_agentId, patch) {
+      for (const [key, value] of Object.entries(patch))
+        if (value === null) delete metadata[key];
+        else metadata[key] = value;
+    },
+  });
+  const store = createViewStore();
+  const views = channelViews({ store, sessionId: SESSION, logger: silentLogger });
+  // As `paseo-pi/server/provider.ts` wires one session.
+  const channel = new PiChannel({
+    onHello: () => undefined,
+    onMessage: (message) => {
+      views.message(message);
+      if (message.type === "views" || message.type === "view")
+        attention.report(AGENT, store.list({ sessionId: SESSION })[0]?.views ?? []);
+    },
+    onClose: () => {
+      views.ended();
+      attention.ended(AGENT);
+    },
+  });
+  store.open(SESSION, AGENT);
+  cleanups.push(() => {
+    channel.close();
+    attention.close();
+  });
+  const counts = (status: "idle" | "closed") =>
+    agentCounts({ status, backgroundWork: { count: 0 }, metadata: metadata as never });
+
+  const scenario = defineScenario({
+    replies: [
+      [
+        [
+          tool("todo_upsert", {
+            tasks: [
+              { key: "table", subject: "Add the table", status: "completed" },
+              { key: "worker", subject: "Move the retries" },
+            ],
+          }),
+          tool("job_start", { command: "sleep 60", timeoutSeconds: 60 }),
+        ],
+        "The replay is running.",
+      ],
+    ],
+  });
+  const pi = await session({
+    mode: "rpc",
+    settings: { extensions: [bundlePath("paseo-pi/pi/index.ts")] },
+    scenario: (api) => {
+      for (const [name, value] of Object.entries(channel.env)) {
+        cleanups.push(() => delete process.env[name]);
+        process.env[name] = value;
+      }
+      return scenario(api);
+    },
+  });
+  await pi.prompt("Retry webhooks from the queue");
+  await vi.waitFor(() =>
+    expect(counts("idle")).toMatchObject({ tasks: 2, tasksDone: 1, jobs: 1, questions: 0 }),
+  );
+
+  await pi.dispose();
+  await vi.waitFor(() => expect(metadata).not.toHaveProperty(["counts.job"]));
+  expect(counts("closed")).toMatchObject({ tasks: 2, tasksDone: 1, jobs: 0 });
+  expect(pi.extensionErrors).toEqual([]);
+});
