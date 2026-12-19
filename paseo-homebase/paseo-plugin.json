@@ -1,6 +1,6 @@
 {
-  "id": "workspaces",
-  "name": "Workspaces",
+  "id": "homebase",
+  "name": "Homebase",
   "description": "A sidebar of open workspaces, sorted by what needs you, with your projects in one Homebase.",
   "requirements": { "paseo": ">=0.21.0" }
 }

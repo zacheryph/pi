@@ -105,7 +105,7 @@ export function createHomebaseScreen(store: HomebaseStore, createWorkspace: Crea
             />
             <Note
               colors={colors}
-              text={`This creates ${homebase.directory} with a projects directory and an AGENTS.md that tells agents how to create and manage projects. Choose another directory in Settings > Plugins > Workspaces.`}
+              text={`This creates ${homebase.directory} with a projects directory and an AGENTS.md that tells agents how to create and manage projects. Choose another directory in Settings > Plugins > Homebase.`}
             />
             <Button
               colors={colors}

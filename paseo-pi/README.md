@@ -704,7 +704,7 @@ keys with that mark.
   shows nothing until it is opened again.
 
 **What a session counts is there too** (`server/counts.ts`), for a plugin that shows
-many agents at once, as the [Workspaces](../paseo-workspaces/README.md) sidebar does.
+many agents at once, as the [Homebase](../paseo-homebase/README.md) sidebar does.
 Each `summary` view is a key, `todo.summary` as `counts.todo`, with the view's own
 count keys; open questionnaires are `questions` in `counts.ask`:
 
@@ -784,7 +784,7 @@ items, the size bound, writing only changes, retries, and leaving other
 plugins' keys alone), `server/counts.test.ts` (each view's counts, and what ends with Pi) and `server/provider-channel.test.ts` (stop probes before
 and after views, while a task waits and once answered, and a close that does
 not wait for a metadata write). The bundle scenarios `test/scenarios/paseo-channel.test.ts`,
-`paseo-views.test.ts`, `paseo-actions.test.ts`, `paseo-attention.test.ts` and `paseo-workspaces.test.ts`
+`paseo-views.test.ts`, `paseo-actions.test.ts`, `paseo-attention.test.ts` and `paseo-homebase.test.ts`
 run the extension with the real bundle: only the root session connects; changing one todo, then one
 stash entry, sends one message per view that changed and none for the other
 producer's; a dismissal and a reply to a waiting task sent through the

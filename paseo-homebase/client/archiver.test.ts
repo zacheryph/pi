@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createArchiver, NOTICE_MS, questionOf, type ArchivePorts } from "./archiver.ts";
+import {
+  createArchiver,
+  NOTICE_MS,
+  questionOf,
+  worktreesText,
+  type ArchivePorts,
+} from "./archiver.ts";
 import { NO_COUNTS, rowOf, type Counts, type WorkspaceFacts } from "./model.ts";
 
 const row = (over: Partial<WorkspaceFacts> = {}, counts: Partial<Counts> = {}) =>
@@ -24,6 +30,7 @@ const setup = (over: Partial<ArchivePorts> = {}) => {
     archive: vi.fn(async () => undefined),
     undo: vi.fn(async () => undefined),
     restore: vi.fn(async () => undefined),
+    worktrees: vi.fn(async () => ({ removes: 0, keeps: 0, reasons: [] as string[] })),
     ownHost: () => "here",
     ...over,
   };
@@ -36,15 +43,58 @@ afterEach(() => void vi.useRealTimers());
 describe("archiver", () => {
   it("archives a finished workspace at once and offers Undo for a while", async () => {
     const { ports, archiver } = setup();
-    await archiver.press(row({}, { worktrees: 2 }));
+    await archiver.press(row());
     expect(ports.archive).toHaveBeenCalledOnce();
     expect(archiver.get().notice).toEqual({
       text: "Archived Tidy the install script",
-      detail: "2 worktrees kept on disk",
       undo: { id: "w1", title: "Tidy the install script" },
     });
     vi.advanceTimersByTime(NOTICE_MS);
     expect(archiver.get().notice).toBeNull();
+  });
+
+  it("says what becomes of the worktrees once that is known", async () => {
+    let tell = (_plan: { removes: number; keeps: number; reasons: string[] }) => {};
+    const { archiver } = setup({ worktrees: () => new Promise((resolve) => (tell = resolve)) });
+    await archiver.press(row());
+    expect(archiver.get().busy.size).toBe(0);
+    expect(archiver.get().notice?.detail).toBeUndefined();
+    tell({ removes: 1, keeps: 0, reasons: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(archiver.get().notice).toMatchObject({
+      detail: "1 merged worktree will be removed",
+      undo: { id: "w1" },
+    });
+  });
+
+  it("leaves a later notice alone when the worktrees are known", async () => {
+    let tell = (_plan: { removes: number; keeps: number; reasons: string[] }) => {};
+    const { archiver } = setup({ worktrees: () => new Promise((resolve) => (tell = resolve)) });
+    await archiver.press(row());
+    await archiver.undo();
+    tell({ removes: 1, keeps: 0, reasons: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(archiver.get().notice).toEqual({ text: "Restored Tidy the install script" });
+  });
+
+  it("says when the worktrees could not be checked", async () => {
+    const { archiver } = setup({ worktrees: () => Promise.reject(new Error("offline")) });
+    await archiver.press(row());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(archiver.get().notice?.detail).toBe("Its worktrees could not be checked");
+  });
+
+  it.each([
+    [{ removes: 0, keeps: 0, reasons: [] }, undefined],
+    [{ removes: 2, keeps: 0, reasons: [] }, "2 merged worktrees will be removed"],
+    [{ removes: 0, keeps: 1, reasons: ["not merged"] }, "1 worktree stays: not merged"],
+    [
+      { removes: 1, keeps: 2, reasons: ["not merged", "uncommitted changes"] },
+      "1 merged worktree will be removed, 2 stay",
+    ],
+    [{ removes: 0, keeps: 2, reasons: [] }, "2 worktrees stay"],
+  ])("words %j", (plan, text) => {
+    expect(worktreesText(plan)).toBe(text);
   });
 
   it("undoes once", async () => {
@@ -62,7 +112,7 @@ describe("archiver", () => {
     expect(ports.archive).not.toHaveBeenCalled();
     expect(archiver.get().asking).toBe(working.key);
     expect(questionOf(working, "here")).toBe(
-      "1 subagent is still running. Archiving stops it. Worktrees and pull requests stay.",
+      "1 subagent is still running. Archiving stops it. Branches, pull requests and unmerged worktrees stay.",
     );
     archiver.cancel();
     expect(archiver.get().asking).toBeNull();
@@ -71,13 +121,14 @@ describe("archiver", () => {
   });
 
   it("asks when it could not be undone, and offers no Undo then", async () => {
-    const { archiver } = setup();
+    const { ports, archiver } = setup();
     const away = row({ host: "there" });
     await archiver.press(away);
     expect(archiver.get().asking).toBe(away.key);
     expect(questionOf(away, "here")).toMatch(/another host/);
     await archiver.confirm(away);
     expect(archiver.get().notice?.undo).toBeUndefined();
+    expect(ports.worktrees).not.toHaveBeenCalled();
   });
 
   it("says why archiving failed and frees the row", async () => {

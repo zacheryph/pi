@@ -143,8 +143,8 @@ Personal Pi for Paseo names a few views, on purpose:
 | `paseo-pi/server/displays.ts` | `COUNT_ORDER` and the count keys its rows quote or leave out    | a summary's counts should show in the agent's header   |
 
 Every `summary` view's counts are also saved in the agent's Paseo metadata with no
-change here (`paseo-pi/server/counts.ts`). The Workspaces sidebar names the keys it
-shows in `agentCounts` (`paseo-workspaces/client/model.ts`).
+change here (`paseo-pi/server/counts.ts`). The Homebase sidebar names the keys it
+shows in `agentCounts` (`paseo-homebase/client/model.ts`).
 
 Changing `paseo-pi/` means running its own `npm run typecheck` and `npm test`.
 

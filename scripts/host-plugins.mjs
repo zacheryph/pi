@@ -17,7 +17,7 @@ export const HOST_PLUGINS = Object.freeze([
   { dir: "paseo-pi", host: "paseo", reaches: ["pi-surface"] },
   { dir: "paseo-attention", host: "paseo", reaches: [] },
   { dir: "paseo-ideas", host: "paseo", reaches: [] },
-  { dir: "paseo-workspaces", host: "paseo", reaches: [] },
+  { dir: "paseo-homebase", host: "paseo", reaches: [] },
   { dir: "paseo-now-playing", host: "paseo", reaches: [] },
 ]);
 

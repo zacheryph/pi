@@ -37,6 +37,9 @@ function host(overrides: Partial<Daemon> = {}) {
     }),
     undoWorkspaceArchive: vi.fn(async () => undefined),
     restoreWorkspace: vi.fn(async () => undefined),
+    fetchAgents: async () => ({ entries: [], pageInfo: { nextCursor: null } }),
+    fetchWorkspaces: async () => ({ entries: [], pageInfo: { nextCursor: null } }),
+    fetchWorkspace: async () => null,
     addProject: vi.fn(async () => ({ project: { projectId: "p1" }, error: null })),
     renameProject: vi.fn(async () => undefined),
     ...overrides,
@@ -47,9 +50,10 @@ function host(overrides: Partial<Daemon> = {}) {
     registerSettings: () => ({
       read: async () => ({
         status: "ready",
-        values: { sort: "attention", homebase: join(root, "base") },
+        values: { sort: "attention", homebase: join(root, "base"), cleanUp: true },
       }),
     }),
+    addHook: () => () => undefined,
     handle: ({ name }: { name: string }, handler: (input: unknown, context: unknown) => unknown) =>
       void handlers.set(name, handler),
   };
