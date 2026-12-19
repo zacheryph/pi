@@ -5,13 +5,15 @@ import {
   archiveList,
   archiveRestore,
   archiveUndo,
+  archiveWorktrees,
   homebaseGet,
   homebaseSetUp,
   hostGet,
   projectCreate,
   workspaceCreate,
 } from "../shared/rpc.ts";
-import { workspacesSettings } from "../shared/settings.ts";
+import { homebaseSettings } from "../shared/settings.ts";
+import { createCleanup } from "./cleanup.ts";
 import type { WithDaemon } from "./daemon.ts";
 import {
   createProject,
@@ -21,14 +23,23 @@ import {
   workspaceDirectory,
 } from "./homebase.ts";
 
-export function serve(server: PluginServerContext, withDaemon: WithDaemon): void {
-  const settings = server.registerSettings(workspacesSettings);
-  const directory = async () => {
+/** Returns what ends with the plugin. */
+export function serve(server: PluginServerContext, withDaemon: WithDaemon): () => void {
+  const settings = server.registerSettings(homebaseSettings);
+  const values = async () => {
     const state = await settings.read();
     if (state.status === "invalid")
-      throw new Error(`The Workspaces settings are not valid: ${state.error}`);
-    return homebaseDirectory(state.values.homebase);
+      throw new Error(`The Homebase settings are not valid: ${state.error}`);
+    return state.values;
   };
+  const directory = async () => homebaseDirectory((await values()).homebase);
+
+  const cleanup = createCleanup({ withDaemon, enabled: async () => (await values()).cleanUp });
+  // However it was archived: here, in Paseo's own menus, or from another host's sidebar.
+  const removeHook = server.addHook("workspace.archive.after", async ({ workspace }) => {
+    void cleanup.archived(workspace.id);
+  });
+  server.handle(archiveWorktrees, ({ workspaceId }) => cleanup.planFor(workspaceId));
 
   server.handle(hostGet, () =>
     withDaemon(async (daemon) => ({
@@ -79,4 +90,8 @@ export function serve(server: PluginServerContext, withDaemon: WithDaemon): void
     });
     return { workspaceId: workspace.id };
   });
+  return () => {
+    removeHook();
+    cleanup.dispose();
+  };
 }

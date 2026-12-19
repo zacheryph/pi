@@ -1,6 +1,6 @@
 /**
  * An agent's counts as its Paseo metadata holds them, for a plugin that shows many agents at once
- * (the Workspaces sidebar): one key per extension, `counts.<name>`, beside the `attention.<name>`
+ * (the Homebase sidebar): one key per extension, `counts.<name>`, beside the `attention.<name>`
  * lists and published by the same publisher (`attention.ts`).
  *
  * pi-todo's `todo.summary` view becomes `counts.todo`, pi-git's `git.summary` becomes

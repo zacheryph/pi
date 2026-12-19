@@ -1,16 +1,30 @@
 /**
- * What the Workspaces sidebar counts comes from the bundle's own views: pi-todo's `todo.summary`
+ * What the Homebase sidebar counts comes from the bundle's own views: pi-todo's `todo.summary`
  * and pi-job's `job.summary` reach the provider through paseo-pi's internal extension, are saved
  * in the agent's Paseo metadata (`paseo-pi/server/counts.ts`), and are read back by the sidebar
- * (`paseo-workspaces/client/model.ts`). Once Pi is gone, its tasks stay and its jobs do not.
+ * (`paseo-homebase/client/model.ts`). Once Pi is gone, its tasks stay and its jobs do not. What it
+ * cleans up after archiving comes from pi-git's ledger in the session file.
  */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { createAttentionPublisher } from "../../paseo-pi/server/attention.ts";
 import { PiChannel } from "../../paseo-pi/server/channel.ts";
 import { silentLogger } from "../../paseo-pi/server/logger.ts";
 import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
-import { agentCounts } from "../../paseo-workspaces/client/model.ts";
-import { bundlePath, defineScenario, session, tool } from "#test/support/session";
+import { agentCounts } from "../../paseo-homebase/client/model.ts";
+import { isWorktree, recordedWorktrees } from "../../paseo-homebase/server/worktrees.ts";
+import { repository } from "#test/support/repo";
+import {
+  bundlePath,
+  capture,
+  defineScenario,
+  lastResult,
+  onlyRun,
+  session,
+  tool,
+} from "#test/support/session";
 
 const AGENT = "agent-1";
 const SESSION = "session-1";
@@ -90,4 +104,44 @@ it("counts tasks and a running job, and only the tasks once Pi is gone", async (
   await vi.waitFor(() => expect(metadata).not.toHaveProperty(["counts.job"]));
   expect(counts("closed")).toMatchObject({ tasks: 2, tasksDone: 1, jobs: 0 });
   expect(pi.extensionErrors).toEqual([]);
+});
+
+it("finds the worktrees pi-git recorded in a saved session, until they are removed", async () => {
+  const pi = await session({
+    cwd: repository(),
+    scenario: defineScenario({
+      replies: [
+        [
+          [
+            tool("git_worktree_create", { branch: "feat/login" }),
+            tool("git_worktree_create", { branch: "feat/logout" }),
+          ],
+          (messages) => [
+            tool("git_worktree_remove", {
+              path: capture(lastResult(messages, "git_worktree_create"), /^Created worktree (\S+)/),
+            }),
+          ],
+          "One is left.",
+        ],
+      ],
+    }),
+  });
+  await pi.prompt("Start on both");
+  onlyRun(pi, "git_worktree_remove");
+  // The session is kept in memory here; on disk it is the same entries, one a line.
+  const directory = mkdtempSync(join(tmpdir(), "homebase-session-"));
+  cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, "session.jsonl");
+  writeFileSync(
+    file,
+    pi
+      .entries()
+      .map((entry) => `${JSON.stringify(entry)}\n`)
+      .join(""),
+  );
+
+  const [login, ...others] = await recordedWorktrees(file);
+  expect(others).toEqual([]);
+  expect(login).toMatchObject({ branch: "feat/login" });
+  expect(await isWorktree(login!.path)).toBe(true);
 });

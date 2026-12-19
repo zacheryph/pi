@@ -10,6 +10,7 @@ import {
   archiveList,
   archiveRestore,
   archiveUndo,
+  archiveWorktrees,
   homebaseGet,
   homebaseSetUp,
   hostGet,
@@ -17,7 +18,7 @@ import {
   workspaceCreate,
 } from "./shared/rpc.ts";
 
-const SIDEBAR = "workspaces";
+const SIDEBAR = "homebase";
 
 export default function contribute(client: PluginClientContext) {
   // Until it is known, archiving asks first, as it does for a workspace it could not bring back.
@@ -42,6 +43,7 @@ export default function contribute(client: PluginClientContext) {
     restore: async (workspaceId) => {
       await client.rpc(archiveRestore, { workspaceId });
     },
+    worktrees: (workspaceId) => client.rpc(archiveWorktrees, { workspaceId }),
     ownHost: () => ownHost,
   });
   const homebase = createHomebase({
@@ -61,8 +63,8 @@ export default function contribute(client: PluginClientContext) {
     }),
     client.addSidebarView({
       id: SIDEBAR,
-      title: "Workspaces",
-      description: "Open workspaces by what needs you, with projects in Homebase",
+      title: "Homebase",
+      description: "Open workspaces by what needs you, and your projects",
       Component: createSidebar({
         archiver,
         homebase,
@@ -77,7 +79,7 @@ export default function contribute(client: PluginClientContext) {
     }),
     client.addSettingsScreen({
       id: SIDEBAR,
-      title: "Workspaces",
+      title: "Homebase",
       icon: "House",
       Component: createSettings(homebase),
     }),
@@ -90,10 +92,10 @@ export default function contribute(client: PluginClientContext) {
       onSelect: openHomebase,
     }),
     client.addCommandCenterItem({
-      id: "toggle-workspaces-sidebar",
-      title: "Switch between the Workspaces sidebar and Paseo's",
+      id: "toggle-homebase-sidebar",
+      title: "Switch between the Homebase sidebar and Paseo's",
       icon: "PanelLeft",
-      keywords: ["sidebar", "workspaces"],
+      keywords: ["sidebar", "homebase", "workspaces"],
       context: "global",
       onSelect: () => client.sidebarView.toggle(SIDEBAR),
     }),

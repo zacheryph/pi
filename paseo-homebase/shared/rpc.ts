@@ -42,6 +42,22 @@ export const archiveRestore = defineRpc({
   output: done,
 });
 
+const worktreePlan = z.object({
+  /** Merged and clean, so removed once Undo has passed. */
+  removes: z.number(),
+  keeps: z.number(),
+  /** Why the kept ones stay, each reason once; none when cleaning up is turned off. */
+  reasons: z.array(z.string()),
+});
+export type WorktreePlan = z.infer<typeof worktreePlan>;
+
+/** What becomes of the worktrees of a workspace that was archived just now. */
+export const archiveWorktrees = defineRpc({
+  name: "archive.worktrees",
+  input: z.object({ workspaceId }),
+  output: worktreePlan,
+});
+
 const project = z.object({
   /** The directory's name under `projects/`. */
   slug: z.string(),

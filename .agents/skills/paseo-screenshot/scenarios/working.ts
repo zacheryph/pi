@@ -1,5 +1,5 @@
 /**
- * Everything the Workspaces sidebar counts while an agent works: tasks, a
+ * Everything the Homebase sidebar counts while an agent works: tasks, a
  * worktree in another repository (`../demo-repo` beside the harness's Homebase, or
  * `$PI_PASEO_DEMO_REPO`), a running subagent and a background job that outlasts
  * the turn.

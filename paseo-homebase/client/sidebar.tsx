@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Pressable, Text, View } from "react-native";
 
 import type { ArchivedWorkspace } from "../shared/rpc.ts";
-import { workspacesSettings, type Sort } from "../shared/settings.ts";
+import { homebaseSettings, type Sort } from "../shared/settings.ts";
 import { questionOf, type Archiver, type Notice } from "./archiver.ts";
 import type { HomebaseStore } from "./homebase.ts";
 import {
@@ -49,13 +49,13 @@ const FLOATING = 88;
 export function createSidebar(actions: SidebarActions) {
   const { archiver, homebase } = actions;
 
-  return function WorkspacesSidebar(props: PluginSidebarViewProps) {
+  return function HomebaseSidebar(props: PluginSidebarViewProps) {
     const { theme, layout, active, navigation } = props;
     const { colors } = theme;
     const rows = useRows();
     const now = useNow();
     const hosts = useHosts();
-    const settings = useSettings(workspacesSettings);
+    const settings = useSettings(homebaseSettings);
     const archive = useSyncExternalStore(archiver.listen, archiver.get);
     const base = useSyncExternalStore(homebase.listen, homebase.get).homebase;
     const [menu, setMenu] = useState<"sort" | "new" | null>(null);

@@ -3,6 +3,7 @@
  * question when it would stop work or could not be undone. Kept outside the components, so a
  * notice and its Undo survive the sidebar being closed and opened again.
  */
+import type { WorktreePlan } from "../shared/rpc.ts";
 import { plural, stopsText, type Row } from "./model.ts";
 import { createStore, errorText } from "./store.ts";
 
@@ -14,6 +15,8 @@ export interface ArchivePorts {
   archive(row: Row): Promise<void>;
   undo(workspaceId: string): Promise<void>;
   restore(workspaceId: string): Promise<void>;
+  /** What becomes of the worktrees of a workspace that was just archived on this host. */
+  worktrees(workspaceId: string): Promise<WorktreePlan>;
   /** The only host whose archive can be undone here; null while it is not known. */
   ownHost(): string | null;
 }
@@ -41,11 +44,20 @@ export function questionOf(row: Row, ownHost: string | null): string | undefined
   if (!stops && undoable) return undefined;
   return [
     stops,
-    ...(row.counts.worktrees ? ["Worktrees and pull requests stay."] : []),
+    ...(row.counts.worktrees ? ["Branches, pull requests and unmerged worktrees stay."] : []),
     ...(undoable ? [] : ["It is on another host, so it cannot be undone from here."]),
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** "1 merged worktree will be removed, 2 stay: uncommitted changes"; undefined with none. */
+export function worktreesText({ removes, keeps, reasons }: WorktreePlan): string | undefined {
+  const going = removes ? `${plural(removes, "merged worktree")} will be removed` : undefined;
+  if (!keeps) return going;
+  const verb = keeps === 1 ? "stays" : "stay";
+  const staying = going ? `${going}, ${keeps} ${verb}` : `${plural(keeps, "worktree")} ${verb}`;
+  return reasons.length === 1 ? `${staying}: ${reasons[0]}` : staying;
 }
 
 export function createArchiver(ports: ArchivePorts) {
@@ -65,18 +77,24 @@ export function createArchiver(ports: ArchivePorts) {
     update({ busy: next });
   };
 
+  /** Asking GitHub takes a moment, so what becomes of the worktrees joins the notice later. */
+  const describeWorktrees = async (id: string, notice: Notice) => {
+    const detail = await ports
+      .worktrees(id)
+      .then(worktreesText, () => "Its worktrees could not be checked");
+    if (detail && store.get().notice === notice) update({ notice: { ...notice, detail } });
+  };
   const archive = async (row: Row) => {
     if (store.get().busy.has(row.key)) return;
     update({ asking: null });
     busy(row.key, true);
     try {
       await ports.archive(row);
-      const { worktrees } = row.counts;
-      notify({
-        text: `Archived ${row.title}`,
-        ...(worktrees ? { detail: `${plural(worktrees, "worktree")} kept on disk` } : {}),
-        ...(row.host === ports.ownHost() ? { undo: { id: row.id, title: row.title } } : {}),
-      });
+      const text = `Archived ${row.title}`;
+      if (row.host !== ports.ownHost()) return notify({ text });
+      const notice: Notice = { text, undo: { id: row.id, title: row.title } };
+      notify(notice);
+      void describeWorktrees(row.id, notice);
     } catch (error) {
       notify({ text: `Could not archive ${row.title}`, detail: errorText(error), error: true });
     } finally {

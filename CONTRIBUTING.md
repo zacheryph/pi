@@ -31,7 +31,7 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── paseo-pi/             # Personal Pi for Paseo, Paseo's Pi provider as a plugin we own: own package and toolchain
 ├── paseo-attention/      # Paseo's Attention list, client code only: own package and toolchain, no Pi dependency
 ├── paseo-ideas/          # standalone Paseo Ideas app: own package and toolchain, no Pi dependency
-├── paseo-workspaces/     # Paseo sidebar of open workspaces and Homebase: own package and toolchain, no Pi dependency
+├── paseo-homebase/       # Paseo sidebar of open workspaces and Homebase: own package and toolchain, no Pi dependency
 ├── paseo-now-playing/    # Paseo sidebar music player: own package and toolchain
 ├── test/                 # bundle scenario tests (development only)
 ├── docs/                 # images, Paseo notes, plans and roadmaps
@@ -91,7 +91,7 @@ PreToolUse hook and `.pi/extensions/tool-guard.ts` loads it into Pi once the
 project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
 The root `npm run check` formats all host plugins. Root type-aware lint includes
-`paseo-attention/`, `paseo-ideas/`, `paseo-workspaces/` and `paseo-now-playing/`, whose relative TypeScript imports use `.ts`; `paseo-pi/`
+`paseo-attention/`, `paseo-ideas/`, `paseo-homebase/` and `paseo-now-playing/`, whose relative TypeScript imports use `.ts`; `paseo-pi/`
 is excluded by `.oxlintrc.json`. Each plugin has its own type
 checks and tests; the root TypeScript configuration also reaches the Personal
 Pi provider through bundle scenarios.
@@ -108,7 +108,7 @@ your installed Paseo CLI. Paseo compiles its source; no plugin build is needed.
 paseo plugin install /absolute/path/to/checkout/paseo-attention
 paseo plugin install /absolute/path/to/checkout/paseo-ideas
 paseo plugin install /absolute/path/to/checkout/paseo-pi
-paseo plugin install /absolute/path/to/checkout/paseo-workspaces
+paseo plugin install /absolute/path/to/checkout/paseo-homebase
 paseo plugin install /absolute/path/to/checkout/paseo-now-playing
 npm run typecheck --prefix paseo-attention
 npm test --prefix paseo-attention
@@ -116,8 +116,8 @@ npm run typecheck --prefix paseo-ideas  # server and native client TypeScript co
 npm test --prefix paseo-ideas
 npm run typecheck --prefix paseo-pi
 npm test --prefix paseo-pi
-npm run typecheck --prefix paseo-workspaces
-npm test --prefix paseo-workspaces
+npm run typecheck --prefix paseo-homebase
+npm test --prefix paseo-homebase
 npm run typecheck --prefix paseo-now-playing
 npm test --prefix paseo-now-playing
 ```
