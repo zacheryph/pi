@@ -1,6 +1,6 @@
 /**
  * What each Personal Pi agent owes the user, published in the agent's Paseo metadata, where any
- * plugin can read it (the Attention plugin does; `paseo-attention/client/items.ts` has the
+ * plugin can read it (the Attention plugin does; `paseo/attention/client/items.ts` has the
  * contract). Each extension's attention view is a key of its own: pi-todo's `todo.attention`
  * becomes `attention.todo`, pi-git's `git.attention` becomes `attention.git`. Its counts go the
  * same way, as `counts.todo` and `counts.git` (`counts.ts`).

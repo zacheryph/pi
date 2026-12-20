@@ -1,25 +1,25 @@
 /**
- * Personal Pi for Paseo's internal extension (`paseo-pi/pi/index.ts`) sends
- * the session's pi-surface views one view at a time (paseo-pi's channel across
+ * Personal Pi for Paseo's internal extension (`paseo/pi-provider/pi/index.ts`) sends
+ * the session's pi-surface views one view at a time (paseo/pi-provider's channel across
  * pi-todo and pi-stash): every view once the provider has answered, then one
  * message per changed view, coalesced, and nothing for a view that did not
- * change. The provider's store (`paseo-pi/server/views.ts`) ends up holding
+ * change. The provider's store (`paseo/pi-provider/server/views.ts`) ends up holding
  * what each view shows.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { PiChannel } from "../../paseo-pi/server/channel.ts";
-import { silentLogger } from "../../paseo-pi/server/logger.ts";
-import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
+import { PiChannel } from "../../paseo/pi-provider/server/channel.ts";
+import { silentLogger } from "../../paseo/pi-provider/server/logger.ts";
+import { channelViews, createViewStore } from "../../paseo/pi-provider/server/views.ts";
 import type {
   ExtensionMessage,
   ViewMessage,
   ViewsMessage,
-} from "../../paseo-pi/shared/channel-protocol.ts";
-import { VIEW_DELAY_MS } from "../../paseo-pi/pi/views.ts";
+} from "../../paseo/pi-provider/shared/channel-protocol.ts";
+import { VIEW_DELAY_MS } from "../../paseo/pi-provider/pi/views.ts";
 import { bundlePath, defineScenario, session, tool } from "#test/support/session";
 
-const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo/pi-provider/pi/index.ts");
 /** Long enough for every pending view to have been read and sent. */
 const SETTLE_MS = 3 * VIEW_DELAY_MS;
 

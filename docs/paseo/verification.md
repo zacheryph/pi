@@ -28,8 +28,8 @@ Review found and repaired two additional cases:
   even after Stop. Stopping that assignment now emits a separate canceled turn,
   preserving the completed work in its history.
 
-The fixes have regression coverage in `paseo-pi/client/stop.test.ts` and
-`paseo-pi/server/subsessions.test.ts`.
+The fixes have regression coverage in `paseo/pi-provider/client/stop.test.ts` and
+`paseo/pi-provider/server/subsessions.test.ts`.
 
 ## Attention and questions
 

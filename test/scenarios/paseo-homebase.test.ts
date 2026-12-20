@@ -1,20 +1,20 @@
 /**
  * What the Homebase sidebar counts comes from the bundle's own views: pi-todo's `todo.summary`
- * and pi-job's `job.summary` reach the provider through paseo-pi's internal extension, are saved
- * in the agent's Paseo metadata (`paseo-pi/server/counts.ts`), and are read back by the sidebar
- * (`paseo-homebase/client/model.ts`). Once Pi is gone, its tasks stay and its jobs do not. What it
+ * and pi-job's `job.summary` reach the provider through paseo/pi-provider's internal extension, are saved
+ * in the agent's Paseo metadata (`paseo/pi-provider/server/counts.ts`), and are read back by the sidebar
+ * (`paseo/homebase/client/model.ts`). Once Pi is gone, its tasks stay and its jobs do not. What it
  * cleans up after archiving comes from pi-git's ledger in the session file.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { createAttentionPublisher } from "../../paseo-pi/server/attention.ts";
-import { PiChannel } from "../../paseo-pi/server/channel.ts";
-import { silentLogger } from "../../paseo-pi/server/logger.ts";
-import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
-import { agentCounts } from "../../paseo-homebase/client/model.ts";
-import { judgeSession } from "../../paseo-homebase/server/worktrees.ts";
+import { createAttentionPublisher } from "../../paseo/pi-provider/server/attention.ts";
+import { PiChannel } from "../../paseo/pi-provider/server/channel.ts";
+import { silentLogger } from "../../paseo/pi-provider/server/logger.ts";
+import { channelViews, createViewStore } from "../../paseo/pi-provider/server/views.ts";
+import { agentCounts } from "../../paseo/homebase/client/model.ts";
+import { judgeSession } from "../../paseo/homebase/server/worktrees.ts";
 import { repository } from "#test/support/repo";
 import {
   bundlePath,
@@ -47,7 +47,7 @@ it("counts tasks and a running job, and only the tasks once Pi is gone", async (
   });
   const store = createViewStore();
   const views = channelViews({ store, sessionId: SESSION, logger: silentLogger });
-  // As `paseo-pi/server/provider.ts` wires one session.
+  // As `paseo/pi-provider/server/provider.ts` wires one session.
   const channel = new PiChannel({
     onHello: () => undefined,
     onMessage: (message) => {
@@ -86,7 +86,7 @@ it("counts tasks and a running job, and only the tasks once Pi is gone", async (
   });
   const pi = await session({
     mode: "rpc",
-    settings: { extensions: [bundlePath("paseo-pi/pi/index.ts")] },
+    settings: { extensions: [bundlePath("paseo/pi-provider/pi/index.ts")] },
     scenario: (api) => {
       for (const [name, value] of Object.entries(channel.env)) {
         cleanups.push(() => delete process.env[name]);

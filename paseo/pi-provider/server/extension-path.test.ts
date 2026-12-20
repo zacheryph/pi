@@ -15,7 +15,7 @@ function setup(pluginPath?: (plugin: string) => string) {
   const root = mkdtempSync(path.join(tmpdir(), "ppi-locate-"));
   dirs.push(root);
   const home = path.join(root, "home");
-  const plugin = path.join(root, "checkout", "paseo-pi");
+  const plugin = path.join(root, "checkout", "paseo/pi-provider");
   mkdirSync(home);
   mkdirSync(path.join(plugin, "pi"), { recursive: true });
   writeFileSync(path.join(plugin, "pi", "index.ts"), "export default () => {};\n");
@@ -36,7 +36,7 @@ describe("locatePiExtension", () => {
   });
 
   it("resolves a relative plugin path against the working directory, as the daemon does", () => {
-    const { root, plugin, env } = setup(() => "checkout/paseo-pi");
+    const { root, plugin, env } = setup(() => "checkout/paseo/pi-provider");
     expect(locatePiExtension({ env, cwd: root })).toEqual({
       ok: true,
       path: path.join(plugin, "pi", "index.ts"),

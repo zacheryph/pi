@@ -3,10 +3,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
-import { PiChannel } from "../../paseo-pi/server/channel.ts";
+import { PiChannel } from "../../paseo/pi-provider/server/channel.ts";
 import { bundlePath, defineScenario, session } from "#test/support/session";
 
-const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo/pi-provider/pi/index.ts");
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();

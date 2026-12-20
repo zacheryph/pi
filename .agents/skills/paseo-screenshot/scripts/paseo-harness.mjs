@@ -52,7 +52,7 @@ const IDLE_CLEANUP =
 /** Built-in providers other than Pi, switched off so the daemon never probes your own CLIs. */
 const OTHER_PROVIDERS = ["claude", "codex", "copilot", "opencode", "omp", "antigravity", "muse"];
 /**
- * Providers that start Pi: Paseo's built-in one and this repository's paseo-pi plugin. Each
+ * Providers that start Pi: Paseo's built-in one and this repository's paseo/pi-provider plugin. Each
  * runs the harness's wrapper. An entry for a plugin that is not installed does nothing.
  */
 export const PI_PROVIDERS = ["pi", "personal-pi"];

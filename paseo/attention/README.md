@@ -4,7 +4,7 @@ Everything your Paseo agents need from you, agent by agent: the questions they a
 stopped for, the tasks waiting on you and the pull requests to review. Answer all of
 an agent's in one go.
 
-![The Attention screen: two agents on the left, one of them stopped; on the right its question with each choice explained, the tasks to answer when you can, and one box and Send button for all of it](../docs/images/paseo/attention.png)
+![The Attention screen: two agents on the left, one of them stopped; on the right its question with each choice explained, the tasks to answer when you can, and one box and Send button for all of it](../../docs/images/paseo/attention.png)
 
 ## At a glance
 
@@ -28,7 +28,7 @@ an agent's in one go.
 - **Plans and permission requests** are answered in the agent: **Open agent**
   takes you there.
 - **Install** it with plugins on in Paseo (0.20.3 or later):
-  `paseo plugin install <checkout>/paseo-attention`.
+  `paseo plugin install <checkout>/paseo/attention`.
 
 Reloading this plugin stops no agent. It is client code only, with no server
 part, so `paseo plugin reload attention` is all a change to it needs.
@@ -37,7 +37,7 @@ part, so `paseo plugin reload attention` is all a change to it needs.
 
 ```mermaid
 flowchart LR
-  todo["pi-todo<br/>todo.attention"] --> pi["Personal Pi<br/>paseo-pi"]
+  todo["pi-todo<br/>todo.attention"] --> pi["Personal Pi<br/>paseo/pi-provider"]
   git["pi-git<br/>git.attention"] --> pi
   pi -- "attention.todo<br/>attention.git" --> meta[("Paseo agent<br/>metadata")]
   other["any other plugin"] -- "attention.&lt;name&gt;" --> meta
@@ -49,7 +49,7 @@ flowchart LR
 - **Questions and permission requests** are Paseo's own, so they show for every
   provider with nothing to set up.
 - **Everything else** is a list some plugin put in the agent's metadata under
-  `attention.<name>`. [Personal Pi](../paseo-pi/README.md#what-is-owed) does it
+  `attention.<name>`. [Personal Pi](../pi-provider/README.md#what-is-owed) does it
   for pi-todo's waiting tasks (`attention.todo`) and pi-git's review requests
   (`attention.git`).
 

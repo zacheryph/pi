@@ -11,7 +11,7 @@ agent that delegated to it instead of you.
 - **You see** a window in place of the editor with the questions as tabs.
   `↑`/`↓` and `enter` pick a choice (or type a number), **Type something…**
   takes free text, `←`/`→` switch questions, `esc` declines.
-- **Elsewhere:** [Personal Pi for Paseo](../../paseo-pi/README.md) can answer the same questions; the first answer wins.
+- **Elsewhere:** [Personal Pi for Paseo](../../paseo/pi-provider/README.md) can answer the same questions; the first answer wins.
 - **The agent calls** `ask` with 1–4 questions and gets your answers back. In a
   subagent the question goes to the parent, the subagent waits
   (`waiting: answer`), and the parent's `subagent_send` answers it.

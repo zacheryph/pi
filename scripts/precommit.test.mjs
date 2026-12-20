@@ -43,12 +43,12 @@ void test("pi-job runs under node:test in its own directory", () => {
   );
 });
 
-void test("paseo-pi changes run paseo-pi's own checks, not workspace tests", () => {
-  assert.deepEqual(labels(["paseo-pi/client/model.ts"]), [
+void test("paseo/pi-provider changes run paseo/pi-provider's own checks, not workspace tests", () => {
+  assert.deepEqual(labels(["paseo/pi-provider/client/model.ts"]), [
     "npm run check",
     "script tests",
-    "paseo-pi: npm run typecheck",
-    "paseo-pi: npm test",
+    "paseo/pi-provider: npm run typecheck",
+    "paseo/pi-provider: npm test",
   ]);
 });
 
@@ -59,34 +59,34 @@ void test("a pi-surface change tests every workspace and the plugins that reach 
     "tests: pi-job",
     "tests: pi-todo, pi-git, pi-ask, pi-surface, test",
     "npm run verify:bundle",
-    "paseo-pi: npm run typecheck",
-    "paseo-pi: npm test",
+    "paseo/pi-provider: npm run typecheck",
+    "paseo/pi-provider: npm test",
   ]);
 });
 
 void test("each host plugin runs its own checks for its files and the packages it reaches", () => {
   const plugins = [
-    { dir: "paseo-pi", host: "paseo", reaches: ["pi-surface"] },
-    { dir: "paseo-other", host: "paseo", reaches: [] },
-    { dir: "paseo-inert", host: "paseo", reaches: [], inert: true },
+    { dir: "paseo/pi-provider", host: "paseo", reaches: ["pi-surface"] },
+    { dir: "paseo/other", host: "paseo", reaches: [] },
+    { dir: "paseo/inert", host: "paseo", reaches: [], inert: true },
   ];
   const plan = (changed, all = false) =>
     precommitPlan({ workspaces, changed, all, plugins }).filter((step) => step.plugin);
-  const other = plan(["paseo-other/app.tsx"]);
+  const other = plan(["paseo/other/app.tsx"]);
   assert.deepEqual(
     other.map((step) => step.label),
-    ["paseo-other: npm run typecheck", "paseo-other: npm test"],
+    ["paseo/other: npm run typecheck", "paseo/other: npm test"],
   );
-  assert.equal(other[0].cwd, join(repositoryRoot, "paseo-other"));
+  assert.equal(other[0].cwd, join(repositoryRoot, "paseo/other"));
   assert.deepEqual(
     plan(["packages/pi-surface/src/session.ts"]).map((step) => step.label),
-    ["paseo-pi: npm run typecheck", "paseo-pi: npm test"],
+    ["paseo/pi-provider: npm run typecheck", "paseo/pi-provider: npm test"],
   );
   assert.deepEqual(
     plan([], true).map((step) => step.plugin),
-    ["paseo-pi", "paseo-pi", "paseo-other", "paseo-other"],
+    ["paseo/pi-provider", "paseo/pi-provider", "paseo/other", "paseo/other"],
   );
-  assert.deepEqual(plan(["paseo-inert/agent.ts"]), []);
+  assert.deepEqual(plan(["paseo/inert/agent.ts"]), []);
 });
 
 void test("workspace documentation runs only the repository checks", () => {
@@ -99,7 +99,7 @@ void test("workspace documentation runs only the repository checks", () => {
 void test("--all runs everything", () => {
   const all = labels([], true);
   assert.ok(all.includes("npm run verify:bundle"));
-  assert.ok(all.includes("paseo-pi: npm test"));
+  assert.ok(all.includes("paseo/pi-provider: npm test"));
   assert.ok(all.includes("tests: pi-job"));
 });
 

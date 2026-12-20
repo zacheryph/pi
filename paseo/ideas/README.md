@@ -4,7 +4,7 @@ Capture an idea without losing your current agent's composer, then edit its
 prompt and settings before starting an agent. Ideas and acknowledged drafts
 follow you across Paseo clients; the app works independently of Pi or Personal Pi.
 
-![Ideas in Paseo, with server-owned ideas ready to review](../docs/images/paseo/ideas-list.png)
+![Ideas in Paseo, with server-owned ideas ready to review](../../docs/images/paseo/ideas-list.png)
 
 ## At a glance
 
@@ -22,12 +22,12 @@ follow you across Paseo clients; the app works independently of Pi or Personal P
   until **Start agent** in the form is submitted. A linked idea offers
   **Open agent**; an unsettled attempt offers **Recover saved launch**.
 
-![Native capture keeps the current agent's unsent composer text](../docs/images/paseo/ideas-capture.png)
+![Native capture keeps the current agent's unsent composer text](../../docs/images/paseo/ideas-capture.png)
 
 The supported baseline uses Command Center and on-screen controls. Ideas does
 not register a global keyboard shortcut or embed Paseo's new-agent composer.
 
-![Native capture in Paseo's phone layout](../docs/images/paseo/ideas-phone-capture.png)
+![Native capture in Paseo's phone layout](../../docs/images/paseo/ideas-phone-capture.png)
 
 ## Drafts and server storage
 
@@ -55,7 +55,7 @@ writing the same file are not supported.
 
 ## Launch and recovery
 
-![Review the prompt, title, workspace and host provider settings before starting](../docs/images/paseo/ideas-launch.png)
+![Review the prompt, title, workspace and host provider settings before starting](../../docs/images/paseo/ideas-launch.png)
 
 The native form seeds from the idea's saved launch draft. It fills missing
 provider/model choices from ready, enabled host defaults, and shows modes,
@@ -80,13 +80,13 @@ delete event. A missing linked agent is recorded rather than replaced.
 The same form scrolls on a phone. During starting, status checks or recovery,
 the submitted fields stay read-only; a second client cannot start another agent.
 
-![The editable launch form in Paseo's phone layout](../docs/images/paseo/ideas-phone-launch.png)
+![The editable launch form in Paseo's phone layout](../../docs/images/paseo/ideas-phone-launch.png)
 
 Manually archiving an idea leaves its agent alone. Restoring an idea preserves
 its linked agent and launch intent, so it does not create another agent or undo
 the host's archive. The baseline is verified against Paseo 0.18.2; repeatable
 server and host probes live in the
-[Paseo screenshot skill](../.agents/skills/paseo-screenshot/SKILL.md).
+[Paseo screenshot skill](../../.agents/skills/paseo-screenshot/SKILL.md).
 
 Install and development commands are in
-[CONTRIBUTING.md](../CONTRIBUTING.md#paseo-plugins).
+[CONTRIBUTING.md](../../CONTRIBUTING.md#paseo-plugins).

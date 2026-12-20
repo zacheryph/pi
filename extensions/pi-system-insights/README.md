@@ -16,7 +16,7 @@ no model calls, no setting changes.
   badge means the model read it on this branch since the last compaction.
 - **Every other UI reads it:** the extension also publishes the session's
   status, model, context use, recent tool calls and usage as the
-  `system.session` view, which [Personal Pi for Paseo](../../paseo-pi/README.md) draws. It does so in every mode, for every session,
+  `system.session` view, which [Personal Pi for Paseo](../../paseo/pi-provider/README.md) draws. It does so in every mode, for every session,
   a subagent's included.
 
 ## Commands

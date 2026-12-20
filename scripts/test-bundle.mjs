@@ -28,7 +28,7 @@ import { promisify } from "node:util";
 import { repositoryRoot } from "./workspaces.mjs";
 
 /** What a session can load: the bundle, its libraries, and Paseo's internal extension. */
-const SOURCES = ["package.json", "extensions", "packages", "skills", "paseo-pi"];
+const SOURCES = ["package.json", "extensions", "packages", "skills", "paseo/pi-provider"];
 const REMOVE = { recursive: true, force: true, maxRetries: 5, retryDelay: 50 };
 
 /**
@@ -100,7 +100,7 @@ async function prepare() {
 async function compile(root) {
   const { DefaultResourceLoader, SettingsManager } =
     await import("@earendil-works/pi-coding-agent");
-  const internal = join(root, "paseo-pi", "pi", "index.ts");
+  const internal = join(root, "paseo/pi-provider", "pi", "index.ts");
   const loader = new DefaultResourceLoader({
     cwd: process.cwd(),
     agentDir: process.cwd(),

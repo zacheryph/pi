@@ -195,7 +195,7 @@ async function saved(page) {
 }
 
 try {
-  console.log(harness("up", "--port", port, "--plugin", join(root, "paseo-ideas")));
+  console.log(harness("up", "--port", port, "--plugin", join(root, "paseo/ideas")));
   await writeFile(join(work, "scenario"), join(here, "../scenarios/ideas-contract.ts"));
   state = JSON.parse(await readFile(join(work, "state.json"), "utf8"));
   const sdk = join(work, "paseo/node_modules/@getpaseo/client/dist");

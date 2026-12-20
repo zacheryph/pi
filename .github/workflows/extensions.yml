@@ -42,7 +42,7 @@ jobs:
           import { packagedPlugins } from './scripts/host-plugins.mjs';
           const include = packagedPlugins().filter(({ host }) => host === 'paseo').map(({ dir }) => ({
             plugin: dir,
-            name: dir === 'paseo-pi' ? 'Check Personal Pi for Paseo' : dir === 'paseo-ideas' ? 'Check Ideas for Paseo' : `Check ${dir}`,
+            name: dir === 'paseo/pi-provider' ? 'Check Personal Pi for Paseo' : dir === 'paseo/ideas' ? 'Check Ideas for Paseo' : `Check ${dir.replace("/", "-")}`,
           }));
           appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\nhas-plugins=${include.length > 0}\n`);
           NODE
@@ -69,7 +69,7 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install Paseo scenario dependencies
         if: matrix.extension == 'test'
-        run: npm ci --ignore-scripts --prefix paseo-pi
+        run: npm ci --ignore-scripts --prefix paseo/pi-provider
       - name: Test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:workspace -- "$EXTENSION"

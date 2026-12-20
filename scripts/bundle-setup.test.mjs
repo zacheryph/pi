@@ -33,16 +33,16 @@ void test("setup skips repeat installs and reports when Pi source changes", (t) 
   });
   write("packages/pi-surface/package.json", { name: "pi-surface" });
   write("packages/pi-surface/src/index.ts", "export const value = 1;");
-  write("paseo-pi/package.json", { name: "paseo-plugin-personal-pi" });
-  write("paseo-attention/package.json", { name: "paseo-plugin-attention" });
-  write("paseo-ideas/package.json", { name: "paseo-plugin-ideas" });
-  write("paseo-homebase/package.json", { name: "paseo-plugin-homebase" });
-  write("paseo-now-playing/package.json", { name: "paseo-plugin-now-playing" });
+  write("paseo/pi-provider/package.json", { name: "paseo-plugin-personal-pi" });
+  write("paseo/attention/package.json", { name: "paseo-plugin-attention" });
+  write("paseo/ideas/package.json", { name: "paseo-plugin-ideas" });
+  write("paseo/homebase/package.json", { name: "paseo-plugin-homebase" });
+  write("paseo/now-playing/package.json", { name: "paseo-plugin-now-playing" });
 
   // npm creates the hidden lock and Pi persists the registration.
   const tool = `#!${process.execPath}
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 const root = process.env.SETUP_FIXTURE;
 const name = basename(process.argv[1]);
 const cwd = process.cwd();
@@ -54,7 +54,7 @@ const write = (path, value) => {
 const read = (path, fallback) => existsSync(path) ? JSON.parse(readFileSync(path)) : fallback;
 const log = (entry) => appendFileSync(join(root, "calls"), entry + "\\n");
 if (name === "npm") {
-  log("npm " + (cwd === root ? "root" : basename(cwd)));
+  log("npm " + (cwd === root ? "root" : relative(root, cwd)));
   write(join(cwd, "node_modules", ".package-lock.json"), { packages: {} });
 } else if (name === "pi.mjs") {
   const path = join(root, "settings.json");
@@ -99,11 +99,11 @@ export const SettingsManager = { create: (_, agentDir) => ({
   assert.equal(first.status, 0, first.stderr);
   assert.deepEqual(first.calls, [
     "npm root",
-    "npm paseo-pi",
-    "npm paseo-attention",
-    "npm paseo-ideas",
-    "npm paseo-homebase",
-    "npm paseo-now-playing",
+    "npm paseo/pi-provider",
+    "npm paseo/attention",
+    "npm paseo/ideas",
+    "npm paseo/homebase",
+    "npm paseo/now-playing",
     "pi install",
   ]);
   assert.match(first.stdout, /Run \/reload/);

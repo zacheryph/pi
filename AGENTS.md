@@ -8,11 +8,11 @@ checkout: there is no build step and nothing is published.
 | `extensions/<name>/`       | One Pi extension per npm workspace, registered in the root `pi.extensions`         |
 | `packages/<name>/`         | Shared libraries (pi-surface, pi-ui, pi-work, …); Pi never loads them on their own |
 | `skills/`                  | Skills shipped in the bundle                                                       |
-| `paseo-pi/`                | Personal Pi for Paseo: Paseo's Pi provider as a plugin we own, its own package     |
-| `paseo-attention/`         | Paseo's Attention list, read from agent metadata any plugin writes; no Pi          |
-| `paseo-ideas/`             | Standalone Paseo Ideas app: capture, drafts and agent launch; own package, no Pi   |
-| `paseo-homebase/`          | Paseo sidebar of open workspaces, and Homebase for projects; own package, no Pi    |
-| `paseo-now-playing/`       | Paseo sidebar music player; own package, no Pi                                     |
+| `paseo/pi-provider/`       | Personal Pi for Paseo: Paseo's Pi provider as a plugin we own, its own package     |
+| `paseo/attention/`         | Paseo's Attention list, read from agent metadata any plugin writes; no Pi          |
+| `paseo/ideas/`             | Standalone Paseo Ideas app: capture, drafts and agent launch; own package, no Pi   |
+| `paseo/homebase/`          | Paseo sidebar of open workspaces, and Homebase for projects; own package, no Pi    |
+| `paseo/now-playing/`       | Paseo sidebar music player; own package, no Pi                                     |
 | `scripts/host-plugins.mjs` | The host plugins (Paseo), with the packages each may reach; tooling reads it       |
 | `test/`                    | Bundle scenario tests: behaviour that exists only when extensions run together     |
 | `.agents/skills/`          | Skills for working on this repository (also `.claude/skills/`); not in the bundle  |
@@ -74,15 +74,15 @@ commits, so pick the type honestly and make the description say what changed:
 
 ```text
 feat(pi-git): retire worktrees once their pull requests have merged
-fix(paseo-pi): keep the git panel's inset when it wraps
+fix(paseo/pi-provider): keep the git panel's inset when it wraps
 docs: explain the commit subject check in CONTRIBUTING.md
 ```
 
 - **type**: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `style` or `revert`, in lowercase.
 - **scope**: the workspace or directory you changed, as its directory is named
-  (`pi-git`, `pi-surface`, `paseo-pi`, `paseo-attention`, `paseo-ideas`, `paseo-homebase`,
-  `paseo-now-playing`, `skills`, `scripts`);
+  (`pi-git`, `pi-surface`, `paseo/pi-provider`, `paseo/attention`, `paseo/ideas`, `paseo/homebase`,
+  `paseo/now-playing`, `skills`, `scripts`);
   several are comma-separated, and a change across the whole repository has
   none. Add `!` before the colon for a breaking change.
 - **description**: lowercase, imperative, no trailing period.
@@ -198,7 +198,7 @@ Packages never depend on or import extensions: no extension in a package's
 dependencies, `imports` or `exports`, and no relative import into `extensions/`.
 Extensions publish state for displays as `pi-surface` views and actions;
 host plugins reach only the packages `scripts/host-plugins.mjs` lists for them
-(`paseo-pi/`: `pi-surface`; `paseo-homebase/`: `pi-worktrees`). `npm run verify:bundle` enforces this
+(`paseo/pi-provider/`: `pi-surface`; `paseo/homebase/`: `pi-worktrees`). `npm run verify:bundle` enforces this
 (`scripts/package-boundary.mjs`).
 
 ## Vendored extensions

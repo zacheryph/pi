@@ -22,14 +22,14 @@ const env = { PI_PASEO_HARNESS: "/tmp/harness" };
 
 void test("up takes a work directory, plugins and an idle period", () => {
   const { command, values } = parseHarnessArgs(
-    ["up", "--plugin", "paseo-pi", "--plugin", "/abs/other", "--idle-seconds", "90"],
+    ["up", "--plugin", "paseo/pi-provider", "--plugin", "/abs/other", "--idle-seconds", "90"],
     env,
   );
   assert.equal(command, "up");
   assert.equal(values.work, "/tmp/harness");
   assert.equal(values.port, DEFAULT_PORT);
   assert.equal(values["idle-seconds"], 90);
-  assert.deepEqual(values.plugin, [resolve("paseo-pi"), "/abs/other"]);
+  assert.deepEqual(values.plugin, [resolve("paseo/pi-provider"), "/abs/other"]);
 });
 
 void test("the idle period is left alone unless asked for", () => {
@@ -94,7 +94,7 @@ void test("the idle period patch replaces Paseo's constant and can be applied ag
 });
 
 void test("the daemon config turns plugins and the web UI on and keeps installed plugins", () => {
-  const plugins = { "paseo-pi": { source: "directory", path: "/p", enabled: true } };
+  const plugins = { "personal-pi": { source: "directory", path: "/p", enabled: true } };
   const config = daemonConfig({
     port: 38770,
     webUiDir: "/w",

@@ -1,6 +1,6 @@
 ---
 name: paseo-screenshot
-description: Run a private Paseo daemon (a pinned @getpaseo/cli from npm) whose Pi plays a scripted fake model with this repository's bundle, install a plugin directory such as paseo-pi/, create agents from scenarios and screenshot or measure Paseo's web UI in headless Chromium. Plugins and the web UI are switched on, and Paseo's hard-coded 60-minute idle period is patched in the installed copy (`--idle-seconds 90` to test idle stops and vetoes quickly). One command (`paseo-harness.mjs run`) starts the daemon, runs a scenario on Paseo's built-in Pi and writes a PNG of the agent. Use when asked for a screenshot of Paseo with Pi, to check a Paseo plugin or provider change end to end, to verify a step of the Personal Pi for Paseo roadmap, or to try the bundle in Paseo with no API key.
+description: Run a private Paseo daemon (a pinned @getpaseo/cli from npm) whose Pi plays a scripted fake model with this repository's bundle, install a plugin directory such as paseo/pi-provider/, create agents from scenarios and screenshot or measure Paseo's web UI in headless Chromium. Plugins and the web UI are switched on, and Paseo's hard-coded 60-minute idle period is patched in the installed copy (`--idle-seconds 90` to test idle stops and vetoes quickly). One command (`paseo-harness.mjs run`) starts the daemon, runs a scenario on Paseo's built-in Pi and writes a PNG of the agent. Use when asked for a screenshot of Paseo with Pi, to check a Paseo plugin or provider change end to end, to verify a step of the Personal Pi for Paseo roadmap, or to try the bundle in Paseo with no API key.
 ---
 
 # Screenshot and check Pi in Paseo
@@ -58,7 +58,7 @@ screenshots its page. Options after `--` go to `paseo-shot.mjs`
 
 ```bash
 node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs up \
-  [--plugin paseo-pi] [--idle-seconds 90]
+  [--plugin paseo/pi-provider] [--idle-seconds 90]
 ```
 
 Installs `@getpaseo/cli` into `<work>/paseo` (once), patches the idle period,
@@ -92,11 +92,11 @@ repository, waits for the turn to end and prints the agent id. `--scenario`
 stays selected for later agents; `--title` names the agent. Later agents join
 the first agent's workspace. `--provider personal-pi` (also on `run`) creates the
 agent on this repository's Personal Pi plugin instead; install it first with
-`up --plugin paseo-pi`. `scenarios/waiting.ts` leaves a task waiting on
+`up --plugin paseo/pi-provider`. `scenarios/waiting.ts` leaves a task waiting on
 you, for idle-veto work. `scenarios/attention.ts` stops on a question with three
-tasks waiting beside it, for the Attention screen (`plugin paseo-attention`).
+tasks waiting beside it, for the Attention screen (`plugin paseo/attention`).
 `scenarios/working.ts` leaves a subagent, a background job and a worktree behind, for
-the Homebase sidebar (`plugin paseo-homebase`).
+the Homebase sidebar (`plugin paseo/homebase`).
 
 The harness's Pi wrapper is `<work>/pi-scripted` (also `piWrapper` in
 `<work>/state.json`). Paseo's built-in Pi runs it through
@@ -186,7 +186,7 @@ node .agents/skills/paseo-screenshot/scripts/ideas-launch.mjs \
   --port 38775 --out /tmp/ideas-launch.json
 ```
 
-These run the actual `paseo-ideas` plugin on the pinned no-key daemon. Each
+These run the actual `paseo/ideas` plugin on the pinned no-key daemon. Each
 creates a unique private work directory by default; `--work <new-directory>`
 selects one explicitly. An existing directory is refused so a probe cannot
 reload, modify or stop an interactive harness. The SDK loads from that work

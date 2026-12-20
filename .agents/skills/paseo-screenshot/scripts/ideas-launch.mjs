@@ -152,7 +152,7 @@ async function checkAgent(api, id) {
   return agent;
 }
 try {
-  console.log(harness("up", "--port", String(port), "--plugin", `${root}/paseo-ideas`));
+  console.log(harness("up", "--port", String(port), "--plugin", `${root}/paseo/ideas`));
   const sdk = join(work, "paseo/node_modules/@getpaseo/client/dist");
   ({ createHostClient, createHostTransportFactory } = await import(
     pathToFileURL(join(sdk, "node/index.js")).href

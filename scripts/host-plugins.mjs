@@ -14,11 +14,11 @@
  * @type {readonly HostPlugin[]}
  */
 export const HOST_PLUGINS = Object.freeze([
-  { dir: "paseo-pi", host: "paseo", reaches: ["pi-surface"] },
-  { dir: "paseo-attention", host: "paseo", reaches: [] },
-  { dir: "paseo-ideas", host: "paseo", reaches: [] },
-  { dir: "paseo-homebase", host: "paseo", reaches: ["pi-worktrees"] },
-  { dir: "paseo-now-playing", host: "paseo", reaches: [] },
+  { dir: "paseo/pi-provider", host: "paseo", reaches: ["pi-surface"] },
+  { dir: "paseo/attention", host: "paseo", reaches: [] },
+  { dir: "paseo/ideas", host: "paseo", reaches: [] },
+  { dir: "paseo/homebase", host: "paseo", reaches: ["pi-worktrees"] },
+  { dir: "paseo/now-playing", host: "paseo", reaches: [] },
 ]);
 
 /**
