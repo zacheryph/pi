@@ -8,10 +8,11 @@
 import { basename } from "node:path";
 import type { Block, ExplorerItem, ExplorerModel, ExplorerTab, Tone } from "#surface";
 import type { GitSnapshot, GitSnapshotPr, GitSnapshotWorktree } from "#src/snapshot";
-import { describePr, prLabel, type PrReview, type PrState } from "#src/prs";
+import { describePr, prLabel, type PrReview, type PrState } from "#worktrees/prs";
 import { describeWatch } from "#src/watch";
 import type { FoundWorktree } from "#src/worktrees";
-import { agentCwd, atRisk, describeStatus } from "#src/worktrees";
+import { agentCwd, describeStatus } from "#src/worktrees";
+import { atRisk } from "#worktrees/remove";
 
 /** Cap on worktrees listed in tool output and notifications. */
 export const LIST_LIMIT = 50;

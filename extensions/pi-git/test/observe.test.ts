@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { observe, parsePrUrls, parseRemote, type ToolResultLike } from "#src/observe";
-import { mergeStatus, observedStatus } from "#src/prs";
+import { observe, parsePrUrls, type ToolResultLike } from "#src/observe";
+import { parseRemote } from "#worktrees/git";
+import { mergeStatus, observedStatus } from "#worktrees/prs";
 
 const text = (value: string) => [{ type: "text", text: value }];
 const result = (

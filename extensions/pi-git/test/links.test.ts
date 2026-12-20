@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { prLinks, prLinkState, worktreeLinks, worktreeLinkState } from "#src/links";
-import type { PrStatus } from "#src/prs";
+import type { PrStatus } from "#worktrees/prs";
 import type { GitSnapshotPr, GitSnapshotWorktree } from "#src/snapshot";
 
 const worktree = (patch: Partial<GitSnapshotWorktree> = {}): GitSnapshotWorktree => ({

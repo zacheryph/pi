@@ -57,29 +57,23 @@ import { CARD_TYPE, ledgerCard } from "#src/card";
 import { gitSettings, type GitConfig } from "#src/config";
 import { GIT_PRS_VIEW, GIT_SUMMARY_VIEW, GIT_WORKTREES_VIEW } from "#src/events";
 import { gitSnapshot, type GitSnapshot } from "#src/snapshot";
-import { readLedger, type Ledger } from "#src/fold";
+import { readLedger, readPolicy, type Ledger } from "#src/fold";
 import { gitSummaryModel } from "#src/summary";
 import { listenForRuns, runningAgents } from "#src/running";
 import {
-  git,
   localBranchExists,
   realPath,
+  repositoryIdentity,
   resolveCommit,
   type BaseRef,
   type WorktreeStatus,
-} from "#src/git";
+} from "#worktrees/git";
 import { readWorktreeHandoff, worktreesPromptLine } from "#src/handoff";
-import type { RepositoryIdentity } from "#src/join";
+import type { RepositoryIdentity } from "#worktrees/join";
 import { prLinks, worktreeLinks } from "#src/links";
-import { dueToRetire, retiringPr } from "#src/retire";
-import { isWorktreeRecord, LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
-import {
-  observe,
-  parseRemote,
-  type Observation,
-  type RepoResolver,
-  type ToolResultLike,
-} from "#src/observe";
+import { dueToRetire, retiringPr } from "#worktrees/retire";
+import { isWorktreeRecord, LEDGER_TYPE, type WorktreeRecord } from "#worktrees/ledger";
+import { observe, type Observation, type RepoResolver, type ToolResultLike } from "#src/observe";
 import {
   checksSettled,
   isPrRecord,
@@ -95,7 +89,7 @@ import {
   type PrFacts,
   type PrRecord,
   type PrRef,
-} from "#src/prs";
+} from "#worktrees/prs";
 import { ghWriter, MERGE_METHODS, type MergeMethod, type PrWriter } from "#src/ready";
 import type { RetryOptions } from "#src/retry";
 import {
@@ -132,17 +126,14 @@ import {
 } from "#src/view";
 import {
   agentCwd,
-  atRisk,
   baseAgrees,
   createWorktree,
   findWorktrees,
-  inspect,
-  isLive,
-  removeWorktree,
-  within,
   worktreeTarget,
   type FoundWorktree,
 } from "#src/worktrees";
+import { POLICY_TYPE, POLICY_VERSION, type RetirementPolicy } from "#worktrees/policy";
+import { atRisk, inspect, isLive, removeWorktree, within } from "#worktrees/remove";
 
 /** Session-tree service name: a child hands its records to its parent through it. */
 export const SERVICE_NAME = "pi-git";
@@ -325,6 +316,8 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   let prs = new Map<string, PrRecord>();
   /** PRs handed to the user for review (attention.ts), folded with the ledger's PR facts. */
   let reviews: ReviewRows = new Map();
+  /** The retirement settings last recorded in the session. */
+  let policy: RetirementPolicy | undefined;
   let measured = new Map<string, Measured>();
   let found: FoundWorktree[] = [];
   let config: GitConfig | undefined;
@@ -399,6 +392,25 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       // Unreadable settings retire nothing; the refresh that needs them reports it.
       return false;
     }
+  };
+  /**
+   * Record the settings retirement follows, when they changed, in the session that holds every
+   * record: Homebase for Paseo retires by them once this process is gone.
+   */
+  const recordPolicy = () => {
+    if (tree.sessionId() === undefined || tree.node()?.parent !== undefined) return;
+    if (![...records.values()].some((record) => record.state === "active")) return;
+    let next: RetirementPolicy;
+    try {
+      const { worktreeRoot, retireMergedWorktrees } = getConfig();
+      next = { v: POLICY_VERSION, root: realPath(worktreeRoot), retire: retireMergedWorktrees };
+    } catch {
+      // Unreadable settings are not recorded; the refresh that needs them reports it.
+      return;
+    }
+    if (policy?.root === next.root && policy.retire === next.retire) return;
+    pi.appendEntry<RetirementPolicy>(POLICY_TYPE, next);
+    policy = next;
   };
   /** Mark each worktree due to retire with the merged pull request and what keeps it, if anything. */
   const withRetirement = (current: GitSnapshot): GitSnapshot => {
@@ -545,7 +557,10 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       prs.set(record.key, record);
       // Only written records move a review row, so replaying the session reaches the same rows.
       reviews = reduceReviews(reviews, record);
-    } else records.set(record.path, record);
+    } else {
+      records.set(record.path, record);
+      recordPolicy();
+    }
     publish();
     passUp(record);
     // A pull request that settled, or a worktree that changed, may let one retire.
@@ -692,6 +707,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
     records = ledger.worktrees;
     prs = ledger.prs;
     reviews = readReviews(ctx);
+    policy = readPolicy(ctx);
     measured = new Map();
     publish();
   };
@@ -705,6 +721,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
       config = undefined;
       defineViews();
       restore(ctx);
+      recordPolicy();
       adoptWatches(ctx);
       backgroundRefresh(ctx);
       // A worktree whose pull requests merged before a reload goes now, if nothing keeps it.
@@ -772,13 +789,7 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
   });
 
   /** The GitHub repository a directory's `origin` remote names, for `gh pr <number>`. */
-  const resolveRepo: RepoResolver = async (dir) => {
-    try {
-      return parseRemote(await git(dir, ["remote", "get-url", "origin"], { timeoutMs: 5_000 }));
-    } catch {
-      return undefined;
-    }
-  };
+  const resolveRepo: RepoResolver = repositoryIdentity;
 
   /**
    * The pull requests a tool's `pr` names, one or many, without repeats. A bare number is
@@ -1028,11 +1039,11 @@ export default function piGit(pi: ExtensionAPI, dependencies: GitExtensionDepend
     await Promise.all([...new Set(active.map((record) => record.repo))].map(identityOf));
     if (started !== generation) return;
     const root = realPath(getConfig().worktreeRoot);
-    const due = dueToRetire(active, [...prs.values()], repositories);
+    const due = dueToRetire(active, [...prs.values()], repositories, root);
     for (const [path, pr] of due) {
       if (started !== generation || !retiresHere()) return;
       const record = records.get(path);
-      if (record?.state !== "active" || !within(root, path) || refused.has(path)) continue;
+      if (record?.state !== "active" || refused.has(path)) continue;
       if (worktreeRuns.runningIn(path).length) continue;
       // Known to hold work at risk, or unreadable: shown as kept until a refresh measures again.
       const known = measured.get(path);

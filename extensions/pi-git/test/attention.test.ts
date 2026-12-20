@@ -15,8 +15,8 @@ import {
   type ReviewRequest,
   type ReviewRows,
 } from "#src/attention";
-import { LEDGER_TYPE } from "#src/ledger";
-import { observedStatus, type PrFacts, type PrRecord } from "#src/prs";
+import { LEDGER_TYPE } from "#worktrees/ledger";
+import { observedStatus, type PrFacts, type PrRecord } from "#worktrees/prs";
 
 const A = "a13c90e".padEnd(40, "0");
 const B = "b24d01f".padEnd(40, "1");

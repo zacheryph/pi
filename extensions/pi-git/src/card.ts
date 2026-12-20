@@ -8,9 +8,9 @@
 
 import { sanitizeLine } from "#ui";
 import type { Ledger } from "#src/fold";
-import { joinPrs, type Repositories } from "#src/join";
-import type { WorktreeRecord } from "#src/ledger";
-import { describePr, type PrRecord } from "#src/prs";
+import { joinPrs, type Repositories } from "#worktrees/join";
+import type { WorktreeRecord } from "#worktrees/ledger";
+import { describePr, type PrRecord } from "#worktrees/prs";
 
 /** Local repository paths mapped to the verified identity of their origin remote. */
 export type CardRepositories = Repositories;

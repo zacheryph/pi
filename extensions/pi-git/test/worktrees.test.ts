@@ -1,20 +1,17 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { worktreeStatus } from "#src/git";
+import { worktreeStatus } from "#worktrees/git";
 import {
   agentCwd,
-  atRisk,
   branchDir,
   branchSlug,
   describeStatus,
   createWorktree,
   findWorktrees,
-  isLive,
-  removeWorktree,
-  within,
   worktreePath,
 } from "#src/worktrees";
+import { atRisk, isLive, removeWorktree, within } from "#worktrees/remove";
 import { addRemote, commit, run, sandbox, type Sandbox } from "#test/support/repos";
 
 let box: Sandbox;

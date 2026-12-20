@@ -9,7 +9,7 @@ import { isRecord } from "#foundations/guards";
 
 import { execFile } from "node:child_process";
 import { failedCheckNames, graphqlFacts, parsePrUrls } from "#src/observe";
-import { prUrl, type PrFacts, type PrRef } from "#src/prs";
+import { prUrl, type PrFacts, type PrRef } from "#worktrees/prs";
 import { withRetry, type RetryOptions } from "#src/retry";
 
 /** The fields `gh pr view --json` is asked for. */

@@ -4,13 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { fakePi, resetSessionTree } from "#test-helpers";
 import { TASK_LINK_CHANNEL, type TaskLink } from "#foundations/task-links";
 import piGit, { mergeWorktree, RETIRED_TYPE } from "#src/index";
-import { LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
-import { dueToRetire, retiringPr, type RetirePr, type RetireWorktree } from "#src/retire";
+import { LEDGER_TYPE, type WorktreeRecord } from "#worktrees/ledger";
+import { POLICY_TYPE } from "#worktrees/policy";
 import type { GhRunner } from "#src/status";
 import { run, sandbox, type Sandbox } from "#test/support/repos";
 
 const PR = "https://github.com/acme/api/pull";
-const KEY = "github.com/acme/api#";
 
 let box: Sandbox;
 /** What the fake `gh` answers for each pull request number: its state and head branch. */
@@ -147,66 +146,7 @@ const branchKept = (branch: string) =>
     .trim()
     .replace(/^[*+] /, "") === branch;
 
-describe("which worktrees are due to retire", () => {
-  const worktree = (branch: string, agents: string[] = []): RetireWorktree => ({
-    path: `/w/${branch}`,
-    repo: "/src/api",
-    branch,
-    agents,
-    state: "active",
-  });
-  const pr = (
-    number: number,
-    state: "open" | "merged" | "closed",
-    headRef?: string,
-    createdBy?: string,
-  ): RetirePr => ({
-    key: `${KEY}${number}`,
-    host: "github.com",
-    owner: "acme",
-    repo: "api",
-    number,
-    origin: createdBy ? "created" : "referenced",
-    ...(createdBy ? { createdBy } : {}),
-    status: { state, ...(headRef ? { headRef } : {}) },
-  });
-  const repositories = new Map([["/src/api", { host: "github.com", owner: "acme", repo: "api" }]]);
-
-  it("needs every joined pull request settled and a merged one on the worktree's own branch", () => {
-    const w = worktree("feat/a");
-    expect(retiringPr(w, [pr(1, "merged", "feat/a")])?.number).toBe(1);
-    expect(retiringPr(w, [pr(1, "closed", "feat/a"), pr(2, "merged", "feat/a")])?.number).toBe(2);
-    expect(retiringPr(w, [pr(1, "merged", "feat/a"), pr(2, "open", "feat/a-2")])).toBeUndefined();
-    expect(retiringPr(w, [pr(1, "closed", "feat/a")])).toBeUndefined();
-    expect(retiringPr(w, [])).toBeUndefined();
-    // A merged pull request whose head is another branch, or not known, is not this one's work.
-    expect(retiringPr(w, [pr(1, "merged", "feat/b")])).toBeUndefined();
-    expect(retiringPr(w, [pr(1, "merged")])).toBeUndefined();
-    expect(retiringPr({ ...w, state: "removed" }, [pr(1, "merged", "feat/a")])).toBeUndefined();
-  });
-
-  it("never retires the worktrees a merged pull request is joined to only through its author", () => {
-    const a = worktree("feat/a", ["agent-7"]);
-    const b = worktree("feat/b", ["agent-7"]);
-    // Joined to both worktrees of agent-7 through its author, since no worktree is on its head.
-    const due = dueToRetire([a, b], [pr(3, "merged", "feat/c", "agent-7")], repositories);
-    expect(due.size).toBe(0);
-    // Its own branch's pull request merged too: only that worktree goes.
-    const both = dueToRetire(
-      [a, b],
-      [pr(3, "merged", "feat/c", "agent-7"), pr(4, "merged", "feat/a")],
-      repositories,
-    );
-    expect([...both.keys()]).toEqual(["/w/feat/a"]);
-    // An open one joined through its author holds both.
-    const held = dueToRetire(
-      [a, b],
-      [pr(3, "open", "feat/c", "agent-7"), pr(4, "merged", "feat/a")],
-      repositories,
-    );
-    expect(held.size).toBe(0);
-  });
-
+describe("a record a descendant hands up", () => {
   it("keeps a worktree this session removed removed when a descendant finds it missing", () => {
     const record: WorktreeRecord = {
       v: 1,
@@ -226,6 +166,37 @@ describe("which worktrees are due to retire", () => {
     expect(mergeWorktree(record, { ...record, state: "active", updatedAt: 3 }).state).toBe(
       "active",
     );
+  });
+});
+
+describe("the settings a saved session is retired by", () => {
+  const policies = (entries: unknown[]) =>
+    (entries as { customType?: string; data: unknown }[])
+      .filter((entry) => entry.customType === POLICY_TYPE)
+      .map((entry) => entry.data);
+
+  it("are recorded with the first worktree and again only when they change", async () => {
+    const h = await start();
+    expect(policies(h.entries)).toEqual([]);
+    await h.tool("git_worktree_create", { repo: "src/api", branch: "feat/a" });
+    await h.tool("git_worktree_create", { repo: "src/api", branch: "feat/b" });
+    expect(policies(h.entries)).toEqual([{ v: 1, root: box.root, retire: true }]);
+    await h.fire("session_shutdown");
+
+    const same = await start({ entries: [...h.entries] });
+    expect(policies(same.entries)).toHaveLength(1);
+    await same.fire("session_shutdown");
+    const off = await start({ entries: [...h.entries], retireMergedWorktrees: false });
+    expect(policies(off.entries).at(-1)).toEqual({ v: 1, root: box.root, retire: false });
+  });
+
+  it("stay out of a subagent's session", async () => {
+    const parent = await start();
+    parent.spawn("agent-1", box.dir);
+    const child = await start({ sessionId: "agent-1-s1" });
+    await child.tool("git_worktree_create", { repo: "src/api", branch: "feat/a" });
+    expect(policies(child.entries)).toEqual([]);
+    expect(policies(parent.entries)).toHaveLength(1);
   });
 });
 

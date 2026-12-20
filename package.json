@@ -20,6 +20,7 @@
     "extensions/pi-git",
     "test",
     "packages/pi-surface",
+    "packages/pi-worktrees",
     "extensions/pi-attention"
   ],
   "scripts": {
@@ -94,7 +95,8 @@
     "pi-session-tree": "file:packages/pi-session-tree",
     "pi-ui": "file:packages/pi-ui",
     "pi-work": "file:packages/pi-work",
-    "pi-surface": "file:packages/pi-surface"
+    "pi-surface": "file:packages/pi-surface",
+    "pi-worktrees": "file:packages/pi-worktrees"
   },
   "type": "module"
 }

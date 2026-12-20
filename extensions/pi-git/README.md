@@ -94,7 +94,8 @@ not; the list and the removal result say when a branch holds commits no remote
 has. In Pi, nothing else removes a worktree but
 [retirement](#retiring-merged-worktrees), which never forces. In Paseo,
 [Homebase](../../paseo-homebase/README.md#what-archiving-does) also removes the merged,
-clean ones of a workspace you archive, whose session no longer runs to retire them.
+clean ones of a workspace you archive, by the same rule: the session no longer runs to
+retire them.
 
 ## Retiring merged worktrees
 
@@ -135,6 +136,11 @@ the kept branch, and its task link becomes `removed`. Subagent sessions never
 retire: their records reach the main session, which holds them all. Only
 worktrees in the ledger and under the worktree root are removed. With
 `retireMergedWorktrees: false` nothing retires and nothing is marked.
+
+The main session also records the worktree root and `retireMergedWorktrees` in a
+`git:retirement` entry, with its first worktree and whenever they change, so Homebase
+follows them for a saved session. The rule itself is in
+[pi-worktrees](../../packages/pi-worktrees/README.md).
 
 ## Starting a subagent in a worktree
 
@@ -210,7 +216,7 @@ announces them on its own bus, where pi-todo listens.
 ### Which pull requests are a worktree's
 
 The ledger keeps worktrees and pull requests apart; pi-git joins them each time
-it publishes, from the records alone (`src/join.ts`). A pull request, opened in
+it publishes, from the records alone ([pi-worktrees](../../packages/pi-worktrees/README.md)' `join.ts`). A pull request, opened in
 this session or handed up by a subagent, is joined to the worktrees of its
 repository:
 

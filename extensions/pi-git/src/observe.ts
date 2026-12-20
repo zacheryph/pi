@@ -18,7 +18,7 @@
  */
 import { isRecord } from "#foundations/guards";
 
-import { prUrl, type PrChecks, type PrFacts, type PrOrigin, type PrRef } from "#src/prs";
+import { prUrl, type PrChecks, type PrFacts, type PrOrigin, type PrRef } from "#worktrees/prs";
 
 export interface Observation {
   ref: PrRef;
@@ -63,16 +63,6 @@ export function parsePrUrls(text: string): Array<{ ref: PrRef; url: string }> {
     found.set(match[0].toLowerCase(), { ref, url: match[0] });
   }
   return [...found.values()];
-}
-
-/** Parse `git remote get-url` output: https, ssh and scp-like forms. */
-export function parseRemote(url: string): Omit<PrRef, "number"> | undefined {
-  const trimmed = url.trim();
-  const match =
-    /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(
-      trimmed,
-    ) ?? /^(?:[^@]+@)?([^:/]+):([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(trimmed);
-  return match ? { host: match[1], owner: match[2], repo: match[3] } : undefined;
 }
 
 export async function observe(

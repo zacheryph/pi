@@ -8,8 +8,8 @@
 import { oneLine } from "#foundations/format";
 import { MAX_LINK_ID, MAX_LINK_LABEL, MAX_LINK_STATE, MAX_LINK_URL } from "#foundations/task-links";
 import { basename } from "node:path";
-import { boundAgents } from "#src/join";
-import type { PrStatus } from "#src/prs";
+import { boundAgents } from "#worktrees/join";
+import type { PrStatus } from "#worktrees/prs";
 import type { GitSnapshot, GitSnapshotWorktree } from "#src/snapshot";
 
 /** A worktree link before its time is stamped. */

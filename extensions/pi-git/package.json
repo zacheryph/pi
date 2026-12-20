@@ -35,7 +35,8 @@
     "#test-helpers": "pi-test-helpers",
     "#surface": "pi-surface",
     "#ui": "pi-ui",
-    "#work": "pi-work"
+    "#work": "pi-work",
+    "#worktrees/*": "pi-worktrees/*"
   },
   "exports": {
     ".": "./src/index.ts",

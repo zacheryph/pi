@@ -5,7 +5,7 @@
  * Writes go through `gh`. This is the only module in pi-git that writes to
  * GitHub.
  */
-import { prUrl, type PrRef } from "#src/prs";
+import { prUrl, type PrRef } from "#worktrees/prs";
 import { withRetry, type RetryOptions } from "#src/retry";
 import type { GhRunner } from "#src/status";
 

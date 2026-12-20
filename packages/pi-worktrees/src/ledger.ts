@@ -5,9 +5,6 @@
  * entry; the latest one per path wins. The fold reads `getEntries()`, every
  * branch of the session, not just the current one: a worktree created on disk
  * stays created when `/tree` moves back past the call that made it.
- *
- * Homebase for Paseo reads the worktree records (`kind`, `path`, `branch`, `state`) from the
- * session file of an archived workspace (`paseo-homebase/server/worktrees.ts`).
  */
 
 export const LEDGER_TYPE = "git:ledger";
