@@ -93,7 +93,7 @@ Removal never deletes a branch, so committed work is never lost by it, pushed or
 not; the list and the removal result say when a branch holds commits no remote
 has. In Pi, nothing else removes a worktree but
 [retirement](#retiring-merged-worktrees), which never forces. In Paseo,
-[Homebase](../../paseo-homebase/README.md#what-archiving-does) also removes the merged,
+[Homebase](../../paseo/homebase/README.md#what-archiving-does) also removes the merged,
 clean ones of a workspace you archive, by the same rule: the session no longer runs to
 retire them.
 

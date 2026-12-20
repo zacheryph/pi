@@ -5,7 +5,7 @@ repository owns. It is Paseo's own Pi provider, forked at Paseo 0.18.2 and
 ported onto the plugin API, so how Paseo runs Pi can change here: it shows up in
 Paseo as **Personal Pi**, beside Paseo's built-in Pi.
 
-![A Personal Pi agent in Paseo's web UI: the prompt, its tool calls and the reply](../docs/images/paseo/personal-pi.png)
+![A Personal Pi agent in Paseo's web UI: the prompt, its tool calls and the reply](../../docs/images/paseo/personal-pi.png)
 
 Provider id `personal-pi`, plugin id `personal-pi`, package
 `paseo-plugin-personal-pi`. It is its own package with its own toolchain, not
@@ -69,7 +69,7 @@ short one pi-tldr picks after your first message (see
   worktrees. A question waits in the agent as
   Paseo's question card, which Paseo alerts for. What every agent needs from
   you, in one list, is a plugin of its own:
-  [Attention](../paseo-attention/README.md).
+  [Attention](../attention/README.md).
 - **What you type:** messages with images (sent to Pi as images when the
   model takes them, as file paths when it does not), a message while a turn
   runs (Pi takes it into the turn), Stop, and slash commands: the `/` menu
@@ -79,7 +79,7 @@ short one pi-tldr picks after your first message (see
   prompt templates and skills (`/skill:<name>`). Pi runs those as you typed
   them; a `/command` the menu does not list goes to Pi as a message.
 - **What you do:** turn plugins on in Paseo (`pluginsEnabled: true` in its
-  `config.json`), then `paseo plugin install <checkout>/paseo-pi`. Pick
+  `config.json`), then `paseo plugin install <checkout>/paseo/pi-provider`. Pick
   Personal Pi when you start an agent (`paseo run --provider personal-pi …`).
 - **What runs:** `pi --mode rpc --extension <plugin>/pi/index.ts` on the
   daemon's host, from `PATH`, or the command in
@@ -90,7 +90,7 @@ short one pi-tldr picks after your first message (see
   (`@getpaseo/plugin`, zod, and React and React Native for the client). The Pi extension is another
   matter: Pi loads `pi/index.ts` from this checkout, so install the plugin from
   its directory. The extension imports
-  [pi-surface](../packages/pi-surface/README.md), the one repository package
+  [pi-surface](../../packages/pi-surface/README.md), the one repository package
   the plugin reaches, from the checkout's `node_modules`.
 - **What a client calls:** plugin RPC `views.list` and the subscription
   `views.watch` give every Personal Pi session's pi-surface views (todos,
@@ -134,7 +134,7 @@ Paseo lists Pi's saved sessions (`~/.pi/agent/sessions`) under Personal Pi for
 import, and reopens one with the same persistence a Personal Pi agent saves.
 
 Not there yet (the next step of the
-[roadmap](../docs/roadmaps/2026-12-02-paseo-pi.md)): rewinding Pi sessions.
+[roadmap](../../docs/roadmaps/2026-12-02-paseo-pi.md)): rewinding Pi sessions.
 
 ## How it works
 
@@ -299,7 +299,7 @@ Pi; a setting or launch variable would have to be kept in step by hand.
 
 ### Views
 
-The extension sends the session's [pi-surface](../packages/pi-surface/README.md)
+The extension sends the session's [pi-surface](../../packages/pi-surface/README.md)
 views to the provider one view at a time (`pi/views.ts`), reading them with
 `listViews`, `readView` and `onViewChanged` on Pi's bus, the same bus the
 bundle's extensions publish on:
@@ -354,7 +354,7 @@ agent's `git.summary` and hear nothing else:
 `server/displays.ts` follows each open session's views in the view store and
 turns them into what Paseo's built-in agents send:
 
-![The metrics popover of a Personal Pi agent: Pi's usage, then the bundle's counts for tasks, subagents and stash; the "3/7 tasks" pill above the composer](../docs/images/paseo/personal-pi-displays.png)
+![The metrics popover of a Personal Pi agent: Pi's usage, then the bundle's counts for tasks, subagents and stash; the "3/7 tasks" pill above the composer](../../docs/images/paseo/personal-pi-displays.png)
 
 | From                           | To                        | How                                                                                                                                                                                                                                                                                                             |
 | ------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -382,7 +382,7 @@ pi-subagent's subagents open as Paseo child sessions of the agent that started
 them, so Paseo's "N subagents" chip lists them and opens each one's own
 timeline, with an "Open parent" bar back:
 
-![The subagents chip opened above the composer, listing the working explore and plan agents; each opens its own timeline](../docs/images/paseo/personal-pi-subagents.png)
+![The subagents chip opened above the composer, listing the working explore and plan agents; each opens its own timeline](../../docs/images/paseo/personal-pi-subagents.png)
 
 ```mermaid
 sequenceDiagram
@@ -500,7 +500,7 @@ can happen to a session; `code` says what went wrong:
 An agent panel in Paseo's Explorer sidebar (`addAgentPanel`, id `pi`) that
 shows one agent's explorer and detail views on one page:
 
-![The Pi panel in Paseo's Explorer sidebar beside a Personal Pi agent: Todos and Subagents open on one page, each with its tabs, count and items, and Stash folded to its header with "1 entry"; the Pi pill above the composer](../docs/images/paseo/pi-panel.png)
+![The Pi panel in Paseo's Explorer sidebar beside a Personal Pi agent: Todos and Subagents open on one page, each with its tabs, count and items, and Stash folded to its header with "1 entry"; the Pi pill above the composer](../../docs/images/paseo/pi-panel.png)
 
 - **One page:** every view the session publishes, one under the other with no
   pages to step through: the explorers (todos, subagents and stash first, any
@@ -548,7 +548,7 @@ shows one agent's explorer and detail views on one page:
 
 ### The Git panel
 
-![A Personal Pi agent's "1 PR" pill above its composer, and the Git panel it opened in the Explorer sidebar: the pull request with its status and Open, then the session's two worktrees with their states](../docs/images/paseo/git-panel.png)
+![A Personal Pi agent's "1 PR" pill above its composer, and the Git panel it opened in the Explorer sidebar: the pull request with its status and Open, then the session's two worktrees with their states](../../docs/images/paseo/git-panel.png)
 
 An agent panel in the Explorer sidebar (`addAgentPanel`, id `git`, its tab
 titled **Git**) with the agent's pull requests and worktrees, the explorers
@@ -579,7 +579,7 @@ pi-git publishes (`client/git-panel.tsx`):
 
 ### Questionnaires in the agent
 
-![A Personal Pi agent waiting on a questionnaire: Paseo's question card with a tab per question, the multi-select Alerts tab open with two options checked](../docs/images/paseo/personal-pi-questionnaire.png)
+![A Personal Pi agent waiting on a questionnaire: Paseo's question card with a tab per question, the multi-select Alerts tab open with two options checked](../../docs/images/paseo/personal-pi-questionnaire.png)
 
 **Who answers pi-ask's questions.** pi-ask sends every question of a Personal
 Pi session to Paseo, also while no Paseo client is open: Paseo keeps the card
@@ -630,7 +630,7 @@ plugins.
   Paseo leaves it.
 
 To keep Paseo's own titles, set pi-tldr's
-[`setSessionName`](../extensions/pi-tldr/README.md#configuration) to `false`.
+[`setSessionName`](../../extensions/pi-tldr/README.md#configuration) to `false`.
 
 ### What is owed
 
@@ -663,7 +663,7 @@ nothing is owed` (`server/stop-gate.ts`).
 **Other plugins read it from the agent's metadata** (`server/attention.ts`).
 Each attention view is a key of its own, `todo.attention` as `attention.todo`
 and `git.attention` as `attention.git`, in the shape
-[Attention](../paseo-attention/README.md#add-items-from-your-own-plugin)
+[Attention](../attention/README.md#add-items-from-your-own-plugin)
 documents, marked `source: "personal-pi"`. Personal Pi changes and removes only
 keys with that mark.
 
@@ -704,7 +704,7 @@ keys with that mark.
   shows nothing until it is opened again.
 
 **What a session counts is there too** (`server/counts.ts`), for a plugin that shows
-many agents at once, as the [Homebase](../paseo-homebase/README.md) sidebar does.
+many agents at once, as the [Homebase](../homebase/README.md) sidebar does.
 Each `summary` view is a key, `todo.summary` as `counts.todo`, with the view's own
 count keys; open questionnaires are `questions` in `counts.ask`:
 
@@ -812,7 +812,7 @@ tests of the core, kept with it. To see it in a real Paseo, use the
 `paseo-screenshot` skill:
 
 ```bash
-node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs up --plugin paseo-pi
+node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs up --plugin paseo/pi-provider
 node .agents/skills/paseo-screenshot/scripts/paseo-harness.mjs agent \
   --provider personal-pi --prompt "Move retries into the queue worker"
 ```

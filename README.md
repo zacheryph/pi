@@ -70,11 +70,11 @@ place.
 | [**pi-attention**](extensions/pi-attention/README.md)             | A footer hint while the session owes you something (a PR to review, findings to read), and a list to open or dismiss it.                                               | `/attention`                                        |
 | [**pi-tldr**](extensions/pi-tldr/README.md)                       | A one-screen recap of the session, and short automatic session names.                                                                                                  | `/tldr`                                             |
 | [**pi-system-insights**](extensions/pi-system-insights/README.md) | Read-only views of the system prompt, tools and skills the model actually has, and the core session view every UI reads.                                               | `/system:prompt`, `/system:tools`, `/system:skills` |
-| [**Personal Pi for Paseo**](paseo-pi/README.md)                   | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                                                    | [`paseo-pi/`](paseo-pi/README.md)                   |
-| [**Attention for Paseo**](paseo-attention/README.md)              | Everything your Paseo agents need from you, agent by agent: answer questions and waiting tasks, and reply about PRs, in one go. Any plugin can add items. Needs no Pi. | Attention sidebar, composer pill, Command Center    |
-| [**Paseo Ideas**](paseo-ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.                              | Ideas sidebar, Command Center, New idea             |
-| [**Homebase for Paseo**](paseo-homebase/README.md)                | A Paseo sidebar of open workspaces, sorted by what needs you, with badges for questions, PRs, subagents, jobs, worktrees and tasks, and one home for your projects.    | Settings > Sidebar > **Homebase**, Homebase screen  |
-| [**Now Playing for Paseo**](paseo-now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.                                   | Sidebar footer **Now Playing**                      |
+| [**Personal Pi for Paseo**](paseo/pi-provider/README.md)          | Paseo's Pi provider as our own, beside Paseo's built-in Pi: agents keep their Pi session when they stop and reopen.                                                    | [`paseo/pi-provider/`](paseo/pi-provider/README.md) |
+| [**Attention for Paseo**](paseo/attention/README.md)              | Everything your Paseo agents need from you, agent by agent: answer questions and waiting tasks, and reply about PRs, in one go. Any plugin can add items. Needs no Pi. | Attention sidebar, composer pill, Command Center    |
+| [**Paseo Ideas**](paseo/ideas/README.md)                          | Capture ideas, keep drafts across devices and launch an agent after editing its prompt and settings. A standalone Paseo app; needs no Pi.                              | Ideas sidebar, Command Center, New idea             |
+| [**Homebase for Paseo**](paseo/homebase/README.md)                | A Paseo sidebar of open workspaces, sorted by what needs you, with badges for questions, PRs, subagents, jobs, worktrees and tasks, and one home for your projects.    | Settings > Sidebar > **Homebase**, Homebase screen  |
+| [**Now Playing for Paseo**](paseo/now-playing/README.md)          | A small music player in Paseo's sidebar for Spotify, Apple Music or any MPRIS/Windows media player on the Paseo server. Needs no Pi.                                   | Sidebar footer **Now Playing**                      |
 
 ### Skills
 
@@ -110,7 +110,7 @@ own.
 Extensions describe what they show as plain JSON **views**
 ([pi-surface](packages/pi-surface/README.md)). In the terminal
 [pi-ui](packages/pi-ui/README.md) draws them; the same views are published on
-the session's event bus, where [Personal Pi for Paseo](paseo-pi/README.md) sends them to Paseo's
+the session's event bus, where [Personal Pi for Paseo](paseo/pi-provider/README.md) sends them to Paseo's
 clients one view at a time; each calls actions by name. Anything a session
 waits on (a job, a subagent, a question for the parent, a watched pull request)
 is an item in its **work host** ([pi-work](packages/pi-work/README.md)), which
@@ -141,9 +141,9 @@ flowchart LR
 
   surface -. "the same models" .-> tui["pi-ui<br/>terminal"]
   surface --> attention["pi-attention<br/>status hint, /attention"]
-  surface --> paseo["paseo-pi<br/>Paseo (Personal Pi)"]
-  paseo -- "agent metadata" --> inbox["paseo-attention<br/>Paseo's Attention list"]
-  paseo -- "agent metadata" --> homebase["paseo-homebase<br/>Paseo's Homebase sidebar"]
+  surface --> paseo["paseo/pi-provider<br/>Paseo (Personal Pi)"]
+  paseo -- "agent metadata" --> inbox["paseo/attention<br/>Paseo's Attention list"]
+  paseo -- "agent metadata" --> homebase["paseo/homebase<br/>Paseo's Homebase sidebar"]
 ```
 
 Subagents are full Pi sessions in the same process, so the extensions also
@@ -180,24 +180,24 @@ flowchart LR
 
 ### Who imports what
 
-[Attention for Paseo](paseo-attention/README.md) imports nothing from this
+[Attention for Paseo](paseo/attention/README.md) imports nothing from this
 repository. It reads Paseo's own agents: their open questions, and the
 `attention.<name>` lists that Personal Pi, or any other plugin, writes to their
 metadata. Answers go back as Paseo's own question answers and one chat message.
 
-[Homebase for Paseo](paseo-homebase/README.md) imports only
+[Homebase for Paseo](paseo/homebase/README.md) imports only
 [pi-worktrees](packages/pi-worktrees/README.md). Its badges come from those lists and from the `counts.<name>` that Personal Pi writes
 beside them. After a workspace is archived it reads the worktrees pi-git recorded in the
 workspace's Pi sessions, and removes those pi-git would, by the same code.
 
-[Paseo Ideas](paseo-ideas/README.md) is a standalone Paseo app alongside the
+[Paseo Ideas](paseo/ideas/README.md) is a standalone Paseo app alongside the
 Personal Pi provider. Its native screens use its own server operations and
 server file; it imports no bundle libraries and works with Paseo's enabled
 providers independently of Pi or Personal Pi.
 
 ```mermaid
 flowchart LR
-  clients["Paseo clients<br/>Ideas screens"] <-->|"live lists + draft operations"| ideas["paseo-ideas<br/>server"]
+  clients["Paseo clients<br/>Ideas screens"] <-->|"live lists + draft operations"| ideas["paseo/ideas<br/>server"]
   ideas <-->|"durable state"| file["PASEO_HOME<br/>plugin-data/ideas/state.json"]
   ideas -->|"create + known-agent lookup"| host["Paseo<br/>workspace agents"]
 ```
@@ -207,21 +207,21 @@ Every extension in the bundle imports
 share its task-links module (`#foundations/task-links`), one to announce links
 and the other to show them. Only pi-git imports pi-worktrees. Beyond that, each imports these packages. The last
 row is not a bundle extension: it is the Pi extension Personal Pi for Paseo
-starts Pi with (`paseo-pi/pi/`), which imports pi-surface and nothing else, not
+starts Pi with (`paseo/pi-provider/pi/`), which imports pi-surface and nothing else, not
 even pi-foundations.
 
-| Extension          | pi-surface | pi-ui | pi-work | pi-session-state | pi-session-tree |
-| ------------------ | :--------: | :---: | :-----: | :--------------: | :-------------: |
-| pi-ask             |     ●      |   ●   |    ●    |                  |        ●        |
-| pi-attention       |     ●      |   ●   |         |                  |                 |
-| pi-git             |     ●      |   ●   |    ●    |        ●         |                 |
-| pi-job             |     ●      |   ●   |    ●    |                  |        ●        |
-| pi-stash           |     ●      |   ●   |         |        ●         |        ●        |
-| pi-subagent        |     ●      |   ●   |    ●    |        ●         |        ●        |
-| pi-system-insights |     ●      |   ●   |         |                  |                 |
-| pi-tldr            |            |   ●   |         |                  |                 |
-| pi-todo            |     ●      |   ●   |    ●    |        ●         |        ●        |
-| paseo-pi (`pi/`)   |     ●      |       |         |                  |                 |
+| Extension                 | pi-surface | pi-ui | pi-work | pi-session-state | pi-session-tree |
+| ------------------------- | :--------: | :---: | :-----: | :--------------: | :-------------: |
+| pi-ask                    |     ●      |   ●   |    ●    |                  |        ●        |
+| pi-attention              |     ●      |   ●   |         |                  |                 |
+| pi-git                    |     ●      |   ●   |    ●    |        ●         |                 |
+| pi-job                    |     ●      |   ●   |    ●    |                  |        ●        |
+| pi-stash                  |     ●      |   ●   |         |        ●         |        ●        |
+| pi-subagent               |     ●      |   ●   |    ●    |        ●         |        ●        |
+| pi-system-insights        |     ●      |   ●   |         |                  |                 |
+| pi-tldr                   |            |   ●   |         |                  |                 |
+| pi-todo                   |     ●      |   ●   |    ●    |        ●         |        ●        |
+| paseo/pi-provider (`pi/`) |     ●      |       |         |                  |                 |
 
 ```mermaid
 flowchart BT
@@ -264,6 +264,6 @@ licenses: [pi-subagent](extensions/pi-subagent/LICENSE),
 pi-git's GitHub retry classifier (`extensions/pi-git/src/retry.ts`) is copied
 from `@gotgenes/pi-github-tools` and keeps its MIT notice in the file.
 The Personal Pi Paseo provider is
-Paseo's Pi provider and keeps its Apache-2.0 license: [paseo-pi](paseo-pi/LICENSE).
+Paseo's Pi provider and keeps its Apache-2.0 license: [paseo/pi-provider](paseo/pi-provider/LICENSE).
 Now Playing for Paseo is ported from `bb-plugin-now-playing` and keeps its MIT
-license: [paseo-now-playing](paseo-now-playing/LICENSE).
+license: [paseo/now-playing](paseo/now-playing/LICENSE).

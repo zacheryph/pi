@@ -126,7 +126,7 @@ when they get to it, and the agent carries on until then. The task's history
 keeps the choices with the question.
 
 Each waiting task is an item in `todo.attention`, so the user can answer where
-they see what needs them. [Attention for Paseo](../../paseo-attention/README.md)
+they see what needs them. [Attention for Paseo](../../paseo/attention/README.md)
 shows it as a question card and sends every answer in one chat message, a line
 each:
 

@@ -28,11 +28,12 @@ Agent instructions for this repository are in [AGENTS.md](AGENTS.md).
 ├── extensions/<name>/    # one Pi extension per workspace: src/, test/, README.md
 ├── packages/<name>/      # shared libraries; never loaded by Pi on their own
 ├── skills/               # skills shipped in the bundle
-├── paseo-pi/             # Personal Pi for Paseo, Paseo's Pi provider as a plugin we own: own package and toolchain
-├── paseo-attention/      # Paseo's Attention list, client code only: own package and toolchain, no Pi dependency
-├── paseo-ideas/          # standalone Paseo Ideas app: own package and toolchain, no Pi dependency
-├── paseo-homebase/       # Paseo sidebar of open workspaces and Homebase: own package and toolchain, no Pi dependency
-├── paseo-now-playing/    # Paseo sidebar music player: own package and toolchain
+├── paseo/                # Paseo plugins, each with its own package and toolchain
+│   ├── attention/       # Attention list, client code only
+│   ├── homebase/        # open workspaces sidebar and Homebase
+│   ├── ideas/           # standalone Ideas app
+│   ├── now-playing/     # sidebar music player
+│   └── pi-provider/     # Personal Pi, Paseo's Pi provider as a plugin we own
 ├── test/                 # bundle scenario tests (development only)
 ├── docs/                 # images, Paseo notes, plans and roadmaps
 ├── scripts/              # bundle, CI, changelog and check scripts
@@ -59,7 +60,7 @@ extensions declare.
 Dependencies point one way: extensions import packages, never the reverse. No
 package names an extension in its dependencies, `imports` or `exports` or
 imports extension source, and the host plugins
-reach the repository only through pi-surface (`paseo-pi/`) and pi-worktrees (`paseo-homebase/`). `npm run verify:bundle` checks
+reach the repository only through pi-surface (`paseo/pi-provider/`) and pi-worktrees (`paseo/homebase/`). `npm run verify:bundle` checks
 this (`scripts/package-boundary.mjs`).
 
 ### Imports
@@ -91,7 +92,7 @@ PreToolUse hook and `.pi/extensions/tool-guard.ts` loads it into Pi once the
 project is trusted; `npm test` covers it in `scripts/tool-guard.test.mjs`.
 
 The root `npm run check` formats all host plugins. Root type-aware lint includes
-`paseo-attention/`, `paseo-ideas/`, `paseo-homebase/` and `paseo-now-playing/`, whose relative TypeScript imports use `.ts`; `paseo-pi/`
+`paseo/attention/`, `paseo/ideas/`, `paseo/homebase/` and `paseo/now-playing/`, whose relative TypeScript imports use `.ts`; `paseo/pi-provider/`
 is excluded by `.oxlintrc.json`. Each plugin has its own type
 checks and tests; the root TypeScript configuration also reaches the Personal
 Pi provider through bundle scenarios.
@@ -103,23 +104,25 @@ package boundary read every entry, so a new plugin needs one entry there.
 
 Install dependencies with `npm run deps`, then register the desired plugin with
 your installed Paseo CLI. Paseo compiles its source; no plugin build is needed.
+Existing directory installs using the former top-level paths need their plugin
+paths updated to the new directories in Paseo's config, then the plugins reloaded.
 
 ```bash
-paseo plugin install /absolute/path/to/checkout/paseo-attention
-paseo plugin install /absolute/path/to/checkout/paseo-ideas
-paseo plugin install /absolute/path/to/checkout/paseo-pi
-paseo plugin install /absolute/path/to/checkout/paseo-homebase
-paseo plugin install /absolute/path/to/checkout/paseo-now-playing
-npm run typecheck --prefix paseo-attention
-npm test --prefix paseo-attention
-npm run typecheck --prefix paseo-ideas  # server and native client TypeScript configs
-npm test --prefix paseo-ideas
-npm run typecheck --prefix paseo-pi
-npm test --prefix paseo-pi
-npm run typecheck --prefix paseo-homebase
-npm test --prefix paseo-homebase
-npm run typecheck --prefix paseo-now-playing
-npm test --prefix paseo-now-playing
+paseo plugin install /absolute/path/to/checkout/paseo/attention
+paseo plugin install /absolute/path/to/checkout/paseo/ideas
+paseo plugin install /absolute/path/to/checkout/paseo/pi-provider
+paseo plugin install /absolute/path/to/checkout/paseo/homebase
+paseo plugin install /absolute/path/to/checkout/paseo/now-playing
+npm run typecheck --prefix paseo/attention
+npm test --prefix paseo/attention
+npm run typecheck --prefix paseo/ideas  # server and native client TypeScript configs
+npm test --prefix paseo/ideas
+npm run typecheck --prefix paseo/pi-provider
+npm test --prefix paseo/pi-provider
+npm run typecheck --prefix paseo/homebase
+npm test --prefix paseo/homebase
+npm run typecheck --prefix paseo/now-playing
+npm test --prefix paseo/now-playing
 ```
 
 Now Playing's Linux tests run the real backend against
@@ -185,8 +188,8 @@ in the pull request has a subject that is not `type(scope): description` (see
 It compares with the merge base of `origin/main`, and counts commits, staged and
 unstaged edits and untracked files. It also checks the subject of every commit
 on the branch since that merge base. It adds a host plugin's type check and tests
-when the plugin or a package it reaches changed (`paseo-pi/`: `packages/pi-surface/`,
-`paseo-homebase/`: `packages/pi-worktrees/`). Every step runs even after one fails, and a summary lists the results. `--dry-run` prints the plan,
+when the plugin or a package it reaches changed (`paseo/pi-provider/`: `packages/pi-surface/`,
+`paseo/homebase/`: `packages/pi-worktrees/`). Every step runs even after one fails, and a summary lists the results. `--dry-run` prints the plan,
 `--base <ref>` changes the comparison and `--all` runs everything.
 
 ## Screenshots
@@ -241,7 +244,7 @@ Commit subjects are `type(scope): description`, as in
 `feat(pi-git): retire worktrees once their pull requests have merged`. The
 types are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
 `chore`, `style` and `revert`; the optional scope names the workspace or
-directory changed (`pi-git`, `paseo-pi`, `skills`), several comma-separated,
+directory changed (`pi-git`, `paseo/pi-provider`, `skills`), several comma-separated,
 and `!` before the colon marks a breaking change. Subjects Git writes itself
 (`Merge …`, `Revert "…"`, `fixup! …`) pass as they are.
 

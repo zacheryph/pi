@@ -13,7 +13,7 @@ void test("type(scope): description subjects pass", () => {
   for (const subject of [
     "feat(pi-git): retire worktrees once their pull requests have merged",
     "docs: update weekly changelogs",
-    "fix(paseo-pi)!: drop the old context row",
+    "fix(paseo/pi-provider)!: drop the old context row",
     "feat!: rename every command",
     "feat(pi-todo,pi-work): share the wake host",
     "feat(orchestrator, execute-roadmap): plan in steps",

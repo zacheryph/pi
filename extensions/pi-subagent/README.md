@@ -700,7 +700,7 @@ the profile survive settling, so the agents that stopped with the process count 
 as their settled rows read.
 
 A host with a Stop control of its own (Paseo's
-[Pi panel](../../paseo-pi/README.md#the-pi-panel)) stops one agent through the pi-surface
+[Pi panel](../../paseo/pi-provider/README.md#the-pi-panel)) stops one agent through the pi-surface
 action `subagent.stop` `{ id }`: a running agent is aborted, a queued one never starts and one
 idle on open work stops waiting, each with the outcome `stopped`, which reaches its spawner.
 It answers `{ id, stopped }`, `stopped` false for an agent that is already done, and refuses

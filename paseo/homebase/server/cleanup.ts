@@ -10,7 +10,7 @@ import { judgeSession, type Gh, type Judged } from "./worktrees.ts";
 /** Longer than the sidebar offers Undo, so an undone archive loses nothing. */
 export const GRACE_MS = 15_000;
 const PAGE = 200;
-/** Where Personal Pi saves what pi-git counted (`paseo-pi/server/counts.ts`). */
+/** Where Personal Pi saves what pi-git counted (`paseo/pi-provider/server/counts.ts`). */
 const GIT_COUNTS = "counts.git";
 
 /** An agent of the workspace whose Pi session is saved. */

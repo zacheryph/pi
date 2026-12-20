@@ -3,7 +3,7 @@
 A Paseo sidebar that lists only what is open, sorted by what needs you. Your projects
 live in one directory, your homebase, and take no room until you open something in them.
 
-![The Homebase sidebar beside the Homebase screen: four workspaces, two waiting for an answer and two working, each with its project, host and badges; on the right the three projects with their repositories and open workspaces](../docs/images/paseo/homebase.png)
+![The Homebase sidebar beside the Homebase screen: four workspaces, two waiting for an answer and two working, each with its project, host and badges; on the right the three projects with their repositories and open workspaces](../../docs/images/paseo/homebase.png)
 
 ## At a glance
 
@@ -24,7 +24,7 @@ live in one directory, your homebase, and take no room until you open something 
 - **The Command Center** has **Open Homebase** and a command that switches between this
   sidebar and Paseo's.
 - **Install** it with plugins on in Paseo (0.21 or later):
-  `paseo plugin install <checkout>/paseo-homebase`. Then pick **Homebase** under
+  `paseo plugin install <checkout>/paseo/homebase`. Then pick **Homebase** under
   Settings > Sidebar > View.
 
 ## Your homebase
@@ -63,9 +63,9 @@ project's directory and pull requests stay. A worktree Paseo made itself is remo
 it has uncommitted changes, and is made again on restore. Undo and Restore bring the
 conversation back, not work that was stopped.
 
-The worktrees [pi-git](../extensions/pi-git/README.md) made for the workspace's agents are
+The worktrees [pi-git](../../extensions/pi-git/README.md) made for the workspace's agents are
 removed 15 seconds later, when Undo has passed, if pi-git would remove them itself. The
-[rule](../extensions/pi-git/README.md#retiring-merged-worktrees) is pi-git's own code: every
+[rule](../../extensions/pi-git/README.md#retiring-merged-worktrees) is pi-git's own code: every
 pull request joined to the worktree has merged or closed, one of them merged from its branch,
 and nothing in it is uncommitted. The branch always stays, and removal is never forced.
 
@@ -90,23 +90,23 @@ another host can be archived, after a question.
 
 ```mermaid
 flowchart LR
-  bundle["pi-todo, pi-git, pi-subagent,<br/>pi-job, pi-ask"] -- "summary views" --> pi["paseo-pi<br/>Personal Pi"]
+  bundle["pi-todo, pi-git, pi-subagent,<br/>pi-job, pi-ask"] -- "summary views" --> pi["paseo/pi-provider<br/>Personal Pi"]
   pi -- "counts.* and attention.*<br/>in agent metadata" --> paseo[("Paseo's agents")]
-  paseo --> sidebar["paseo-homebase<br/>sidebar"]
+  paseo --> sidebar["paseo/homebase<br/>sidebar"]
   ledger[("Pi session files")] -- "pi-git's worktrees" --> server
-  files[("Homebase files")] --> server["paseo-homebase<br/>server"] --> sidebar
+  files[("Homebase files")] --> server["paseo/homebase<br/>server"] --> sidebar
 ```
 
-| Badge         | Counts                                                                                                                     |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Question      | Open questions, and everything an [`attention.<name>`](../paseo-attention/README.md) list asks of you except pull requests |
-| Pull requests | Open ones; amber when `attention.git` says one waits for you                                                               |
-| Subagents     | Running, queued or waiting                                                                                                 |
-| Jobs          | Running commands and watches, or the background work Paseo itself counts if that is more                                   |
-| Worktrees     | Those the session holds that are still on disk                                                                             |
-| Tasks         | Done and total                                                                                                             |
+| Badge         | Counts                                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Question      | Open questions, and everything an [`attention.<name>`](../attention/README.md) list asks of you except pull requests |
+| Pull requests | Open ones; amber when `attention.git` says one waits for you                                                         |
+| Subagents     | Running, queued or waiting                                                                                           |
+| Jobs          | Running commands and watches, or the background work Paseo itself counts if that is more                             |
+| Worktrees     | Those the session holds that are still on disk                                                                       |
+| Tasks         | Done and total                                                                                                       |
 
-[Personal Pi](../paseo-pi/README.md#what-is-owed) writes these to each agent's metadata.
+[Personal Pi](../pi-provider/README.md#what-is-owed) writes these to each agent's metadata.
 Agents on other providers are listed with their state, and without the badges nobody counts.
 An agent that stopped before Personal Pi wrote counts has none until it is opened again.
 

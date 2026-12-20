@@ -1,24 +1,24 @@
 /**
  * What a Personal Pi session owes the user keeps it from being stopped, and outlasts it: a task
- * waiting on the user (pi-todo's `todo.attention`) reaches the provider through paseo-pi's
- * internal extension, counts as owed (`paseo-pi/shared/attention.ts`, pi-surface's rule), and is
- * published in the agent's Paseo metadata (`paseo-pi/server/attention.ts`), where the Attention
- * plugin reads it (`paseo-attention/client/items.ts`). The session's end keeps it; the reply that
+ * waiting on the user (pi-todo's `todo.attention`) reaches the provider through paseo/pi-provider's
+ * internal extension, counts as owed (`paseo/pi-provider/shared/attention.ts`, pi-surface's rule), and is
+ * published in the agent's Paseo metadata (`paseo/pi-provider/server/attention.ts`), where the Attention
+ * plugin reads it (`paseo/attention/client/items.ts`). The session's end keeps it; the reply that
  * answers it removes it, and so does the message the plugin sends with the user's answer.
  */
 import { afterEach, expect, it, vi } from "vitest";
-import { messageOf } from "../../paseo-attention/client/compose.ts";
-import { readAttention } from "../../paseo-attention/client/items.ts";
-import { entryOf, sessionOf } from "../../paseo-attention/client/model.ts";
-import { createActionRouter } from "../../paseo-pi/server/actions.ts";
-import { createAttentionPublisher } from "../../paseo-pi/server/attention.ts";
-import { PiChannel } from "../../paseo-pi/server/channel.ts";
-import { silentLogger } from "../../paseo-pi/server/logger.ts";
-import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
-import { owedIn } from "../../paseo-pi/shared/attention.ts";
+import { messageOf } from "../../paseo/attention/client/compose.ts";
+import { readAttention } from "../../paseo/attention/client/items.ts";
+import { entryOf, sessionOf } from "../../paseo/attention/client/model.ts";
+import { createActionRouter } from "../../paseo/pi-provider/server/actions.ts";
+import { createAttentionPublisher } from "../../paseo/pi-provider/server/attention.ts";
+import { PiChannel } from "../../paseo/pi-provider/server/channel.ts";
+import { silentLogger } from "../../paseo/pi-provider/server/logger.ts";
+import { channelViews, createViewStore } from "../../paseo/pi-provider/server/views.ts";
+import { owedIn } from "../../paseo/pi-provider/shared/attention.ts";
 import { bundlePath, defineScenario, session, tool, untilMessages } from "#test/support/session";
 
-const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo/pi-provider/pi/index.ts");
 const AGENT = "agent-1";
 
 const cleanups: Array<() => void> = [];
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 /**
- * The provider's half for one session, wired as `paseo-pi/server/provider.ts` wires it: views
+ * The provider's half for one session, wired as `paseo/pi-provider/server/provider.ts` wires it: views
  * to the store, requests through the router, and each change of views published for the agent.
  */
 function provider() {

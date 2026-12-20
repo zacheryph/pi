@@ -24,20 +24,23 @@ void test("the copy loads its own workspaces and the installed packages", (t) =>
   write("package.json");
   write("extensions/pi-a/src/index.ts");
   write("packages/pi-b/src/index.ts");
-  write("paseo-pi/pi/index.ts");
+  write("paseo/pi-provider/pi/index.ts");
   write("node_modules/installed/index.js");
-  write("paseo-pi/node_modules/nested/index.js");
+  write("paseo/pi-provider/node_modules/nested/index.js");
   symlinkSync("../packages/pi-b", join(root, "node_modules/pi-b"));
-  symlinkSync("../../packages/pi-b", join(root, "paseo-pi/node_modules/pi-b"));
+  symlinkSync("../../../packages/pi-b", join(root, "paseo/pi-provider/node_modules/pi-b"));
 
   const copy = join(dir, "copy");
   copyBundle(copy, root);
   const real = (path) => realpathSync(join(copy, path));
   assert.equal(real("extensions/pi-a/src/index.ts"), join(copy, "extensions/pi-a/src/index.ts"));
   assert.equal(real("node_modules/pi-b"), join(copy, "packages/pi-b"));
-  assert.equal(real("paseo-pi/node_modules/pi-b"), join(copy, "packages/pi-b"));
+  assert.equal(real("paseo/pi-provider/node_modules/pi-b"), join(copy, "packages/pi-b"));
   assert.equal(real("node_modules/installed"), join(root, "node_modules/installed"));
-  assert.equal(real("paseo-pi/node_modules/nested"), join(root, "paseo-pi/node_modules/nested"));
+  assert.equal(
+    real("paseo/pi-provider/node_modules/nested"),
+    join(root, "paseo/pi-provider/node_modules/nested"),
+  );
 
   // Copying again, as watch mode does, drops what is gone from the source.
   rmSync(join(root, "extensions/pi-a"), { recursive: true });

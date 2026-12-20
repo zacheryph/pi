@@ -2,7 +2,7 @@
 
 Design mockups for a custom Paseo sidebar: a Homebase row for projects on top,
 and the active workspaces below it. Round 2 is built as
-[Homebase for Paseo](../../../paseo-homebase/README.md). The workspaces shown
+[Homebase for Paseo](../../../paseo/homebase/README.md). The workspaces shown
 are examples.
 
 ## Round 2: workspaces

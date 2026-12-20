@@ -214,7 +214,7 @@ void test("refuses an unreviewed license and staged changes without writing anyt
   assert.equal(existsSync(join(repo, "extensions/pi-fixture")), false);
 });
 
-void test("imports a Paseo plugin package to the repository root and lists it in host-plugins.mjs", async (t) => {
+void test("imports a Paseo plugin package under paseo/ and lists it in host-plugins.mjs", async (t) => {
   const base = fixture(t);
   const upstream = join(base, "upstream");
   mkdirSync(upstream);
@@ -257,13 +257,13 @@ void test("imports a Paseo plugin package to the repository root and lists it in
   assert.equal(result.status, 0, result.stderr);
 
   assert.equal(
-    git(repo, ["rev-parse", "HEAD:paseo-fixture"]),
+    git(repo, ["rev-parse", "HEAD:paseo/fixture"]),
     git(upstream, ["rev-parse", "HEAD:plugins/fixture"]),
   );
-  assert.match(git(repo, ["log", "-1", "--format=%s"]), /^chore\(paseo-fixture\): import /);
+  assert.match(git(repo, ["log", "-1", "--format=%s"]), /^chore\(paseo\/fixture\): import /);
 
   // Its own toolchain stays; foreign lockfiles go; nothing joins the root workspaces.
-  const dir = join(repo, "paseo-fixture");
+  const dir = join(repo, "paseo/fixture");
   assert.ok(existsSync(join(dir, "tsconfig.json")));
   assert.ok(existsSync(join(dir, "vitest.config.ts")));
   assert.equal(existsSync(join(dir, "pnpm-lock.yaml")), false);
@@ -275,7 +275,7 @@ void test("imports a Paseo plugin package to the repository root and lists it in
   assert.deepEqual(manifest.workspaces, []);
   assert.deepEqual(manifest.pi.extensions, ["./extensions/pi-first/src/index.ts"]);
   const { HOST_PLUGINS } = await import(join(repo, "scripts/host-plugins.mjs"));
-  assert.deepEqual(HOST_PLUGINS.at(-1), { dir: "paseo-fixture", host: "paseo", reaches: [] });
+  assert.deepEqual(HOST_PLUGINS.at(-1), { dir: "paseo/fixture", host: "paseo", reaches: [] });
   assert.match(result.stdout, /Workspace dependencies|workspace: versions/);
 });
 
@@ -347,32 +347,32 @@ void test("imports a Paseo plugin from a source subtree inside a monorepo packag
 
   // The import commit holds exactly the subtree: no license, no package.json.
   assert.equal(
-    git(repo, ["rev-parse", "HEAD:paseo-fixture"]),
+    git(repo, ["rev-parse", "HEAD:paseo/fixture"]),
     git(upstream, ["rev-parse", `v0.18.2:${PASEO_DIR}`]),
   );
   assert.deepEqual(git(repo, ["show", "--name-only", "--format=", "HEAD"]).split("\n").sort(), [
-    "paseo-fixture/agent.ts",
-    "paseo-fixture/extensions/host.ts",
-    "paseo-fixture/fixtures/session.jsonl",
+    "paseo/fixture/agent.ts",
+    "paseo/fixture/extensions/host.ts",
+    "paseo/fixture/fixtures/session.jsonl",
   ]);
   const message = git(repo, ["log", "-1", "--format=%B"]);
-  assert.match(message, /^chore\(paseo-fixture\): import .+@[0-9a-f]{7} verbatim/);
+  assert.match(message, /^chore\(paseo\/fixture\): import .+@[0-9a-f]{7} verbatim/);
   assert.match(message, /part of @upstream\/server 0\.18\.2, Apache-2\.0/);
 
   // The nearest license above the subtree arrives with the integration, recorded as copied.
-  const dir = join(repo, "paseo-fixture");
+  const dir = join(repo, "paseo/fixture");
   assert.equal(readFileSync(join(dir, "LICENSE"), "utf8"), "Server license\n");
   assert.equal(existsSync(join(dir, "package.json")), false);
   const status = git(repo, ["status", "--porcelain"]);
-  assert.match(status, /\?\? paseo-fixture\/LICENSE/);
-  assert.match(status, /\?\? paseo-fixture\/CHANGELOG\.md/);
+  assert.match(status, /\?\? paseo\/fixture\/LICENSE/);
+  assert.match(status, /\?\? paseo\/fixture\/CHANGELOG\.md/);
   const changelog = readFileSync(join(dir, "CHANGELOG.md"), "utf8");
   assert.ok(changelog.includes(git(upstream, ["rev-parse", "v0.18.2^{commit}"])));
   assert.ok(changelog.includes(git(upstream, ["rev-parse", `v0.18.2:${PASEO_DIR}`])));
   assert.match(changelog, /tag `v0\.18\.2`/);
   assert.match(changelog, /copied from upstream `packages\/server\/LICENSE`/);
   assert.match(changelog, /`@upstream\/server` 0\.18\.2, the package enclosing the directory/);
-  assert.match(changelog, /Paseo installs it as a plugin from `paseo-fixture\/`/);
+  assert.match(changelog, /Paseo installs it as a plugin from `paseo\/fixture\/`/);
   assert.doesNotMatch(changelog, /The whole server/);
 
   // Registered for Paseo, not as a workspace or a Pi extension.
@@ -381,7 +381,7 @@ void test("imports a Paseo plugin from a source subtree inside a monorepo packag
   assert.deepEqual(manifest.pi.extensions, ["./extensions/pi-first/src/index.ts"]);
   const { HOST_PLUGINS } = await import(join(repo, "scripts/host-plugins.mjs"));
   assert.deepEqual(HOST_PLUGINS.at(-1), {
-    dir: "paseo-fixture",
+    dir: "paseo/fixture",
     host: "paseo",
     reaches: [],
     inert: true,
@@ -402,11 +402,11 @@ void test("a dry run checks the tree hash and leaves nothing behind", (t) => {
   assert.match(result.stdout, /copy LICENSE from upstream packages\/server\/LICENSE/);
   assert.match(
     result.stdout,
-    /register \{ dir: "paseo-fixture", host: "paseo", reaches: \[\], inert: true \}/,
+    /register \{ dir: "paseo\/fixture", host: "paseo", reaches: \[\], inert: true \}/,
   );
   assert.equal(git(repo, ["rev-parse", "HEAD"]), head);
   assert.equal(git(repo, ["status", "--porcelain"]), "");
-  assert.equal(existsSync(join(repo, "paseo-fixture")), false);
+  assert.equal(existsSync(join(repo, "paseo/fixture")), false);
 });
 
 void test("a dry run fails when this repository would change the tree, and leaves nothing behind", (t) => {
@@ -424,7 +424,7 @@ void test("a dry run fails when this repository would change the tree, and leave
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /differs from upstream's/);
   assert.equal(git(repo, ["status", "--porcelain"]), "");
-  assert.equal(existsSync(join(repo, "paseo-fixture")), false);
+  assert.equal(existsSync(join(repo, "paseo/fixture")), false);
 });
 
 void test("keeps requiring a package for extensions", (t) => {

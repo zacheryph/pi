@@ -13,8 +13,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-/** The repository as these tests were written for it: paseo-pi only. */
-const ONE_PLUGIN = [{ dir: "paseo-pi", host: "paseo", reaches: ["pi-surface"] }];
+/** The repository as these tests were written for it: paseo/pi-provider only. */
+const ONE_PLUGIN = [{ dir: "paseo/pi-provider", host: "paseo", reaches: ["pi-surface"] }];
 import { dependencyCommands, installBundle, installCommands } from "./bundle.mjs";
 
 function fixture(t) {
@@ -72,26 +72,26 @@ if(process.env.BUNDLE_TEST_FAIL && process.argv[2]==='install') process.exit(23)
   }
 });
 
-void test("deps installs the root workspaces and paseo-pi from its lockfile, and nothing else", () => {
+void test("deps installs the root workspaces and paseo/pi-provider from its lockfile, and nothing else", () => {
   const root = join(tmpdir(), "pi-deps");
   assert.deepEqual(dependencyCommands(root, ONE_PLUGIN), [
     { file: "npm", args: ["install", "--ignore-scripts"], cwd: root },
-    { file: "npm", args: ["ci", "--include=dev"], cwd: join(root, "paseo-pi") },
+    { file: "npm", args: ["ci", "--include=dev"], cwd: join(root, "paseo/pi-provider") },
   ]);
 });
 
 void test("deps cover every packaged host plugin, each installed after the root's dependencies", () => {
   const root = join(tmpdir(), "pi-deps");
   const plugins = [
-    { dir: "paseo-pi", host: "paseo", reaches: ["pi-surface"] },
-    { dir: "paseo-other", host: "paseo", reaches: [] },
-    { dir: "paseo-inert", host: "paseo", reaches: [], inert: true },
+    { dir: "paseo/pi-provider", host: "paseo", reaches: ["pi-surface"] },
+    { dir: "paseo/other", host: "paseo", reaches: [] },
+    { dir: "paseo/inert", host: "paseo", reaches: [], inert: true },
   ];
   const ci = (dir) => ({ file: "npm", args: ["ci", "--include=dev"], cwd: join(root, dir) });
   assert.deepEqual(dependencyCommands(root, plugins), [
     { file: "npm", args: ["install", "--ignore-scripts"], cwd: root },
-    ci("paseo-pi"),
-    ci("paseo-other"),
+    ci("paseo/pi-provider"),
+    ci("paseo/other"),
   ]);
   assert.equal(installCommands(root, "node").length, 2);
 });

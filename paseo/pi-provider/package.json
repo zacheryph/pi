@@ -1,15 +1,15 @@
 {
-  "name": "paseo-plugin-homebase",
+  "name": "paseo-plugin-personal-pi",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A Paseo sidebar of open workspaces, sorted by what needs you, with projects in one Homebase.",
+  "description": "Run Paseo agents with Pi, as a provider this repository owns.",
   "scripts": {
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json"
   },
   "dependencies": {
-    "pi-worktrees": "file:../packages/pi-worktrees"
+    "pi-surface": "file:../../packages/pi-surface"
   },
   "devDependencies": {
     "@getpaseo/client": "0.21.5",

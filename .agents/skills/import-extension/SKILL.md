@@ -1,6 +1,6 @@
 ---
 name: import-extension
-description: Import a third-party Pi extension into extensions/, or a Paseo plugin to the repository root, as editable source we own. A script makes the first commit a verbatim copy of one upstream commit (or one directory of it), verified by Git tree hash, then prepares the integration changes for review; --dry-run checks the tree hash without committing. Use when bringing an extension or Paseo source (such as its Pi provider) from GitHub, npm's source repository or a local clone into this repository.
+description: Import a third-party Pi extension into extensions/, or a Paseo plugin to paseo/, as editable source we own. A script makes the first commit a verbatim copy of one upstream commit (or one directory of it), verified by Git tree hash, then prepares the integration changes for review; --dry-run checks the tree hash without committing. Use when bringing an extension or Paseo source (such as its Pi provider) from GitHub, npm's source repository or a local clone into this repository.
 ---
 
 # Import an extension
@@ -8,8 +8,8 @@ description: Import a third-party Pi extension into extensions/, or a Paseo plug
 An imported extension lives in `extensions/<name>/` as plain source we own from
 then on: no submodule, no nested `.git`, no npm runtime dependency. Upstream is
 recorded only as provenance (see `AGENTS.md`). A host plugin is imported the
-same way under a `paseo-<topic>` name: it lands in `<name>/` at the repository
-root beside `paseo-pi/`, with its own package and toolchain (see
+same way under a `paseo-<topic>` name: it lands in `paseo/<topic>/`
+beside `paseo/pi-provider/`, with its own package and toolchain (see
 [Paseo plugins](#paseo-plugins)).
 
 The point is a clean history:
@@ -106,7 +106,7 @@ package, there is no manifest check, and the directory needs no `package.json`
 of its own:
 
 ```bash
-node .agents/skills/import-extension/scripts/import.mjs paseo-pi \
+node .agents/skills/import-extension/scripts/import.mjs paseo-pi-provider \
   --source https://github.com/getpaseo/paseo --ref v0.18.2 \
   --subdir packages/server/src/server/agent/providers/pi --dry-run
 ```
@@ -125,7 +125,7 @@ node .agents/skills/import-extension/scripts/import.mjs paseo-pi \
   of precommit, `npm run deps` and the package boundary until it has a package.
 - A plugin that arrives as a package keeps its `tsconfig.json`,
   `vitest.config.ts` and `scripts`: precommit runs its own `npm run typecheck`
-  and `npm test`, as for `paseo-pi/`. The integration still removes upstream CI
+  and `npm test`, as for `paseo/pi-provider/`. The integration still removes upstream CI
   and foreign lockfiles, replaces `workspace:` and `catalog:` versions with
   published ones, copies in any unpublished monorepo source the plugin imports,
   then runs `npm install --ignore-scripts` in its directory; commit the lockfile.

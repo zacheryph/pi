@@ -131,22 +131,22 @@ expect(listViews(bus)).toEqual([]);
 
 Unit-test model builders directly with plain data, including the empty case
 and every `live` mark. If Paseo reads the counts (step 5), cover the reader in
-`paseo-pi/`.
+`paseo/pi-provider/`.
 
 ## 5. The places that name views
 
 Personal Pi for Paseo names a few views, on purpose:
 
-| File                          | What it names                                                   | Change it when…                                        |
-| ----------------------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
-| `paseo-pi/client/model.ts`    | `PANEL_ORDER`: Pi panel order; `GIT_PANEL_VIEWS`: the Git panel | a new explorer should not sort last, or belongs in Git |
-| `paseo-pi/server/displays.ts` | `COUNT_ORDER` and the count keys its rows quote or leave out    | a summary's counts should show in the agent's header   |
+| File                                   | What it names                                                   | Change it when…                                        |
+| -------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
+| `paseo/pi-provider/client/model.ts`    | `PANEL_ORDER`: Pi panel order; `GIT_PANEL_VIEWS`: the Git panel | a new explorer should not sort last, or belongs in Git |
+| `paseo/pi-provider/server/displays.ts` | `COUNT_ORDER` and the count keys its rows quote or leave out    | a summary's counts should show in the agent's header   |
 
 Every `summary` view's counts are also saved in the agent's Paseo metadata with no
-change here (`paseo-pi/server/counts.ts`). The Homebase sidebar names the keys it
-shows in `agentCounts` (`paseo-homebase/client/model.ts`).
+change here (`paseo/pi-provider/server/counts.ts`). The Homebase sidebar names the keys it
+shows in `agentCounts` (`paseo/homebase/client/model.ts`).
 
-Changing `paseo-pi/` means running its own `npm run typecheck` and `npm test`.
+Changing `paseo/pi-provider/` means running its own `npm run typecheck` and `npm test`.
 
 ## 6. Look at it
 

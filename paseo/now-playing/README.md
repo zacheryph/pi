@@ -4,7 +4,7 @@ Control the music on the computer that runs Paseo from a small player in
 Paseo's sidebar: Spotify or Apple Music on macOS, and any MPRIS or Windows
 media player on Linux and Windows.
 
-![The Now Playing player open above its sidebar row in Paseo](../docs/images/paseo/now-playing.png)
+![The Now Playing player open above its sidebar row in Paseo](../../docs/images/paseo/now-playing.png)
 
 ## At a glance
 
@@ -20,7 +20,7 @@ media player on Linux and Windows.
   offers **Open Spotify**.
 - On a phone or a narrow window the player opens as a bottom sheet.
 
-![The player as a bottom sheet in Paseo's phone layout](../docs/images/paseo/now-playing-phone.png)
+![The player as a bottom sheet in Paseo's phone layout](../../docs/images/paseo/now-playing-phone.png)
 
 Where it came from is recorded in the [Initial import](CHANGELOG.md#initial-import) entry.
 

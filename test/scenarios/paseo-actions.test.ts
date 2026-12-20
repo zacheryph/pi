@@ -1,6 +1,6 @@
 /**
  * What a Paseo client does to a Personal Pi session reaches Pi through the provider's channel
- * and the internal extension (`paseo-pi/server/actions.ts`, `paseo-pi/pi/actions.ts`), and
+ * and the internal extension (`paseo/pi-provider/server/actions.ts`, `paseo/pi-provider/pi/actions.ts`), and
  * changes the session's state as the terminal's actions do: dismissing a review request
  * (pi-git's `git.attention`) removes the item, replying to a task waiting on the user
  * (pi-todo's `todo.attention`) wakes the agent with the reply, and a pi-ask questionnaire goes
@@ -10,11 +10,11 @@
  */
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
-import { createActionRouter } from "../../paseo-pi/server/actions.ts";
-import { PiChannel } from "../../paseo-pi/server/channel.ts";
-import { silentLogger } from "../../paseo-pi/server/logger.ts";
-import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
-import type { JsonValue } from "../../paseo-pi/shared/channel-protocol.ts";
+import { createActionRouter } from "../../paseo/pi-provider/server/actions.ts";
+import { PiChannel } from "../../paseo/pi-provider/server/channel.ts";
+import { silentLogger } from "../../paseo/pi-provider/server/logger.ts";
+import { channelViews, createViewStore } from "../../paseo/pi-provider/server/views.ts";
+import type { JsonValue } from "../../paseo/pi-provider/shared/channel-protocol.ts";
 import { listFormConsumers, type AttentionModel, type FormModel } from "#surface";
 import {
   bundlePath,
@@ -27,7 +27,7 @@ import {
 } from "#test/support/session";
 import { fakeGh } from "#test/support/gh";
 
-const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo/pi-provider/pi/index.ts");
 const AGENT = { agentId: "agent-1" };
 
 const cleanups: Array<() => void> = [];
@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 /**
- * The provider's half for one session, wired as `paseo-pi/server/provider.ts` wires it: the
+ * The provider's half for one session, wired as `paseo/pi-provider/server/provider.ts` wires it: the
  * channel's views go to the store, and the router sends requests through the channel.
  */
 function provider() {

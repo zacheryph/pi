@@ -36,7 +36,7 @@ await dispatchAction(pi.events, "todo.inspect", { id: "backoff" });
 flowchart LR
   ext["Extensions<br/>viewRegistry · actionRegistry"] -- "views (JSON)<br/>widget · explorer · detail · session · summary · form · attention" --> bus(("Session bus<br/>pi.events"))
   ext -- "the same models, directly" --> tui["pi-ui<br/>terminal"]
-  bus -- "views, one at a time" --> paseo["paseo-pi → Paseo"]
+  bus -- "views, one at a time" --> paseo["paseo/pi-provider → Paseo"]
   tui & paseo -- "dispatchAction(id, args)" --> bus
 ```
 

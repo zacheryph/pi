@@ -21,7 +21,7 @@ const found = await inspect(path, base);
 ```mermaid
 flowchart LR
   git["pi-git<br/>while a session runs"] -- "git:ledger, git:retirement" --> file[("Pi session file")]
-  file --> home["paseo-homebase<br/>after its workspace is archived"]
+  file --> home["paseo/homebase<br/>after its workspace is archived"]
   git --> rule["dueToRetire, atRisk,<br/>removeWorktree"]
   home --> rule
 ```

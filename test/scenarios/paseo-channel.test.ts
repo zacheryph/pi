@@ -1,7 +1,7 @@
 /**
- * Personal Pi for Paseo's internal extension (`paseo-pi/pi/index.ts`) connects
+ * Personal Pi for Paseo's internal extension (`paseo/pi-provider/pi/index.ts`) connects
  * the session Paseo started, once: a subagent child in the same process loads
- * the same extension and never connects (paseo-pi's channel across
+ * the same extension and never connects (paseo/pi-provider's channel across
  * pi-subagent). Paseo itself passes the extension with `--extension`, which
  * children never load; this loads it from the settings, as children do, so a
  * child has it too.
@@ -10,12 +10,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { PiChannel } from "../../paseo-pi/server/channel.ts";
+import { PiChannel } from "../../paseo/pi-provider/server/channel.ts";
 import {
   CHANNEL_TOKEN_ENV,
   type ExtensionHello,
   type SessionEndReason,
-} from "../../paseo-pi/shared/channel-protocol.ts";
+} from "../../paseo/pi-provider/shared/channel-protocol.ts";
 import {
   bundlePath,
   customMessages,
@@ -25,7 +25,7 @@ import {
   untilMessages,
 } from "#test/support/session";
 
-const EXTENSION = bundlePath("paseo-pi/pi/index.ts");
+const EXTENSION = bundlePath("paseo/pi-provider/pi/index.ts");
 /** Where the probe extension records each session start it sees. */
 const SEEN = Symbol.for("paseo-channel-scenario:starts");
 type Start = { mode: string; sessionId: string; token: boolean };

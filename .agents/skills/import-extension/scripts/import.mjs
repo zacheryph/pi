@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Import a third-party Pi extension into extensions/<pi-name>/, or a host
-// plugin (a Paseo plugin) into <paseo-name>/ at the repository root.
+// plugin (a Paseo plugin) into paseo/<topic>/.
 //
 // 1. Commits upstream's tree exactly as it is at one commit, and refuses to
 //    commit unless the imported directory's Git tree hash equals upstream's.
@@ -98,7 +98,7 @@ const kind = /^(pi|paseo)-[a-z0-9]+(-[a-z0-9]+)*$/.exec(name)?.[1];
 if (!kind) fail(`"${name}" must look like pi-<topic> or paseo-<topic> (lowercase, hyphenated)`);
 /**
  * The app a host plugin is for, or undefined for a Pi extension. A host plugin
- * is its own package and toolchain at the repository root, not a workspace.
+ * is its own package and toolchain under paseo/, not a workspace.
  * @type {"paseo" | undefined}
  */
 const host = kind === "pi" ? undefined : /** @type {"paseo"} */ (kind);
@@ -118,7 +118,7 @@ const gitBytes = (args, cwd) =>
 
 // ---- Checks on this repository ----
 
-const dir = host ? name : `extensions/${name}`;
+const dir = host ? `paseo/${name.slice("paseo-".length)}` : `extensions/${name}`;
 if (existsSync(join(root, dir))) fail(`${dir} already exists`);
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 if (manifest.workspaces.includes(dir)) fail(`${dir} is already a workspace`);
@@ -299,7 +299,7 @@ const pkgLabel = packageFile
   ? `${ownPackage ? "" : "part of "}${pkg.name ?? name}${pkg.version ? ` ${pkg.version}` : ""}, `
   : "";
 const message = [
-  `chore(${name}): import ${label}@${short} verbatim`,
+  `chore(${host ? dir : name}): import ${label}@${short} verbatim`,
   "",
   `Unmodified copy of ${web ?? source}${subdir ? ` (${subdir}/)` : ""} at commit ${sha}`,
   `(${pkgLabel}${license ?? "see LICENSE"}). Tree ${tree} equals upstream's.`,
@@ -451,7 +451,7 @@ if (!host)
   );
 else if (ownPackage)
   notes.push(
-    `Make its own toolchain work standalone like paseo-pi/: \`npm run typecheck\` and \`npm test\`, which precommit runs.`,
+    `Make its own toolchain work standalone like paseo/pi-provider/: \`npm run typecheck\` and \`npm test\`, which precommit runs.`,
   );
 else
   notes.push(

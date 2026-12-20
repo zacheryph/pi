@@ -43,11 +43,14 @@ function fixture(t, files = {}) {
     },
     "packages/pi-surface/src/index.ts": 'export * from "#src/model";\n',
     "packages/pi-surface/src/model.ts": "export type Tone = string;\n",
-    "paseo-pi/package.json": { name: "paseo-pi", dependencies: { "pi-surface": "file:../x" } },
-    "paseo-pi/contract.ts":
+    "paseo/pi-provider/package.json": {
+      name: "paseo-plugin-personal-pi",
+      dependencies: { "pi-surface": "file:../../x" },
+    },
+    "paseo/pi-provider/contract.ts":
       'import { z } from "zod";\nexport type { Tone } from "pi-surface/model";\n',
-    "paseo-pi/ui/card.tsx": 'import { cn } from "@/lib/utils";\nexport const card = cn;\n',
-    "paseo-pi/lib/utils.ts": "export const cn = 1;\n",
+    "paseo/pi-provider/ui/card.tsx": 'import { cn } from "@/lib/utils";\nexport const card = cn;\n',
+    "paseo/pi-provider/lib/utils.ts": "export const cn = 1;\n",
     ...files,
   };
   for (const [path, content] of Object.entries(all)) {
@@ -162,58 +165,62 @@ void test("an extension may depend on packages and other extensions", (t) => {
   assert.deepEqual(packageBoundaryProblems(dir), []);
 });
 
-void test("paseo-pi's contract reaches only pi-surface: no extension, no removed package", (t) => {
+void test("paseo/pi-provider's contract reaches only pi-surface: no extension, no removed package", (t) => {
   const throughExtension = fixture(t, {
-    "paseo-pi/contract.ts": 'export type { A } from "../extensions/pi-a/src/index.ts";\n',
+    "paseo/pi-provider/contract.ts":
+      'export type { A } from "../../extensions/pi-a/src/index.ts";\n',
   });
   assert.deepEqual(boundaryProblems(throughExtension), [
-    "paseo-pi reaches extensions/pi-a/src/index.ts",
-    "paseo-pi reaches packages/pi-lib/src/index.ts",
+    "paseo/pi-provider reaches extensions/pi-a/src/index.ts",
+    "paseo/pi-provider reaches packages/pi-lib/src/index.ts",
   ]);
   const throughPackage = fixture(t, {
-    "paseo-pi/contract.ts": 'export type { Lib } from "pi-lib";\n',
-    "paseo-pi/package.json": { name: "paseo-pi", dependencies: { "pi-lib": "file:../x" } },
+    "paseo/pi-provider/contract.ts": 'export type { Lib } from "pi-lib";\n',
+    "paseo/pi-provider/package.json": {
+      name: "paseo-plugin-personal-pi",
+      dependencies: { "pi-lib": "file:../../x" },
+    },
   });
   assert.deepEqual(boundaryProblems(throughPackage), [
-    "paseo-pi/package.json: dependencies names pi-lib, not pi-surface",
-    "paseo-pi reaches packages/pi-lib/src/index.ts",
+    "paseo/pi-provider/package.json: dependencies names pi-lib, not pi-surface",
+    "paseo/pi-provider reaches packages/pi-lib/src/index.ts",
   ]);
   // A package that no longer exists is not mistaken for an outside one when it is a sibling path.
   const removed = fixture(t, {
-    "paseo-pi/contract.ts":
-      'export type { Snapshot } from "../packages/pi-presentation/src/contract";\n',
+    "paseo/pi-provider/contract.ts":
+      'export type { Snapshot } from "../../packages/pi-presentation/src/contract";\n',
   });
   assert.deepEqual(boundaryProblems(removed), [
-    "paseo-pi: paseo-pi/contract.ts: cannot resolve ../packages/pi-presentation/src/contract",
+    "paseo/pi-provider: paseo/pi-provider/contract.ts: cannot resolve ../../packages/pi-presentation/src/contract",
   ]);
 });
 
 void test("each host plugin reaches only the packages it lists", (t) => {
   const plugins = [
-    { dir: "paseo-pi", host: "paseo", reaches: ["pi-surface"] },
-    { dir: "paseo-other", host: "paseo", reaches: [] },
+    { dir: "paseo/pi-provider", host: "paseo", reaches: ["pi-surface"] },
+    { dir: "paseo/other", host: "paseo", reaches: [] },
   ];
   const within = fixture(t, {
-    "paseo-other/package.json": { name: "paseo-other", dependencies: { zod: "^4.0.0" } },
-    "paseo-other/app.tsx": 'import { z } from "zod";\nimport { cn } from "@/lib/utils";\n',
-    "paseo-other/lib/utils.ts": "export const cn = 1;\n",
-    "paseo-other/test/app.test.ts": 'import type { Tone } from "pi-surface/model";\n',
+    "paseo/other/package.json": { name: "paseo-plugin-other", dependencies: { zod: "^4.0.0" } },
+    "paseo/other/app.tsx": 'import { z } from "zod";\nimport { cn } from "@/lib/utils";\n',
+    "paseo/other/lib/utils.ts": "export const cn = 1;\n",
+    "paseo/other/test/app.test.ts": 'import type { Tone } from "pi-surface/model";\n',
   });
   assert.deepEqual(boundaryProblems(within, plugins), []);
   const reaching = fixture(t, {
-    "paseo-other/package.json": {
-      name: "paseo-other",
-      dependencies: { "pi-surface": "file:../x" },
+    "paseo/other/package.json": {
+      name: "paseo-plugin-other",
+      dependencies: { "pi-surface": "file:../../x" },
     },
-    "paseo-other/app.tsx": 'export type { Tone } from "pi-surface/model";\n',
+    "paseo/other/app.tsx": 'export type { Tone } from "pi-surface/model";\n',
   });
   assert.deepEqual(boundaryProblems(reaching, plugins), [
-    "paseo-other/package.json: dependencies names pi-surface, not no repository package",
-    "paseo-other reaches packages/pi-surface/src/model.ts",
+    "paseo/other/package.json: dependencies names pi-surface, not no repository package",
+    "paseo/other reaches packages/pi-surface/src/model.ts",
   ]);
-  const inert = [...plugins, { dir: "paseo-inert", host: "paseo", reaches: [], inert: true }];
+  const inert = [...plugins, { dir: "paseo/inert", host: "paseo", reaches: [], inert: true }];
   const imported = fixture(t, {
-    "paseo-inert/agent.ts": 'import { run } from "../provider-runner.js";\n',
+    "paseo/inert/agent.ts": 'import { run } from "../provider-runner.js";\n',
   });
   assert.deepEqual(boundaryProblems(imported, inert), []);
 });
