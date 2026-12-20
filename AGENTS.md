@@ -198,7 +198,7 @@ Packages never depend on or import extensions: no extension in a package's
 dependencies, `imports` or `exports`, and no relative import into `extensions/`.
 Extensions publish state for displays as `pi-surface` views and actions;
 host plugins reach only the packages `scripts/host-plugins.mjs` lists for them
-(`paseo-pi/`: `pi-surface`). `npm run verify:bundle` enforces this
+(`paseo-pi/`: `pi-surface`; `paseo-homebase/`: `pi-worktrees`). `npm run verify:bundle` enforces this
 (`scripts/package-boundary.mjs`).
 
 ## Vendored extensions

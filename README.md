@@ -100,6 +100,7 @@ own.
 | [pi-work](packages/pi-work/README.md)                     | One contract for everything a session waits on; delivers results and wakes the session.                     |
 | [pi-session-tree](packages/pi-session-tree/README.md)     | Lets a subagent's extensions find their parent's, and the reverse, inside one Pi process.                   |
 | [pi-session-state](packages/pi-session-state/README.md)   | Restore cards after compaction, services along the session tree, replay of saved entries.                   |
+| [pi-worktrees](packages/pi-worktrees/README.md)           | pi-git's record of worktrees and pull requests, and the one rule for when a worktree may be removed.        |
 | [pi-foundations](packages/pi-foundations/README.md)       | Settings files declared once, model lookup, task links, cmux notifications, command output outside the TUI. |
 | [pi-scripted-model](packages/pi-scripted-model/README.md) | A fake model that plays a script, for tests and screenshots with no API key. Development only.              |
 | [pi-test-helpers](packages/pi-test-helpers/README.md)     | Shared test fixtures: temp dirs, themes, a fake `ExtensionAPI`, offline SDK sessions. Development only.     |
@@ -184,10 +185,10 @@ repository. It reads Paseo's own agents: their open questions, and the
 `attention.<name>` lists that Personal Pi, or any other plugin, writes to their
 metadata. Answers go back as Paseo's own question answers and one chat message.
 
-[Homebase for Paseo](paseo-homebase/README.md) imports nothing from it either.
-Its badges come from those lists and from the `counts.<name>` that Personal Pi writes
-beside them. To clean up after an archived workspace it also reads the worktrees pi-git
-recorded in the workspace's Pi sessions.
+[Homebase for Paseo](paseo-homebase/README.md) imports only
+[pi-worktrees](packages/pi-worktrees/README.md). Its badges come from those lists and from the `counts.<name>` that Personal Pi writes
+beside them. After a workspace is archived it reads the worktrees pi-git recorded in the
+workspace's Pi sessions, and removes those pi-git would, by the same code.
 
 [Paseo Ideas](paseo-ideas/README.md) is a standalone Paseo app alongside the
 Personal Pi provider. Its native screens use its own server operations and
@@ -204,7 +205,7 @@ flowchart LR
 Every extension in the bundle imports
 [pi-foundations](packages/pi-foundations/README.md); pi-git and pi-todo also
 share its task-links module (`#foundations/task-links`), one to announce links
-and the other to show them. Beyond that, each imports these packages. The last
+and the other to show them. Only pi-git imports pi-worktrees. Beyond that, each imports these packages. The last
 row is not a bundle extension: it is the Pi extension Personal Pi for Paseo
 starts Pi with (`paseo-pi/pi/`), which imports pi-surface and nothing else, not
 even pi-foundations.
@@ -225,6 +226,7 @@ even pi-foundations.
 ```mermaid
 flowchart BT
   surface[pi-surface]
+  worktrees[pi-worktrees]
   tree[pi-session-tree]
   foundations[pi-foundations]
   ui[pi-ui]
@@ -240,13 +242,13 @@ flowchart BT
   work --> foundations
 ```
 
-pi-surface and pi-session-tree depend on nothing; pi-surface does not even
-import Pi, so the Paseo plugins can use it outside Pi.
+pi-surface, pi-worktrees and pi-session-tree depend on nothing; the first two do not even
+import Pi, so the Paseo plugins can use them outside Pi.
 pi-foundations takes its display size (`formatBytes`) from pi-surface, so a
 size reads the same in the terminal and Paseo. The
 arrows only point this way: a package never imports an extension, and the
 Paseo plugins (whose own Pi extension
-reads the session's views) reach the repository only through pi-surface.
+reads the session's views) reach the repository only through pi-surface, and Homebase through pi-worktrees.
 `npm run verify:bundle` checks both.
 
 ## Working on this repository

@@ -43,15 +43,15 @@ export const archiveRestore = defineRpc({
 });
 
 const worktreePlan = z.object({
-  /** Merged and clean, so removed once Undo has passed. */
+  /** Those pi-git would retire: removed once Undo has passed. */
   removes: z.number(),
   keeps: z.number(),
-  /** Why the kept ones stay, each reason once; none when cleaning up is turned off. */
+  /** Why the kept ones stay, each reason once. */
   reasons: z.array(z.string()),
 });
 export type WorktreePlan = z.infer<typeof worktreePlan>;
 
-/** What becomes of the worktrees of a workspace that was archived just now. */
+/** What becomes of the worktrees of a workspace that was archived just now. Changes nothing. */
 export const archiveWorktrees = defineRpc({
   name: "archive.worktrees",
   input: z.object({ workspaceId }),

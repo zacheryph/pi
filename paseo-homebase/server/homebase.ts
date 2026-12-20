@@ -144,14 +144,17 @@ export async function createProject(
   return readProject(slug, path, guide);
 }
 
-/** The directory a new workspace starts in: a project's, or Homebase itself. */
-export async function workspaceDirectory(directory: string, slug: string | null): Promise<string> {
+/** Where a new workspace starts, and its project's name: a project, or Homebase itself. */
+export async function workspaceStart(
+  directory: string,
+  slug: string | null,
+): Promise<{ path: string; name: string }> {
   const { ready, projects } = await readHomebase(directory);
   if (!ready) throw new Error("Homebase is not set up yet");
-  if (slug === null) return directory;
+  if (slug === null) return { path: directory, name: "Homebase" };
   const project = projects.find((each) => each.slug === slug);
   if (!project) throw new Error(`There is no project "${slug}" in Homebase`);
-  return project.directory;
+  return { path: project.directory, name: project.name };
 }
 
 const projectGuide = (name: string, purpose: string) => `# ${name}

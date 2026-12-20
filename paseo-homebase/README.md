@@ -17,8 +17,7 @@ live in one directory, your homebase, and take no room until you open something 
 - **Archive** a workspace with the button that replaces its age when you point at it; hold
   the row on a phone. It asks first only when that would stop work or could not be undone.
   **Undo** shows for ten seconds, and **Archived** restores any of them later.
-- **Merged worktrees** go with the workspace you archive, when nothing in them is
-  uncommitted. The notice says how many go and stay.
+- **Merged worktrees** go with the workspace you archive, by pi-git's own rule. The notice says how many go and stay.
 - **`+`** opens a new workspace in one of your projects.
 - **The Homebase screen** lists every project with its repositories and open workspaces, creates new
   ones, and **Ask Homebase** opens a session that manages them.
@@ -65,24 +64,24 @@ it has uncommitted changes, and is made again on restore. Undo and Restore bring
 conversation back, not work that was stopped.
 
 The worktrees [pi-git](../extensions/pi-git/README.md) made for the workspace's agents are
-removed 15 seconds later, when Undo has passed, but only those that are merged and clean:
+removed 15 seconds later, when Undo has passed, if pi-git would remove them itself. The
+[rule](../extensions/pi-git/README.md#retiring-merged-worktrees) is pi-git's own code: every
+pull request joined to the worktree has merged or closed, one of them merged from its branch,
+and nothing in it is uncommitted. The branch always stays, and removal is never forced.
 
-1. nothing is uncommitted, untracked files included, and the worktree is on its own branch;
-2. GitHub, asked through `gh`, says a pull request of that branch merged and none is open;
-3. the merge has every commit in the worktree, so work added after it keeps it;
-4. no other open workspace or agent is in it.
+pi-git applies the rule only while a session runs. Homebase asks GitHub through `gh` what
+became of the pull requests since, so it also works for an agent that stopped before its
+pull request merged. It follows the worktree root and `retireMergedWorktrees` that pi-git
+recorded in the session. A session that last ran before pi-git recorded them keeps its
+worktrees until it has run once more.
 
-Ignored files such as `node_modules` go with the worktree. The branch always stays, and
-removal is never forced. Anything that cannot be checked is kept, and each worktree is
-checked again right before it goes. The notice says what will happen:
-`1 merged worktree will be removed, 1 stays: uncommitted changes`. A workspace you restore
-later does not get a removed worktree back; its branch is still there.
+The notice says what will happen, and why a worktree stays:
+`1 merged worktree will be removed, 1 stays: uncommitted changes`. Each is checked again right
+before it goes, and what cannot be checked stays. A workspace you restore later does not get
+a removed worktree back, and its badge no longer counts it; the branch is still there.
 
 This happens however the workspace is archived, from Paseo's own menus too, on every host
-that has this plugin. It also works for agents that stopped before their pull request
-merged, which pi-git's own [retirement](../extensions/pi-git/README.md#retiring-merged-worktrees)
-cannot reach. Turn it off with **Remove merged worktrees** under Settings > Plugins >
-Homebase.
+that has this plugin.
 
 Undo, Restore and **Archived** reach only the host this plugin runs on. A workspace on
 another host can be archived, after a question.
