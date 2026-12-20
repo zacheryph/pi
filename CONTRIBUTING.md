@@ -59,7 +59,7 @@ extensions declare.
 Dependencies point one way: extensions import packages, never the reverse. No
 package names an extension in its dependencies, `imports` or `exports` or
 imports extension source, and the host plugins
-reach the repository only through pi-surface. `npm run verify:bundle` checks
+reach the repository only through pi-surface (`paseo-pi/`) and pi-worktrees (`paseo-homebase/`). `npm run verify:bundle` checks
 this (`scripts/package-boundary.mjs`).
 
 ### Imports
@@ -185,8 +185,8 @@ in the pull request has a subject that is not `type(scope): description` (see
 It compares with the merge base of `origin/main`, and counts commits, staged and
 unstaged edits and untracked files. It also checks the subject of every commit
 on the branch since that merge base. It adds a host plugin's type check and tests
-when the plugin or a package it reaches changed (`paseo-pi/`: `packages/pi-surface/`). Every step runs even after
-one fails, and a summary lists the results. `--dry-run` prints the plan,
+when the plugin or a package it reaches changed (`paseo-pi/`: `packages/pi-surface/`,
+`paseo-homebase/`: `packages/pi-worktrees/`). Every step runs even after one fails, and a summary lists the results. `--dry-run` prints the plan,
 `--base <ref>` changes the comparison and `--all` runs everything.
 
 ## Screenshots

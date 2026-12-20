@@ -14,7 +14,7 @@ import { PiChannel } from "../../paseo-pi/server/channel.ts";
 import { silentLogger } from "../../paseo-pi/server/logger.ts";
 import { channelViews, createViewStore } from "../../paseo-pi/server/views.ts";
 import { agentCounts } from "../../paseo-homebase/client/model.ts";
-import { isWorktree, recordedWorktrees } from "../../paseo-homebase/server/worktrees.ts";
+import { judgeSession } from "../../paseo-homebase/server/worktrees.ts";
 import { repository } from "#test/support/repo";
 import {
   bundlePath,
@@ -106,7 +106,7 @@ it("counts tasks and a running job, and only the tasks once Pi is gone", async (
   expect(pi.extensionErrors).toEqual([]);
 });
 
-it("finds the worktrees pi-git recorded in a saved session, until they are removed", async () => {
+it("judges the worktrees of a saved session by what pi-git recorded in it", async () => {
   const pi = await session({
     cwd: repository(),
     scenario: defineScenario({
@@ -140,8 +140,8 @@ it("finds the worktrees pi-git recorded in a saved session, until they are remov
       .join(""),
   );
 
-  const [login, ...others] = await recordedWorktrees(file);
-  expect(others).toEqual([]);
-  expect(login).toMatchObject({ branch: "feat/login" });
-  expect(await isWorktree(login!.path)).toBe(true);
+  const judged = await judgeSession(file, () => Promise.reject(new Error("nothing to ask")));
+  // Its settings are there too: without them it would be kept for that reason.
+  expect(judged).toEqual([expect.objectContaining({ kept: "not merged" })]);
+  expect(judged[0]!.path).toContain("feat-login");
 });

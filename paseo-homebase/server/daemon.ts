@@ -6,15 +6,6 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
-interface Page {
-  limit: number;
-  cursor?: string;
-}
-interface Paged<Entry> {
-  entries: Entry[];
-  pageInfo: { nextCursor: string | null };
-}
-
 /** The part of Paseo's `DaemonClient` used here. */
 export interface Daemon {
   getLastServerInfoMessage(): { serverId?: string } | null;
@@ -24,12 +15,17 @@ export interface Daemon {
   }>;
   undoWorkspaceArchive(workspaceId: string): Promise<void>;
   restoreWorkspace(workspaceId: string): Promise<void>;
-  /** Open agents, or with a filter those of one workspace, archived ones too. */
   fetchAgents(options: {
-    filter?: { workspaceId: string; includeArchived: boolean };
-    page: Page;
-  }): Promise<Paged<{ agent: { cwd: string; persistence: unknown } }>>;
-  fetchWorkspaces(options: { page: Page }): Promise<Paged<{ workspaceDirectory: string }>>;
+    filter: { workspaceId: string; includeArchived: boolean };
+    page: { limit: number; cursor?: string };
+  }): Promise<{
+    entries: {
+      agent: { id: string; persistence: unknown; metadata?: Readonly<Record<string, unknown>> };
+    }[];
+    pageInfo: { nextCursor: string | null };
+  }>;
+  /** Replaces these keys of the agent's metadata. */
+  setAgentMetadata(agentId: string, patch: Record<string, unknown>): Promise<unknown>;
   /** Null unless the workspace is open. */
   fetchWorkspace(workspaceId: string): Promise<unknown>;
   addProject(cwd: string): Promise<{

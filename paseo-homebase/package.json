@@ -8,6 +8,9 @@
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json"
   },
+  "dependencies": {
+    "pi-worktrees": "file:../packages/pi-worktrees"
+  },
   "devDependencies": {
     "@getpaseo/client": "0.21.5",
     "@getpaseo/plugin": "0.21.5",

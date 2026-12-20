@@ -10,7 +10,7 @@ import {
   readProject,
   setUpHomebase,
   slugOf,
-  workspaceDirectory,
+  workspaceStart,
 } from "./homebase.ts";
 
 let root: string;
@@ -106,9 +106,9 @@ describe("Homebase", () => {
   it("starts workspaces only in Homebase and its projects", async () => {
     await setUpHomebase(base);
     const { directory } = await createProject(base, { name: "Shop", purpose: "" });
-    expect(await workspaceDirectory(base, null)).toBe(base);
-    expect(await workspaceDirectory(base, "shop")).toBe(directory);
-    await expect(workspaceDirectory(base, "../..")).rejects.toThrow(/no project/);
+    expect(await workspaceStart(base, null)).toEqual({ path: base, name: "Homebase" });
+    expect(await workspaceStart(base, "shop")).toEqual({ path: directory, name: "Shop" });
+    await expect(workspaceStart(base, "../..")).rejects.toThrow(/no project/);
   });
 });
 

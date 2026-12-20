@@ -4,7 +4,7 @@
 // internals (the way pi-presentation once knew pi-todo, pi-stash, pi-git,
 // pi-subagent and pi-ask). The clients outside Pi follow the same rule: each host
 // plugin reaches only the packages scripts/host-plugins.mjs lists for it (paseo-pi:
-// pi-surface's portable models).
+// pi-surface's portable models; paseo-homebase: pi-worktrees' records and rule).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { HOST_PLUGINS, packagedPlugins } from "./host-plugins.mjs";

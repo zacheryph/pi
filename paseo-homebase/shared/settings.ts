@@ -15,7 +15,5 @@ export const homebaseSettings = defineSettings({
     sort: z.enum(SORTS).default("attention"),
     /** The Homebase directory on this host: absolute, or under `~/`. */
     homebase: z.string().trim().min(1).max(1_000).default(DEFAULT_HOMEBASE),
-    /** Whether archiving a workspace removes its merged, clean worktrees. */
-    cleanUp: z.boolean().default(true),
   }),
 });
