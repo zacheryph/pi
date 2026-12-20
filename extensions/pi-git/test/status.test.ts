@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { tempDir } from "#test-helpers";
 import { isTransientError, withRetry } from "#src/retry";
-import { checksSettled } from "#src/prs";
+import { checksSettled } from "#worktrees/prs";
 import { fetchWithGh, GhUnavailable, parsePrTarget, runGh } from "#src/status";
 
 const REF = { host: "github.com", owner: "acme", repo: "api", number: 12 };

@@ -23,7 +23,7 @@ import { errorText } from "#foundations/errors";
 import { oneLine } from "#foundations/format";
 import { isRecord } from "#foundations/guards";
 import type { Json, WorkHost, WorkItem, WorkMessage } from "#work";
-import { checksSettled, prKey, prLabel, type PrFacts, type PrRef } from "#src/prs";
+import { checksSettled, prKey, prLabel, type PrFacts, type PrRef } from "#worktrees/prs";
 import type { Fetched } from "#src/status";
 
 /** The `owner` of every item pi-git opens, and what it adopts after a reload. */

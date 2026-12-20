@@ -26,7 +26,7 @@ import {
 import { service } from "#session-tree";
 import piGit, { SERVICE_NAME } from "#src/index";
 import { GhUnavailable, type GhRunner } from "#src/status";
-import { LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
+import { LEDGER_TYPE, type WorktreeRecord } from "#worktrees/ledger";
 import { TASK_LINK_CHANNEL, type TaskLink } from "#foundations/task-links";
 import { commit, run, sandbox, type Sandbox } from "#test/support/repos";
 

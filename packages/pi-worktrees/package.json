@@ -1,0 +1,22 @@
+{
+  "name": "pi-worktrees",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "pi-git's record of worktrees and pull requests, and the one rule for when a worktree may be removed.",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "imports": {
+    "#src/*": "./src/*.ts",
+    "#test/*": "./test/*.ts"
+  },
+  "exports": {
+    "./*": "./src/*.ts"
+  }
+}

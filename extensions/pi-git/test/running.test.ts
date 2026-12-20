@@ -253,7 +253,11 @@ describe("agents running in a worktree", () => {
     const path = join(box.root, "parent", "child-work", "api");
     // The child's worktree reaches the parent's ledger with agent-7 as its creator: the agent
     // works in it through tool arguments, never with it as its cwd.
-    expect(parent.entries.at(-1)).toMatchObject({ data: { createdBy: "agent-7", agents: [] } });
+    expect(parent.entries).toContainEqual(
+      expect.objectContaining({
+        data: expect.objectContaining({ path, createdBy: "agent-7", agents: [] }),
+      }),
+    );
     expect(parent.runs.runningIn(path)).toEqual(["agent-7"]);
 
     parent.subagent.completed("agent-7");

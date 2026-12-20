@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CARD_LINES, CARD_TITLE_LENGTH, cardTitle, ledgerCard } from "#src/card";
 import { foldLedger } from "#src/fold";
-import { LEDGER_TYPE, type WorktreeRecord } from "#src/ledger";
-import { prKey, type PrRecord, type PrStatus } from "#src/prs";
+import { LEDGER_TYPE, type WorktreeRecord } from "#worktrees/ledger";
+import { prKey, type PrRecord, type PrStatus } from "#worktrees/prs";
 
 const worktree = (name: string, overrides: Partial<WorktreeRecord> = {}): WorktreeRecord => ({
   v: 1,

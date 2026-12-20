@@ -3,10 +3,10 @@
  * state pi-git's views, tool output and `/git:*` commands are built from.
  */
 
-import type { WorktreeStatus } from "#src/git";
-import { joinPrs, type Repositories } from "#src/join";
-import type { WorktreeRecord } from "#src/ledger";
-import type { PrRecord } from "#src/prs";
+import type { WorktreeStatus } from "#worktrees/git";
+import { joinPrs, type Repositories } from "#worktrees/join";
+import type { WorktreeRecord } from "#worktrees/ledger";
+import type { PrRecord } from "#worktrees/prs";
 import type { FoundWorktree } from "#src/worktrees";
 
 export interface GitSnapshotWorktree extends Omit<WorktreeRecord, "v" | "kind"> {

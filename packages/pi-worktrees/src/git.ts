@@ -8,6 +8,8 @@ import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
+import type { RepositoryIdentity } from "#src/join";
+
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 export class GitError extends Error {
@@ -235,4 +237,23 @@ export async function worktreeStatus(
     unpushed: Number.isFinite(unpushed) ? unpushed : 0,
     merged,
   };
+}
+
+/** Parse `git remote get-url` output: https, ssh and scp-like forms. */
+export function parseRemote(url: string): RepositoryIdentity | undefined {
+  const trimmed = url.trim();
+  const match =
+    /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(
+      trimmed,
+    ) ?? /^(?:[^@]+@)?([^:/]+):([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(trimmed);
+  return match ? { host: match[1], owner: match[2], repo: match[3] } : undefined;
+}
+
+/** The GitHub repository a directory's `origin` remote names; undefined when it has none. */
+export async function repositoryIdentity(path: string): Promise<RepositoryIdentity | undefined> {
+  try {
+    return parseRemote(await git(path, ["remote", "get-url", "origin"], { timeoutMs: 5_000 }));
+  } catch {
+    return undefined;
+  }
 }

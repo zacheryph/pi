@@ -26,7 +26,7 @@ import {
   type Block,
 } from "#surface";
 import { customEntries, type EntriesSource } from "#session-state";
-import { LEDGER_TYPE } from "#src/ledger";
+import { LEDGER_TYPE } from "#worktrees/ledger";
 import {
   describePr,
   isPrRecord,
@@ -36,7 +36,7 @@ import {
   type PrField,
   type PrRecord,
   type PrRef,
-} from "#src/prs";
+} from "#worktrees/prs";
 
 export const ATTENTION_TYPE = "git:attention";
 export const ATTENTION_VERSION = 1;

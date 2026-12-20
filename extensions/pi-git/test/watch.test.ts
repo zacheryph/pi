@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkHost, type WorkMessage, type WorkRecord } from "#work";
-import type { PrFacts } from "#src/prs";
+import type { PrFacts } from "#worktrees/prs";
 import {
   diff,
   FinalReadError,
