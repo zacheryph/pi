@@ -23,7 +23,8 @@ describe("openUrl", () => {
 
   it("reports failure when there is no opener, it fails, or the URL is not https", async () => {
     const exec = vi.fn().mockResolvedValue({ code: 0 });
-    await expect(openUrl(exec, URL, undefined)).resolves.toBe(false);
+    // Passing undefined selects the platform's default opener.
+    await expect(openUrl(exec, URL, "")).resolves.toBe(false);
     await expect(openUrl(exec, "http://example.com", "open")).resolves.toBe(false);
     await expect(openUrl(exec, "file:///etc/passwd", "open")).resolves.toBe(false);
     expect(exec).not.toHaveBeenCalled();
