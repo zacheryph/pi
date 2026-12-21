@@ -2,8 +2,13 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 0706a2f528663630b5e15090e8ab97719753c832 -->
+<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
 
+- 2026-12-20: refactor: move paseo plugins under paseo/ ([#336](https://github.com/zacheryph/pi/pull/336))
+- 2026-12-20: refactor\(pi-git,pi-worktrees\): move the worktree records and retirement rule into a package ([#335](https://github.com/zacheryph/pi/pull/335))
+- 2026-12-20: feat\(paseo-homebase\): name the plugin Homebase and remove merged worktrees on archive ([#335](https://github.com/zacheryph/pi/pull/335))
+- 2026-12-17: chore: remove pi-dashboard and the snapshot transport only it used ([#322](https://github.com/zacheryph/pi/pull/322))
+- 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-12-01: feat\(pi-git\): describe a review request's pull request in full ([#293](https://github.com/zacheryph/pi/pull/293))
 - 2026-11-29: fix\(pi-git\): point worktree details at handoff.worktree instead of cwd ([1a7fe52](https://github.com/zacheryph/pi/commit/1a7fe52d055e87579febaecff6a4e70f2e0143ec))
 - 2026-11-29: feat\(pi-git\): retire worktrees on their own once their pull requests have merged ([84c04b3](https://github.com/zacheryph/pi/commit/84c04b34ba47e1ec41f5eb4946bcecaa51d4c91a))

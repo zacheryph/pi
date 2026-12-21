@@ -2,8 +2,10 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
 
+- 2026-12-17: chore: remove pi-dashboard and the snapshot transport only it used ([#322](https://github.com/zacheryph/pi/pull/322))
+- 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-11-27: feat\(pi-todo\)\!: remove todo review tracking ([e280de6](https://github.com/zacheryph/pi/commit/e280de6ff7ce9adced9ecf902b81b5ea48c83d04))
 - 2026-11-15: feat\(pi-ui\): draw a widget row's lead, and count active and pending work ([#183](https://github.com/zacheryph/pi/pull/183))
 - 2026-11-13: feat\(pi-surface\): add a JSON view model and per-session action registry ([#167](https://github.com/zacheryph/pi/pull/167))

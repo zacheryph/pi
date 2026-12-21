@@ -2,8 +2,14 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 0706a2f528663630b5e15090e8ab97719753c832 -->
+<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
 
+- 2026-12-20: refactor: move paseo plugins under paseo/ ([#336](https://github.com/zacheryph/pi/pull/336))
+- 2026-12-17: fix\(paseo-pi,pi-ask,pi-surface\): show every question as a card with its explanations ([#333](https://github.com/zacheryph/pi/pull/333))
+- 2026-12-17: feat\(pi-ask,pi-surface\): let an option's explanation be any length ([#332](https://github.com/zacheryph/pi/pull/332))
+- 2026-12-17: chore: remove pi-dashboard and the snapshot transport only it used ([#322](https://github.com/zacheryph/pi/pull/322))
+- 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
+- 2026-12-17: feat\(paseo-attention,paseo-pi\): move attention into its own Paseo plugin ([#330](https://github.com/zacheryph/pi/pull/330))
 - 2026-12-03: feat\(paseo-pi\): select agent profiles and ask single questions in native controls ([#303](https://github.com/zacheryph/pi/pull/303))
 - 2026-11-27: feat\(pi-ask\)\!: remove the user\_notify tool ([5bd3851](https://github.com/zacheryph/pi/commit/5bd38517651146657d6eab07d49a5a69d7d00b67))
 - 2026-11-25: refactor\!: remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))

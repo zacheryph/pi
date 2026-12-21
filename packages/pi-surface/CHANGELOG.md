@@ -2,8 +2,15 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 0706a2f528663630b5e15090e8ab97719753c832 -->
+<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
 
+- 2026-12-20: refactor: move paseo plugins under paseo/ ([#336](https://github.com/zacheryph/pi/pull/336))
+- 2026-12-17: feat\(pi-todo,pi-surface,paseo-pi\): let a waiting task offer choices and be answered in a message ([#333](https://github.com/zacheryph/pi/pull/333))
+- 2026-12-17: fix\(paseo-pi,pi-ask,pi-surface\): show every question as a card with its explanations ([#333](https://github.com/zacheryph/pi/pull/333))
+- 2026-12-17: feat\(pi-ask,pi-surface\): let an option's explanation be any length ([#332](https://github.com/zacheryph/pi/pull/332))
+- 2026-12-17: chore: remove pi-dashboard and the snapshot transport only it used ([#322](https://github.com/zacheryph/pi/pull/322))
+- 2026-12-17: refactor\(pi-surface\): drop the snapshot decoder and action result guard only bb used ([#322](https://github.com/zacheryph/pi/pull/322))
+- 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-12-03: feat\(paseo-pi\): select agent profiles and ask single questions in native controls ([#303](https://github.com/zacheryph/pi/pull/303))
 - 2026-12-01: feat\(pi-surface\): let attention items carry their full detail ([#290](https://github.com/zacheryph/pi/pull/290))
 - 2026-11-27: feat\(pi-todo\)\!: remove todo review tracking ([e280de6](https://github.com/zacheryph/pi/commit/e280de6ff7ce9adced9ecf902b81b5ea48c83d04))

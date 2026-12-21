@@ -2,8 +2,11 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
 
+- 2026-12-20: feat\(paseo-workspaces\): add a sidebar of open workspaces with a homebase for projects ([#335](https://github.com/zacheryph/pi/pull/335))
+- 2026-12-20: feat\(pi-job\): publish the running jobs and watches as a summary view ([#335](https://github.com/zacheryph/pi/pull/335))
+- 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-11-27: feat\(pi-job\): render completions in the terminal like subagent completions ([78672d3](https://github.com/zacheryph/pi/commit/78672d364a5a4d4617370cd6848d39a82de0559d))
 - 2026-11-27: feat\(pi-work,pi-subagent,pi-job\): show readable summaries instead of raw notifications for wake messages in bb ([32df7f6](https://github.com/zacheryph/pi/commit/32df7f62e3539a07640fbe9a6cb8211254177d7b))
 - 2026-11-13: feat\(pi-job\): /job answers without a terminal ([#171](https://github.com/zacheryph/pi/pull/171))
