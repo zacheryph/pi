@@ -71,6 +71,9 @@ export default function contribute(client: PluginClientContext) {
         ownHost: () => ownHost,
         openHomebase,
         createWorkspace,
+        async renameWorkspace(row, title) {
+          await client.paseo.workspaces.ref(row.ref).setTitle(title);
+        },
         async listArchived() {
           if (!ownHost) void readHost();
           return client.rpc(archiveList, {});
