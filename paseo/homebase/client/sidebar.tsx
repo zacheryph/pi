@@ -3,9 +3,9 @@
  * open take no room; they are behind Homebase and in the `+` menu.
  */
 import { useHosts, useSettings, type PluginSidebarViewProps } from "@getpaseo/plugin/client";
-import { Icon, ProjectIcon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Icon, Modal, ProjectIcon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Platform, Pressable, Text, View, type PointerEvent } from "react-native";
 
 import type { ArchivedWorkspace } from "../shared/rpc.ts";
 import { homebaseSettings, type Sort } from "../shared/settings.ts";
@@ -34,6 +34,7 @@ export interface SidebarActions {
   openHomebase: () => void;
   /** Creates a workspace in a project and answers with its id. */
   createWorkspace: (slug: string) => Promise<string>;
+  renameWorkspace: (row: OpenRow, title: string) => Promise<void>;
   listArchived: () => Promise<{ workspaces: ArchivedWorkspace[]; more: boolean }>;
 }
 
@@ -45,6 +46,7 @@ const SORT_TEXT: Record<Sort, { label: string; hint: string }> = {
 const EDGE = 8;
 /** Paseo floats its own buttons over the end of a phone's sidebar. */
 const FLOATING = 88;
+type SidebarMenu = "sort" | "new" | { key: string; top: number };
 
 export function createSidebar(actions: SidebarActions) {
   const { archiver, homebase } = actions;
@@ -58,9 +60,10 @@ export function createSidebar(actions: SidebarActions) {
     const settings = useSettings(homebaseSettings);
     const archive = useSyncExternalStore(archiver.listen, archiver.get);
     const base = useSyncExternalStore(homebase.listen, homebase.get).homebase;
-    const [menu, setMenu] = useState<"sort" | "new" | null>(null);
+    const sidebar = useRef<View>(null);
+    const [menu, setMenu] = useState<SidebarMenu | null>(null);
     const [archived, setArchived] = useState(false);
-    const [touched, setTouched] = useState<string | null>(null);
+    const [renaming, setRenaming] = useState<OpenRow | null>(null);
     const [created, setCreated] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -69,6 +72,8 @@ export function createSidebar(actions: SidebarActions) {
     const end = 64 + (layout.compact ? FLOATING : EDGE);
     const sort = settings.status === "ready" ? settings.values.sort : "attention";
     const sorted = useMemo(() => sortRows(rows, sort), [rows, sort]);
+    const rowMenu = menu && typeof menu !== "string" ? menu : null;
+    const menuRow = rowMenu && sorted.find((row) => row.key === rowMenu.key);
     const labels = useMemo(
       () => new Map(hosts.map((each) => [each.serverId, each.label])),
       [hosts],
@@ -107,6 +112,12 @@ export function createSidebar(actions: SidebarActions) {
       setMenu(null);
       actions.openHomebase();
       if (layout.compact) props.dismiss();
+    };
+    const openRowMenu = (row: OpenRow, pageY: number) => {
+      sidebar.current?.measureInWindow((_x, y, _width, height) => {
+        // Keep both menu items visible even on the last workspace in the list.
+        setMenu({ key: row.key, top: Math.max(EDGE, Math.min(pageY - y, height - 90)) });
+      });
     };
     const projects = base?.projects.filter((project) => !project.parked) ?? [];
     const items: MenuItem[] =
@@ -150,7 +161,7 @@ export function createSidebar(actions: SidebarActions) {
           ];
 
     return (
-      <View testID="workspaces-sidebar" style={{ flex: 1, minHeight: 0 }}>
+      <View ref={sidebar} testID="workspaces-sidebar" style={{ flex: 1, minHeight: 0 }}>
         {archived ? (
           <Archived
             colors={colors}
@@ -239,7 +250,7 @@ export function createSidebar(actions: SidebarActions) {
               >
                 <Icon name="Plus" size={15} color={colors.foregroundMuted} />
               </Hoverable>
-              {menu ? (
+              {typeof menu === "string" ? (
                 <View style={{ position: "absolute", top: 34, right: EDGE, width: 240 }}>
                   <Menu colors={colors} items={items} />
                 </View>
@@ -263,17 +274,14 @@ export function createSidebar(actions: SidebarActions) {
                   host={labels.get(row.host) ?? ""}
                   active={row.key === activeKey}
                   busy={archive.busy.has(row.key)}
-                  touched={touched === row.key}
+                  menuOpen={rowMenu?.key === row.key}
                   question={
                     archive.asking === row.key ? questionOf(row, actions.ownHost()) : undefined
                   }
-                  onOpen={() => {
-                    setTouched(null);
-                    open(row);
-                  }}
-                  onTouch={() => setTouched(touched === row.key ? null : row.key)}
+                  onOpen={() => open(row)}
+                  onMenu={(pageY) => openRowMenu(row, pageY)}
                   onArchive={() => {
-                    setTouched(null);
+                    setMenu(null);
                     void archiver.press(row);
                   }}
                   onConfirm={() => void archiver.confirm(row)}
@@ -289,13 +297,63 @@ export function createSidebar(actions: SidebarActions) {
                 </View>
               )}
             </ScrollView>
-            {menu ? (
+            {typeof menu === "string" || menuRow ? (
               <Pressable
                 accessibilityLabel="Close menu"
                 testID="workspaces-menu-backdrop"
                 onPress={() => setMenu(null)}
-                style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 1 }}
+                {...(Platform.OS === "web" && {
+                  onContextMenu: (event: PointerEvent) => {
+                    event.preventDefault();
+                    setMenu(null);
+                  },
+                })}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  left: 0,
+                  zIndex: menuRow ? 3 : 1,
+                }}
               />
+            ) : null}
+            {rowMenu && menuRow ? (
+              <View
+                style={{
+                  position: "absolute",
+                  top: rowMenu.top,
+                  right: EDGE,
+                  width: 200,
+                  zIndex: 4,
+                }}
+              >
+                <Menu
+                  colors={colors}
+                  items={[
+                    {
+                      id: "rename",
+                      label: "Rename workspace",
+                      icon: "Pencil",
+                      disabled: archive.busy.has(menuRow.key),
+                      onPress: () => {
+                        setMenu(null);
+                        setRenaming(menuRow);
+                      },
+                    },
+                    {
+                      id: "archive",
+                      label: "Archive",
+                      icon: "Archive",
+                      disabled: archive.busy.has(menuRow.key) || archive.asking === menuRow.key,
+                      onPress: () => {
+                        setMenu(null);
+                        void archiver.press(menuRow);
+                      },
+                    },
+                  ]}
+                />
+              </View>
             ) : null}
           </>
         )}
@@ -305,6 +363,15 @@ export function createSidebar(actions: SidebarActions) {
             notice={archive.notice}
             bottom={layout.compact ? FLOATING : EDGE}
             onUndo={() => void archiver.undo()}
+          />
+        ) : null}
+        {renaming ? (
+          <RenameWorkspace
+            key={renaming.key}
+            colors={colors}
+            row={renaming}
+            rename={actions.renameWorkspace}
+            onClose={() => setRenaming(null)}
           />
         ) : null}
       </View>
@@ -319,11 +386,10 @@ function WorkspaceRow(props: {
   host: string;
   active: boolean;
   busy: boolean;
-  /** Held with a finger, which shows what hovering shows. */
-  touched: boolean;
+  menuOpen: boolean;
   question: string | undefined;
   onOpen: () => void;
-  onTouch: () => void;
+  onMenu: (pageY: number) => void;
   onArchive: () => void;
   onConfirm: () => void;
   onCancel: () => void;
@@ -331,15 +397,22 @@ function WorkspaceRow(props: {
   const { colors, row, question } = props;
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const acting = !props.busy && (hovered || focused || props.touched || !!question);
+  const acting = !props.busy && (hovered || focused || props.menuOpen || !!question);
   const badges = badgesOf(row.counts);
   const quiet = row.state === "idle" && !props.active;
   const small = { color: colors.foregroundMuted, fontSize: 12, lineHeight: 18 };
   return (
     <View
       testID={`workspaces-row-${row.id}`}
+      {...(Platform.OS === "web" && {
+        onContextMenu: (event: PointerEvent) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!props.busy) props.onMenu(event.nativeEvent.clientY);
+        },
+      })}
       onPointerEnter={(event) => {
-        // A tap also enters; a finger asks for the button by holding the row.
+        // A tap also enters; a finger opens the menu by holding the row.
         if (event.nativeEvent.pointerType === "mouse") setHovered(true);
       }}
       onPointerLeave={() => setHovered(false)}
@@ -364,7 +437,7 @@ function WorkspaceRow(props: {
         accessibilityState={{ selected: props.active, busy: props.busy }}
         disabled={props.busy}
         onPress={props.onOpen}
-        onLongPress={props.onTouch}
+        onLongPress={(event) => props.onMenu(event.nativeEvent.pageY)}
         style={{ flexDirection: "row", gap: 8, paddingHorizontal: EDGE, paddingVertical: 8 }}
       >
         <StateDot colors={colors} state={row.state} />
@@ -478,6 +551,81 @@ function WorkspaceRow(props: {
         </View>
       ) : null}
     </View>
+  );
+}
+
+function RenameWorkspace(props: {
+  colors: Colors;
+  row: OpenRow;
+  rename: SidebarActions["renameWorkspace"];
+  onClose: () => void;
+}) {
+  const { colors, row } = props;
+  const [title, setTitle] = useState(row.title);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    const next = title.trim();
+    if (busy || !next) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (next !== row.title) await props.rename(row, next);
+      props.onClose();
+    } catch (failure) {
+      setError(errorText(failure));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="Rename workspace"
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) props.onClose();
+      }}
+    >
+      <Modal.Content>
+        <TextInput
+          autoFocus
+          selectTextOnFocus
+          accessibilityLabel="Workspace name"
+          testID="workspaces-rename-title"
+          value={title}
+          onChangeText={setTitle}
+          onSubmitEditing={() => void save()}
+          editable={!busy}
+          style={{
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surface0,
+            color: colors.foreground,
+            fontSize: 14,
+          }}
+        />
+        {error ? <Note colors={colors} text={error} error /> : null}
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+          <Button
+            colors={colors}
+            label="Cancel"
+            testID="workspaces-rename-cancel"
+            disabled={busy}
+            onPress={props.onClose}
+          />
+          <Button
+            colors={colors}
+            primary
+            label={busy ? "Renaming…" : "Rename"}
+            testID="workspaces-rename-save"
+            disabled={busy || !title.trim()}
+            onPress={() => void save()}
+          />
+        </View>
+      </Modal.Content>
+    </Modal>
   );
 }
 

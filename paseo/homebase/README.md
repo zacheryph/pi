@@ -14,8 +14,10 @@ live in one directory, your homebase, and take no room until you open something 
   green when it finished and you have not looked, and small and grey after that.
 - **Sort** by Attention (needs you, then working, then finished, the newest first in each)
   or by Age. The same menu has **Archived**.
-- **Archive** a workspace with the button that replaces its age when you point at it; hold
-  the row on a phone. It asks first only when that would stop work or could not be undone.
+- **Rename workspace** and **Archive** are in the menu when you right-click a row or hold it
+  on a phone.
+- **Archive** also has a button that replaces the workspace's age when you point at it.
+  It asks first only when that would stop work or could not be undone.
   **Undo** shows for ten seconds, and **Archived** restores any of them later.
 - **Merged worktrees** go with the workspace you archive, by pi-git's own rule. The notice says how many go and stay.
 - **`+`** opens a new workspace in one of your projects.
