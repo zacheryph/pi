@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
 
+- 2026-12-17: chore: remove pi-dashboard and the snapshot transport only it used ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-11-25: fix\(pi-stash\): label summary counts for their value and mark sizes as bytes ([#211](https://github.com/zacheryph/pi/pull/211))
 - 2026-11-25: refactor\(pi-foundations\): show display sizes with pi-surface's formatBytes ([#211](https://github.com/zacheryph/pi/pull/211))
 - 2026-11-25: refactor\!: remove the old snapshot events, request aliases and ask open/closed events ([#208](https://github.com/zacheryph/pi/pull/208))

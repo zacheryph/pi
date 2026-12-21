@@ -2,8 +2,11 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
 
+- 2026-12-20: refactor: move paseo plugins under paseo/ ([#336](https://github.com/zacheryph/pi/pull/336))
+- 2026-12-17: feat\(paseo-pi\): title the workspace with the name Pi gives its session ([#334](https://github.com/zacheryph/pi/pull/334))
+- 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-11-25: feat\(pi-tldr\): name bb threads from pi-tldr's session name ([#202](https://github.com/zacheryph/pi/pull/202))
 - 2026-11-13: feat\(pi-tldr\): /tldr summarizes into a displayed message without a terminal ([#171](https://github.com/zacheryph/pi/pull/171))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))

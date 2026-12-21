@@ -2,8 +2,12 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 0706a2f528663630b5e15090e8ab97719753c832 -->
+<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
 
+- 2026-12-20: refactor: move paseo plugins under paseo/ ([#336](https://github.com/zacheryph/pi/pull/336))
+- 2026-12-17: feat\(pi-todo,pi-surface,paseo-pi\): let a waiting task offer choices and be answered in a message ([#333](https://github.com/zacheryph/pi/pull/333))
+- 2026-12-17: chore: remove pi-dashboard and the snapshot transport only it used ([#322](https://github.com/zacheryph/pi/pull/322))
+- 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-12-01: feat\(pi-todo\): send a waiting task's whole message and its history to attention ([#291](https://github.com/zacheryph/pi/pull/291))
 - 2026-11-29: feat\(pi-todo\): drop the claim badge when a task's links already name its agent ([4db686a](https://github.com/zacheryph/pi/commit/4db686a082b8d0b117e9b517540a5220baf0df66))
 - 2026-11-29: feat\(pi-subagent,skills\): delegate in one call with handoff.worktree and keep coordination out of task messages ([050e2b7](https://github.com/zacheryph/pi/commit/050e2b7eafc9619d7de14196911f49ae8d0db019))
