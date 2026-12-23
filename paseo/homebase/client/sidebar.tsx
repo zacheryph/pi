@@ -4,6 +4,7 @@
  */
 import { useHosts, useSettings, type PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, ProjectIcon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
+import type { ComponentRef } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Pressable, Text, View, type PointerEvent } from "react-native";
 
@@ -60,7 +61,7 @@ export function createSidebar(actions: SidebarActions) {
     const settings = useSettings(homebaseSettings);
     const archive = useSyncExternalStore(archiver.listen, archiver.get);
     const base = useSyncExternalStore(homebase.listen, homebase.get).homebase;
-    const sidebar = useRef<View>(null);
+    const sidebar = useRef<ComponentRef<typeof View>>(null);
     const [menu, setMenu] = useState<SidebarMenu | null>(null);
     const [archived, setArchived] = useState(false);
     const [renaming, setRenaming] = useState<OpenRow | null>(null);
