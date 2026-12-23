@@ -62,7 +62,7 @@ export const workspaceFacts = (workspace: WorkspaceSource): WorkspaceFacts => ({
   id: workspace.id,
   host: workspace.hostId,
   title: workspace.title || workspace.name,
-  project: workspace.projectDisplayName,
+  project: workspace.projectDisplayName ?? "",
   directory: workspace.directory,
   indicator: workspace.indicator,
   at: Math.max(

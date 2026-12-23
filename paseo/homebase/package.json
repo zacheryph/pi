@@ -12,15 +12,15 @@
     "pi-worktrees": "file:../../packages/pi-worktrees"
   },
   "devDependencies": {
-    "@getpaseo/client": "0.21.5",
-    "@getpaseo/plugin": "0.21.5",
-    "@getpaseo/protocol": "0.21.5",
+    "@getpaseo/client": "0.22.4",
+    "@getpaseo/plugin": "0.22.4",
+    "@getpaseo/protocol": "0.22.4",
     "@types/node": "^22.20.5",
-    "@types/react": "~19.2.0",
-    "react": "19.2.3",
-    "react-native": "0.86.3",
-    "typescript": "^6.0.2",
-    "vitest": "^4.1.12",
+    "@types/react": "~19.3.4",
+    "react": "19.3.1",
+    "react-native": "0.89.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
     "zod": "4.6.7"
   }
 }
