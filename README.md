@@ -16,7 +16,7 @@ pi install git:github.com/zacheryph/pi
 ```
 
 Then start Pi as usual. To try it without installing, run `pi -e .` from a
-checkout. Requires Pi 1.4.0+ and Node.js 24+.
+checkout. Requires Pi 1.4.0+ and Node.js 26+.
 
 <details>
 <summary>Install from a local checkout, update, or switch</summary>
