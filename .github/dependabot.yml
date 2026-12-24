@@ -23,7 +23,147 @@ updates:
     ignore:
       # typebox is pinned to the exact version Pi bundles; bump it with Pi, by hand.
       - dependency-name: typebox
-      # @types/node tracks the supported Node.js major (see README), not the latest.
+      # @types/node tracks the pinned Node.js major (.nvmrc), not the latest.
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /paseo/attention
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      paseo:
+        patterns:
+          - "@getpaseo/*"
+      react:
+        patterns:
+          - react
+          - react-native
+          - "@types/react"
+      dev-tooling:
+        dependency-type: development
+        exclude-patterns:
+          - "@types/react"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /paseo/homebase
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      paseo:
+        patterns:
+          - "@getpaseo/*"
+      react:
+        patterns:
+          - react
+          - react-native
+          - "@types/react"
+      dev-tooling:
+        dependency-type: development
+        exclude-patterns:
+          - "@types/react"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /paseo/ideas
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      paseo:
+        patterns:
+          - "@getpaseo/*"
+      react:
+        patterns:
+          - react
+          - react-native
+          - "@types/react"
+      dev-tooling:
+        dependency-type: development
+        exclude-patterns:
+          - "@types/react"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /paseo/now-playing
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      paseo:
+        patterns:
+          - "@getpaseo/*"
+      react:
+        patterns:
+          - react
+          - react-native
+          - "@types/react"
+      dev-tooling:
+        dependency-type: development
+        exclude-patterns:
+          - "@types/react"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /paseo/pi-provider
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      paseo:
+        patterns:
+          - "@getpaseo/*"
+      react:
+        patterns:
+          - react
+          - react-native
+          - "@types/react"
+      dev-tooling:
+        dependency-type: development
+        exclude-patterns:
+          - "@types/react"
+        update-types:
+          - minor
+          - patch
+    ignore:
       - dependency-name: "@types/node"
         update-types:
           - version-update:semver-major

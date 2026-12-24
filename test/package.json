@@ -6,7 +6,7 @@
   "type": "module",
   "description": "Scenario tests for behaviour that exists only when the bundle's extensions run together, on pi-scripted-model.",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "imports": {
     "#test/*": "./*.ts",

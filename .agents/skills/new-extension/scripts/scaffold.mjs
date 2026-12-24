@@ -151,7 +151,7 @@ const files = {
       keywords: ["pi-package", "pi-extension"],
       files: ["src", "README.md"],
       peerDependencies: peer,
-      engines: { node: manifest.engines?.node ?? ">=24" },
+      engines: { node: manifest.engines?.node ?? ">=26" },
       pi: { extensions: ["./src/index.ts"] },
     },
     null,

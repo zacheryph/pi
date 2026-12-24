@@ -37,7 +37,7 @@ when it or a package it reaches changed. It runs every step, then lists which fa
 runs everything. The single commands still work: `npm run check`,
 `npm run test:workspace -- <name>`, `npm run verify:bundle`.
 
-Node.js 24 (`.nvmrc`). New cross-extension behaviour gets a scenario in `test/`
+Node.js 26 (`.nvmrc`). New cross-extension behaviour gets a scenario in `test/`
 (see `test/README.md`).
 
 Always disable GPG signing explicitly for every commit; do not change global Git
