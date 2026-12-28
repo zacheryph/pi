@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 016ee298d1cf272120e2ed9731fe1d0a75821bde -->
+<!-- changelog:through 9dde7d4434bf91f8d8afdb0de92fd8ff166469d0 -->
 
+- 2026-12-24: chore: pin node to 26 and let dependabot update the paseo plugins ([#340](https://github.com/zacheryph/pi/pull/340))
 - 2026-11-25: fix\(pi-scripted-model\): refresh the available models so extensions see the scripted provider on the first prompt ([#202](https://github.com/zacheryph/pi/pull/202))
 - 2026-11-25: fix\(tui-screenshot\): draw Nerd Font icons, capture served pages, quiet startup ([#209](https://github.com/zacheryph/pi/pull/209))
 - 2026-11-14: feat\(pi-todo\): write todo changes into the transcript instead of a per-request card ([#174](https://github.com/zacheryph/pi/pull/174))
