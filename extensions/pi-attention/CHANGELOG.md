@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
+<!-- changelog:through 9dde7d4434bf91f8d8afdb0de92fd8ff166469d0 -->
 
+- 2026-12-24: chore: pin node to 26 and let dependabot update the paseo plugins ([#340](https://github.com/zacheryph/pi/pull/340))
 - 2026-12-17: chore: remove pi-dashboard and the snapshot transport only it used ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-11-27: feat\(pi-todo\): show tasks waiting on the user as attention items that take a reply ([31ab908](https://github.com/zacheryph/pi/commit/31ab908357e9e8f0d6d5511efe8767f16bfab288))

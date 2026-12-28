@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
+<!-- changelog:through 9dde7d4434bf91f8d8afdb0de92fd8ff166469d0 -->
 
+- 2026-12-24: chore: pin node to 26 and let dependabot update the paseo plugins ([#340](https://github.com/zacheryph/pi/pull/340))
 - 2026-12-17: chore: remove pi-dashboard and the snapshot transport only it used ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-11-12: refactor: centralize workspace configs and development commands ([#153](https://github.com/zacheryph/pi/pull/153))
 - 2026-11-12: refactor: standardize workspace aliases and shared test helpers ([#149](https://github.com/zacheryph/pi/pull/149))

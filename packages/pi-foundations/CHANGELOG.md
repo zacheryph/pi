@@ -2,8 +2,9 @@
 
 Changes recorded automatically from Git history, newest first.
 
-<!-- changelog:through 775f3be5d7a4f527c8f7e4362aade85d2ffae79b -->
+<!-- changelog:through 9dde7d4434bf91f8d8afdb0de92fd8ff166469d0 -->
 
+- 2026-12-24: chore: pin node to 26 and let dependabot update the paseo plugins ([#340](https://github.com/zacheryph/pi/pull/340))
 - 2026-12-17: chore: remove bb and everything that existed only to support it ([#322](https://github.com/zacheryph/pi/pull/322))
 - 2026-11-28: feat\(pi-foundations\): add the task-links contract ([e12e890](https://github.com/zacheryph/pi/commit/e12e890953ec334daab813cb113dd7cc7d9a3bc4))
 - 2026-11-27: feat\(pi-work,pi-subagent,pi-job\): show readable summaries instead of raw notifications for wake messages in bb ([32df7f6](https://github.com/zacheryph/pi/commit/32df7f62e3539a07640fbe9a6cb8211254177d7b))
