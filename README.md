@@ -33,6 +33,18 @@ open Pi sessions. Pi loads files directly from the checkout.
 
 Use `npm run setup:pi` to register the checkout alone, or `npm run deps` to
 install dependencies alone.
+
+To update a checkout unattended, for example from a scheduled job, run:
+
+```bash
+npm --prefix /absolute/path/to/checkout run sync
+```
+
+It pulls `main` (only when the checkout is on `main` with no uncommitted
+changes), runs `setup`, reloads the Paseo plugins that changed, and fails when
+the bundle does not load or an enabled Paseo plugin is not running. It never
+reloads `personal-pi`, which would stop its sessions; it says when to do that
+yourself. Open Pi sessions still need `/reload`.
 The setup commands use the Pi installed in this checkout. You can also register
 an already prepared checkout with `pi install /absolute/path/to/checkout`.
 
