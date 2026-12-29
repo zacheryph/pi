@@ -5,7 +5,7 @@ description: Run a private Paseo daemon (a pinned @getpaseo/cli from npm) whose 
 
 # Screenshot and check Pi in Paseo
 
-The screenshots are of real Paseo (`@getpaseo/cli` from npm, pinned to 0.21.5,
+The screenshots are of real Paseo (`@getpaseo/cli` from npm, pinned to 0.23.0,
 the version this repository's Paseo work targets; `docs/paseo/evaluation.md`
 was checked against 0.18.2), using the web UI
 that ships inside `@getpaseo/server`, and of real Pi sessions running this
@@ -25,6 +25,9 @@ Nothing touches your own setup:
   and daemon environment, since `paseo run` without `--workspace` would
   otherwise default to the caller's workspace, which the harness daemon does
   not know (`WORKSPACE_NOT_FOUND`).
+- The daemon gets an empty `HOME` (`<work>/home`) and none of your API keys or
+  tokens: Paseo's built-in usage sources cannot be switched off and would
+  otherwise read your Claude, Codex and other CLI logins.
 - The relay is off, and Paseo's other default providers (Claude, Codex,
   Copilot, OpenCode, Oh My Pi, Antigravity, Muse Code) are disabled, so the daemon never probes your
   own CLIs or accounts.
@@ -135,6 +138,10 @@ Native web renders `testID` as `data-testid`, which is what the targets use:
 `context-window-meter`, `turn-summary`, `plugin-toolbar-items`,
 `plugin-sidebar-<plugin>-<item>`. The pointer is parked and focus cleared
 before the capture.
+
+Paseo asks every new browser before it runs a plugin's app code, so the script
+allows each enabled plugin of the harness first. With `--server` there is no
+harness config, and an unanswered prompt covers the page.
 
 ## The Paseo CLI and cleanup
 

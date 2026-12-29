@@ -12,9 +12,9 @@
     "pi-worktrees": "file:../../packages/pi-worktrees"
   },
   "devDependencies": {
-    "@getpaseo/client": "0.22.4",
-    "@getpaseo/plugin": "0.22.4",
-    "@getpaseo/protocol": "0.22.4",
+    "@getpaseo/client": "0.23.0",
+    "@getpaseo/plugin": "0.23.0",
+    "@getpaseo/protocol": "0.23.0",
     "@types/node": "^26.6.12",
     "@types/react": "~19.3.4",
     "react": "19.3.1",

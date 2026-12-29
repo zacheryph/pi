@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { MODEL, PASEO_VERSION } from "./paseo-harness.mjs";
+import { allowPluginCode } from "./paseo-shot.mjs";
 import { assertPortFree, prepareWork, stopHarness } from "./ideas-probe-cleanup.mjs";
 const here = dirname(fileURLToPath(import.meta.url)),
   root = resolve(here, "../../../..");
@@ -77,7 +78,7 @@ async function command(page, workspace = false) {
   const label = workspace
     ? "Ideas: New idea for this workspace"
     : "Ideas: New idea without a workspace";
-  await page.getByPlaceholder("Search workspaces, files, and actions...").fill(label);
+  await page.getByPlaceholder("Search workspaces and actions...").fill(label);
   await page.getByText(label, { exact: true }).click();
   await page.getByTestId("ideas-capture-text").waitFor();
 }
@@ -154,6 +155,7 @@ async function pageFor(viewport) {
       if (attempt === 2) throw e;
     }
   }
+  await allowPluginCode(page, 1);
   return { context, page };
 }
 async function list(page) {
@@ -227,7 +229,7 @@ try {
     await item.page.goto(`${state.serverUrl}/h/${state.serverId}/agent/${baseline.id}`, {
       waitUntil: "networkidle",
     });
-    const composer = item.page.getByTestId("message-input-root").locator("textarea").first();
+    const composer = item.page.getByTestId("message-input-root").locator("[data-prompt-editor]");
     await composer.fill("Compare the onboarding paths before changing the welcome screen.");
     const before = item.page.url();
     await command(item.page, true);
@@ -243,7 +245,7 @@ try {
       await item.page.getByTestId("ideas-capture").waitFor({ state: "hidden" });
       assert.equal(item.page.url(), before);
       assert.equal(
-        await composer.inputValue(),
+        await composer.innerText(),
         "Compare the onboarding paths before changing the welcome screen.",
       );
       await command(item.page, true);
@@ -252,7 +254,7 @@ try {
     await item.page.getByTestId("ideas-capture-save").click();
     await item.page.getByTestId("ideas-capture").waitFor({ state: "hidden" });
     assert.equal(
-      await composer.inputValue(),
+      await composer.innerText(),
       "Compare the onboarding paths before changing the welcome screen.",
     );
     await until("second client sees capture", async () =>
