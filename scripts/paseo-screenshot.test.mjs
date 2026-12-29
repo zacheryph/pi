@@ -55,18 +55,24 @@ void test("run needs a prompt and an output, and passes what follows -- to paseo
 
 void test("the harness CLI drops caller-agent variables so runs start fresh", () => {
   const env = cliEnv(
-    { home: "/h", tmp: "/t" },
+    { home: "/h", tmp: "/t", userHome: "/u" },
     {
       PASEO_AGENT_CWD: "/caller",
       PASEO_AGENT_ID: "agent-1",
       PASEO_WORKSPACE_ID: "wks_caller",
       PASEO_HOME: "/real",
       KEEP: "yes",
+      HOME: "/real-user",
+      OPENAI_API_KEY: "key",
+      GH_TOKEN: "token",
+      CODEX_HOME: "/real-codex",
     },
   );
   assert.equal(env.PASEO_HOME, "/h");
   assert.equal(env.TMPDIR, "/t");
   assert.equal(env.KEEP, "yes");
+  assert.equal(env.HOME, "/u");
+  for (const name of ["OPENAI_API_KEY", "GH_TOKEN", "CODEX_HOME"]) assert.ok(!(name in env));
   for (const name of CALLER_ENV_VARS) assert.ok(!(name in env), `${name} is dropped`);
 });
 

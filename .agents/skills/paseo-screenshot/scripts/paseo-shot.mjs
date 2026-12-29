@@ -112,6 +112,26 @@ async function loadPlaywright() {
   }
 }
 
+/** How many plugins the harness daemon runs; 0 without a harness config (`--server`). */
+function enabledPlugins(work) {
+  const config = join(work, "paseo-home", "config.json");
+  if (!existsSync(config)) return 0;
+  const { plugins = {} } = JSON.parse(readFileSync(config, "utf8"));
+  return Object.values(plugins).filter((plugin) => plugin.enabled !== false).length;
+}
+
+/**
+ * Paseo asks each new browser before it runs a plugin's app code, one modal per
+ * plugin, which covers the page until answered. Every plugin here has app code.
+ */
+export async function allowPluginCode(page, count, timeout = 30_000) {
+  const modal = page.locator('[data-testid="plugin-execution-approval"]');
+  for (let i = 0; i < count; i++) {
+    await page.click('[data-testid="plugin-execution-approval-allow"]', { timeout });
+  }
+  if (count) await modal.waitFor({ state: "hidden", timeout });
+}
+
 async function main(values) {
   const state = harnessState(values);
   const server = values.server ?? state.serverUrl;
@@ -145,6 +165,7 @@ async function main(values) {
           throw new Error(`The web UI never connected to ${server}`, { cause: error });
       }
     }
+    await allowPluginCode(page, enabledPlugins(values.work), timeout);
     const url = new URL(path, server).toString();
     const agentTab = values.agent ? `[data-testid="workspace-tab-agent_${values.agent}"]` : null;
     for (let attempt = 0; ; attempt++) {

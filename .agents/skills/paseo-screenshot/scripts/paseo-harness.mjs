@@ -42,7 +42,7 @@ import { parseArgs } from "node:util";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../..");
-export const PASEO_VERSION = "0.21.5";
+export const PASEO_VERSION = "0.23.0";
 export const MODEL = "pi-scripted/scripted-model";
 /** Paseo's own idle period, in seconds, before the harness patches it. */
 export const DEFAULT_IDLE_SECONDS = 3600;
@@ -190,6 +190,7 @@ function harness(values) {
     state: join(work, "state.json"),
     app: join(work, "paseo"),
     home: join(work, "paseo-home"),
+    userHome: join(work, "home"),
     tmp: join(work, "tmp"),
     agent: join(work, "pi-agent"),
     piTmp: join(work, "pi-tmp"),
@@ -218,10 +219,21 @@ function readState(paths) {
  */
 export const CALLER_ENV_VARS = ["PASEO_AGENT_CWD", "PASEO_AGENT_ID", "PASEO_WORKSPACE_ID"];
 
+/** API keys, tokens and the variables that point a CLI at its login. */
+const CREDENTIAL_ENV =
+  /(_API_KEY|_TOKEN|_SECRET|_ACCESS_KEY|_ACCESS_KEY_ID)$|^(CODEX_HOME|CLAUDE_CONFIG_DIR|XDG_(CONFIG|DATA)_HOME)$/;
+
+/**
+ * The daemon inherits this. Paseo's built-in usage sources cannot be switched
+ * off and read CLI logins from HOME and the environment, so it gets neither.
+ */
 export function cliEnv(paths, env = process.env) {
-  const scrubbed = { ...env };
-  for (const name of CALLER_ENV_VARS) delete scrubbed[name];
-  return { ...scrubbed, PASEO_HOME: paths.home, TMPDIR: paths.tmp };
+  const scrubbed = Object.fromEntries(
+    Object.entries(env).filter(
+      ([name]) => !CALLER_ENV_VARS.includes(name) && !CREDENTIAL_ENV.test(name),
+    ),
+  );
+  return { ...scrubbed, HOME: paths.userHome, PASEO_HOME: paths.home, TMPDIR: paths.tmp };
 }
 
 /** Runs the Paseo CLI against the harness's home. */
@@ -355,6 +367,7 @@ async function up(values) {
   mkdirSync(paths.work, { recursive: true });
   mkdirSync(paths.tmp, { recursive: true });
   mkdirSync(paths.home, { recursive: true });
+  mkdirSync(paths.userHome, { recursive: true });
   installPaseo(paths, values["paseo-version"]);
   const previousState = existsSync(paths.state)
     ? JSON.parse(readFileSync(paths.state, "utf8"))
