@@ -114,4 +114,5 @@ An agent that stopped before Personal Pi wrote counts has none until it is opene
 
 The plugin SDK has no calls to add a project, to list, undo and restore archived
 workspaces, or to find an agent's session file. The server part makes those with Paseo's own client, loaded from the running
-installation, on a local connection that lasts one call (`server/daemon.ts`).
+installation, on a connection to the daemon's local owner socket that lasts one call, so a daemon
+password is not needed (`server/daemon.ts`).
