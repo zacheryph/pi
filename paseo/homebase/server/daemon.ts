@@ -52,26 +52,24 @@ export const withDaemon: WithDaemon = async (work) => {
     load("ws"),
   ]);
   const home: string = process.env.PASEO_HOME || control.resolvePaseoHome(process.env);
-  const listen: string | undefined = (await control.readDaemonInstance(home))?.listen?.trim();
-  if (!listen) throw new Error("Paseo's daemon address is not available");
-  const socketPath = /^(unix:\/\/|\/)/.test(listen) ? listen.replace(/^unix:\/\//, "") : undefined;
+  // The owner socket admits this user without a password; the listen address does not.
+  const endpoint: string | undefined = (
+    await control.readDaemonInstance(home)
+  )?.ownerEndpoint?.trim();
+  if (!endpoint) throw new Error("Paseo's local daemon socket is not available");
+  const socketPath = endpoint.replace(/^(unix|pipe):\/\//, "");
   const WebSocket = ws.default ?? ws.WebSocket;
   const daemon: Daemon & { connect(): Promise<void>; close(): Promise<void> } =
     new client.DaemonClient({
-      url: socketPath ? `ws+unix://${socketPath}:/ws` : `ws://${listen}/ws`,
+      url: `ws+unix://${socketPath}:/ws`,
       clientId: "cid_homebase",
       clientType: "cli",
-      localCredential: () => control.readLocalCredentialForTarget(home, listen) ?? undefined,
       connectTimeoutMs: CONNECT_TIMEOUT_MS,
       reconnect: { enabled: false },
       webSocketFactory: (
         url: string,
         config?: { headers?: Record<string, string>; protocols?: string[] },
-      ) =>
-        new WebSocket(url, config?.protocols, {
-          headers: config?.headers,
-          ...(socketPath ? { socketPath } : {}),
-        }),
+      ) => new WebSocket(url, config?.protocols, { headers: config?.headers }),
     });
   try {
     await daemon.connect();
